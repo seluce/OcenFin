@@ -4,12 +4,12 @@
   // it, as the person page and collections do (§164/§165) — it loaded all over again, skeletons first, on every return
   // (260 cards: 280 ms and a 150 ms long task at 4×). The view's own reactive list (§166): a title taken out of the
   // favourites on its page (Details writes into the card's item) is already gone from the page Back shows.
-  const kept = pageMemory(1);   // pages { key, items, sort, hidden }
+  const kept = pageMemory(1);   // pages { key, items, sort, hidden, seq } — seq: favoriteSeq() when it was asked for
 </script>
 
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { getItemSubtitle, itemBlurHash, blurUp, longPress, authHeaders, dlog, getItemImageUrl, holdCardFocus, orderTitles, nextSort } from '../utils.js';
+  import { getItemSubtitle, itemBlurHash, blurUp, longPress, authHeaders, dlog, getItemImageUrl, holdCardFocus, orderTitles, nextSort, favoriteSeq, favoriteMarksSince } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
@@ -67,8 +67,10 @@
   let all = $derived([
     ...TITLES.map(t => ({ key: t.key, kind: t.kind, label: t.label(),
       items: orderTitles(items.filter(i => i.Type === t.type && isFav(i)), sort, nameOrder(t.type)) })),
-    // People separately (round cards, their own section) — by name, whatever the chips say
-    { key: 'people', kind: 'person', label: i18n.t.people, items: items.filter(i => i.Type === 'Person').sort(byTitle) },
+    // People separately (round cards, their own section) — by name, whatever the chips say. One taken out on their page
+    // is marked in the card's item there (§170); /Persons may answer without UserData, so only `false` counts.
+    { key: 'people', kind: 'person', label: i18n.t.people,
+      items: items.filter(i => i.Type === 'Person' && i.UserData?.IsFavorite !== false).sort(byTitle) },
   ].filter(g => g.items.length));
   let groups = $derived((hidden ? all.map(g => g.kind === 'person' ? g : { ...g, items: g.items.filter(i => !hidden.has(i.Id)) }) : all)
     .filter(g => g.items.length).map(g => ({ ...g, count: g.items.length })));
@@ -85,13 +87,17 @@
   // `again`: Retry — the message and its button stay (and keep the focus) until the answer is there
   let loads = 0;
   async function loadFavorites(again = false) {
-    const me = ++loads, key = keyOf();
+    const me = ++loads, key = keyOf(), seq = favoriteSeq();
     // The page as it was left, if there is one: on screen and focused at once, the requests below only bring it up to
-    // date — the keyed cards stay, and so does the focus.
-    const hit = again ? null : kept.get(key);
+    // date — the keyed cards stay, and so does the focus. Opened from the menu after a favourite was marked where the
+    // page could not see it (a title page not opened from here, the player, another view's card menu), it loads afresh
+    // with its sort and filter (§170): the title would pop in a moment later, maybe before the focused first card.
+    // Back always takes the page.
+    const page = again ? null : kept.get(key);
+    const hit = page && (focusItemId || showsMarks(page)) ? page : null;
     items  = hit?.items ?? (again ? items : []);
-    sort   = hit?.sort ?? sort;
-    hidden = hit?.hidden ?? (again ? hidden : null);
+    sort   = page?.sort ?? sort;
+    hidden = page ? page.hidden : (again ? hidden : null);
     if (!again) failed = false;
     isLoading = !hit && !again;
     steps.reset();
@@ -125,24 +131,35 @@
       // Should the answer take the focused card away, focus goes to its neighbour, else to the menu
       if (hit) { holdCardFocus(scrollEl, { focus: () => onFocusFallback?.() }, () => { items = fresh; }); steps.grow(() => ordered.length); }
       else { items = fresh; failed = false; }
-      kept.put({ key, items, sort, hidden });
+      kept.put({ key, items, sort, hidden, seq });
     } else if (!hit) failed = true;
     isLoading = false;
     if (!hit) land();
   }
 
-  // The card a return lands on: the title itself — or, taken out of the favourites on its page meanwhile, the one now
-  // standing at its place (the next in its group, the previous at its end), at the offset left. It used to land on the
-  // first card, at the top of the page.
+  // Whether the page shows every favourite mark since it was asked for: its own cards — their menu, Details or a person
+  // page opened from one — write into the very items it holds. Older than the marks remembered → cannot tell, no.
+  function showsMarks(page) {
+    const marks = favoriteMarksSince(page.seq);
+    return !!marks && marks.every(m => {
+      const item = page.items.find(i => i.Id === m.id);
+      return item ? (item.UserData?.IsFavorite ?? true) === m.on : !m.on;
+    });
+  }
+
+  // The card a return lands on: the title or person itself — or, taken out of the favourites on its page meanwhile, the
+  // one now standing at its place (the next in its group, the previous at its end), at the offset left. It used to land
+  // on the first card, at the top of the page.
   function cardFor(id) {
     if (!id) return null;
     const hit = ordered.find(i => i.Id === id);
     if (hit) return hit;
     const gone = items.find(i => i.Id === id);
-    const t = gone && TITLES.find(t => t.type === gone.Type);
-    const group = t && groups.find(g => g.key === t.key);
+    if (!gone) return null;
+    const t = TITLES.find(t => t.type === gone.Type);   // none: a person (§170)
+    const group = groups.find(g => g.key === (t ? t.key : 'people'));
     if (!group) return null;
-    const list = orderTitles([...group.items, gone], sort, nameOrder(t.type));
+    const list = t ? orderTitles([...group.items, gone], sort, nameOrder(t.type)) : [...group.items, gone].sort(byTitle);
     const at = list.indexOf(gone);
     return list[at + 1] || list[at - 1] || null;
   }

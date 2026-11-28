@@ -11,7 +11,7 @@
 
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort } from '../utils.js';
+  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort, hint } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
@@ -324,10 +324,17 @@
   async function toggleFavorite() {
     favEdits++;
     const next = !fav;
-    fav = next;
-    if (!(await setFavorite(person.Id, selectedUser.Id, next))) fav = !next;
+    markFav(next);
+    if (!(await setFavorite(person.Id, selectedUser.Id, next))) markFav(!next);
     const page = kept.get(keyOf());
     if (page) page.fav = fav;
+  }
+  // Into the person the page was opened with as well (§170), as Details does with its card's item: opened from the
+  // favourites, that is their card, and a person taken out here is already gone from the page Back shows — it stood
+  // there, focused, and vanished a moment later.
+  function markFav(on) {
+    fav = on;
+    if (person.UserData) person.UserData.IsFavorite = on; else person.UserData = { IsFavorite: on };
   }
 
   // Loads on mount and when a different person is opened.
@@ -355,18 +362,19 @@
     {#if sub}<span class="text-xs text-gray-400 block truncate w-full">{sub}</span>{/if}
   {/snippet}
   <!-- Every button of this row is as high as Back (50 px at UI size 100, §167): the heart and Share were 60 px squares
-       beside it and the chips, and set the row's height. -->
+       beside it and the chips, and set the row's height. The two without text name themselves in a hint, as the title
+       page's icon buttons do (§170); the heart says what OK will do, in the title page's words. -->
   <div class="flex items-center gap-6 mb-6">
     <button onclick={onBack} bind:this={backBtn} {@attach focusBackOnMount}
       class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-2 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
       {i18n.t.back}
     </button>
-    <button onclick={toggleFavorite} aria-label={i18n.t.favorites}
+    <button onclick={toggleFavorite} {@attach hint()} aria-label={fav ? i18n.t.removeFavorite : i18n.t.addFavorite}
       class="w-10 h-10 rounded-lg focus:outline-none focus:ring-4 focus:ring-white transition-colors flex items-center justify-center
              {fav ? 'bg-red-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700 focus:bg-gray-700'}">
       <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M11.645 20.91l-.007-.003-.022-.012a15.247 15.247 0 01-.383-.218 25.18 25.18 0 01-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0112 5.052 5.5 5.5 0 0116.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 01-4.244 3.17 15.247 15.247 0 01-.383.219l-.022.012-.007.004-.003.001a.752.752 0 01-.704 0z"/></svg>
     </button>
-    <button bind:this={shareBtn} onclick={openShare} aria-label={i18n.t.share}
+    <button bind:this={shareBtn} onclick={openShare} {@attach hint()} aria-label={i18n.t.share}
       class="w-10 h-10 rounded-lg bg-gray-800 text-gray-400 hover:bg-gray-700 focus:bg-gray-700 focus:text-white focus:outline-none focus:ring-4 focus:ring-white flex items-center justify-center">
       <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
     </button>

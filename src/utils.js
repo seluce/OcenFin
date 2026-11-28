@@ -688,7 +688,17 @@ function markItem(route, id, userId, on) {
     .then(r => { if (!r.ok) console.warn(`[OcenFin] ${route} ${on ? 'POST' : 'DELETE'}: HTTP ${r.status}`); return r.ok; },
           e => { console.warn(`[OcenFin] ${route}:`, e?.message || e); return false; });
 }
-export const setFavorite = (id, userId, on) => markItem('UserFavoriteItems', id, userId, on);
+// Every favourite mark the server took, numbered (§170): the favourites' kept page asks whether the ones since it was
+// kept are already on it — a title marked on a page not opened from there is not, and would pop in a moment later.
+// The last 100; whoever asks about an older number gets null ("cannot tell").
+const favMarks = [];
+let favSeq = 0;
+export const favoriteSeq = () => favSeq;
+export const favoriteMarksSince = (seq) => favMarks.length && favMarks[0].seq > seq + 1 ? null : favMarks.filter(m => m.seq > seq);
+export const setFavorite = (id, userId, on) => markItem('UserFavoriteItems', id, userId, on).then(ok => {
+  if (ok) { favMarks.push({ seq: ++favSeq, id, on }); if (favMarks.length > 100) favMarks.shift(); }
+  return ok;
+});
 export const setPlayed   = (id, userId, on) => markItem('UserPlayedItems', id, userId, on);
 
 // --- Diagnostic logging (opt-in, device-wide) ----------------------------------------------

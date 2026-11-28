@@ -33,6 +33,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   favourites shows the first titles straight away and builds the rest right after.
 - **Favourite seasons and episodes by series.** They stand together with their series and in order, instead of every
   series' first season side by side.
+- **Names for the person page's buttons.** The heart and Share say what they do when selected, like the icon buttons
+  on a title's page.
 - **A screen that fails shows a message.** Instead of a half-built page it offers Retry and Back, and the error is
   written to the log.
 - **Screen saver settings in profiles with an age limit.** The screen saver belongs to each profile now, so these
@@ -69,6 +71,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   focus on the one beside it instead of sending you back to the top.
 - **Favourites that fail to load say so.** When the titles could not be loaded, the page showed only the people or "No
   favorites yet"; it now offers Retry.
+- **A person taken out of the favourites is gone at once.** Removing a person on their page and going back no
+  longer shows them for a moment before they disappear.
+- **New favourites are there straight away.** A title made a favourite somewhere else is on the favourites page as
+  soon as it opens, instead of appearing a moment later.
 - **Marked watched in a filtered library.** In a library that shows only unwatched titles, marking one watched in its
   menu now moves the focus to the next title instead of the first.
 
