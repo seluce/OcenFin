@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Această bibliotecă este goală.",
     libraryEmptyFiltered: "Niciun rezultat cu filtrele actuale.",
     noFavorites: "Încă nu ai favorite – marchează titlurile cu inima.",
+    favoritesAllSeen: "Toate favoritele au fost vizionate.",
     people: "Persoane",
     personBorn: "Naștere",
     personDied: "Deces",

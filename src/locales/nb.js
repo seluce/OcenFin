@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Dette biblioteket er tomt.",
     libraryEmptyFiltered: "Ingen treff med de gjeldende filtrene.",
     noFavorites: "Ingen favoritter ennå — merk titler med hjertet.",
+    favoritesAllSeen: "Alle favoritter er sett.",
     people: "Personer",
     personBorn: "Født",
     personDied: "Død",

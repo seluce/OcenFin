@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "This library is empty.",
     libraryEmptyFiltered: "No matches with the current filters.",
     noFavorites: "No favorites yet — mark titles with the heart.",
+    favoritesAllSeen: "You've watched all your favorites.",
     people: "People",
     personBorn: "Born",
     personDied: "Died",

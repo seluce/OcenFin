@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Questa libreria è vuota.",
     libraryEmptyFiltered: "Nessun risultato con i filtri attuali.",
     noFavorites: "Ancora nessun preferito: contrassegna i titoli con il cuore.",
+    favoritesAllSeen: "Tutti i preferiti sono già stati visti.",
     people: "Persone",
     personBorn: "Nascita",
     personDied: "Morte",

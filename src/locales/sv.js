@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Det här biblioteket är tomt.",
     libraryEmptyFiltered: "Inga träffar med de aktuella filtren.",
     noFavorites: "Inga favoriter än — markera titlar med hjärtat.",
+    favoritesAllSeen: "Alla favoriter är sedda.",
     people: "Personer",
     personBorn: "Född",
     personDied: "Död",

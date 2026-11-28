@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Ez a könyvtár üres.",
     libraryEmptyFiltered: "A jelenlegi szűrőkkel nincs találat.",
     noFavorites: "Még nincsenek kedvencek – jelöld meg a címeket a szívvel.",
+    favoritesAllSeen: "Az összes kedvenc megnézve.",
     people: "Személyek",
     personBorn: "Született",
     personDied: "Elhunyt",

@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Эта медиатека пуста.",
     libraryEmptyFiltered: "Нет совпадений с текущими фильтрами.",
     noFavorites: "В избранном пока пусто — отмечайте записи сердечком.",
+    favoritesAllSeen: "Всё избранное просмотрено.",
     people: "Люди",
     personBorn: "Рождение",
     personDied: "Смерть",

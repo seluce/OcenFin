@@ -2144,13 +2144,22 @@
   let contextReturnId = $state(null);     // item ID of the triggering card (focus return, survives reload)
   let contextReturnEl = $state(null);     // fallback: element reference if no data-item-id is present
   let contextReturnNth = 0;               // which occurrence of that id — see cardOrdinal()
+  let contextReturnSpot = null;           // its grid and place in it — see gridSpot()
   let contextPickerMode = $state(null);   // null | 'playlist' | 'collection' — AddToPicker from the context menu
   let contextPickerItem = $state(null);
   function openContextMenu(item) {
     contextReturnId  = item?.Id ?? null;
     contextReturnEl  = document.activeElement;
     contextReturnNth = cardOrdinal(contextReturnEl, contextReturnId);
+    contextReturnSpot = gridSpot(contextReturnEl);
     contextItem = item;
+  }
+  // A card's grid and its place there, taken while it still stands: the menu can take the card away for good — out of
+  // the favourites, out of a library filtered by watched state, out of Continue watching — and the way back then is
+  // the card now at its place (focusCardAgain). Only for a card that is its grid's direct child (data-focus-grid).
+  function gridSpot(el) {
+    const grid = el?.parentElement;
+    return grid?.hasAttribute('data-focus-grid') ? { grid, index: [...grid.children].indexOf(el) } : null;
   }
   // The same title can sit in SEVERAL rows at once — "Continue watching" and the watchlist show it
   // together, and the two card snippets are reused across eight rows. data-item-id is therefore not
@@ -2171,7 +2180,7 @@
   // Every attempt stands down if something else holds focus by then, so a poll running over half a
   // second can never fight a user who has already navigated on. Bounded and self-terminating — the
   // shape to copy for anything that must focus an element which does not exist yet (see CLAUDE.md).
-  function focusCardAgain(id, el, why = '', nth = 0) {
+  function focusCardAgain(id, el, why = '', nth = 0, spot = null) {
     let tries = 0;
     const attempt = () => {
       const active = document.activeElement;
@@ -2187,6 +2196,14 @@
       }
       if (el && document.contains(el) && isShown(el) && typeof el.focus === 'function') {
         el.focus(); dlog('[focus] card restore', why, '· live element'); return;
+      }
+      // The card left a grid that is still on screen (§169): taken out of what that grid lists, not reloaded — so the
+      // card now at its place, at once. Waiting for it to come back only ended on the page's first card, 0.6 s later
+      // and nothing focused meanwhile (favourites, a library filtered by watched state).
+      if (el && !el.isConnected && spot?.grid.isConnected && isShown(spot.grid)) {
+        const cards = [...spot.grid.querySelectorAll(':scope > [data-item-id]')];
+        const next = cards[Math.min(spot.index, cards.length - 1)];
+        if (next) { next.focus(); dlog('[focus] card restore', why, '· the card now at its place'); return; }
       }
       const matches = id ? [...document.querySelectorAll(`[data-item-id="${id}"]`)].filter(isShown) : [];
       if (matches.length > nth) {
@@ -2210,13 +2227,13 @@
 
   // After closing both the context menu AND the picker, put focus back on the card.
   function restoreContextFocus() {
-    const id = contextReturnId, el = contextReturnEl, nth = contextReturnNth;
-    contextReturnId = null; contextReturnEl = null; contextReturnNth = 0;
+    const id = contextReturnId, el = contextReturnEl, nth = contextReturnNth, spot = contextReturnSpot;
+    contextReturnId = null; contextReturnEl = null; contextReturnNth = 0; contextReturnSpot = null;
     // The menu and the picker fade out (Dialog, §142), and the fade begins only after focusCardAgain's first look: a
     // button of the closing dialog still holds focus then, which it would take for "already restored" — let go first.
     const held = document.activeElement;
     if (held?.closest('[role="dialog"]')) held.blur();
-    focusCardAgain(id, el, '(context menu)', nth);
+    focusCardAgain(id, el, '(context menu)', nth, spot);
   }
   $effect(() => { if (!contextItem && !contextPickerMode && (contextReturnId || contextReturnEl)) restoreContextFocus(); });
 
@@ -2251,7 +2268,7 @@
   }
   function contextPlay(item) {
     const el = contextReturnEl, nth = contextReturnNth;   // the card, not the menu's button
-    contextReturnId = null; contextReturnEl = null;       // playback takes over the focus
+    contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;       // playback takes over the focus
     contextItem = null;
     playFromCard(item, el, nth);
   }
@@ -2262,7 +2279,7 @@
     // in Continue watching rather than the watchlist row it came from). The Library keeps its own
     // memory and has to be told as well, or it restored the card of an earlier visit.
     const el = contextReturnEl, nth = contextReturnNth;
-    contextReturnId = null; contextReturnEl = null;   // Details takes over the focus
+    contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;   // Details takes over the focus
     contextItem = null;
     if (viewState === 'library') libraryRef?.rememberSpot(item, el);
     showItemDetails(item);   // a playlist or collection opens as one instead — same correction there
@@ -2277,7 +2294,7 @@
   // "Play all" from a playlist's context menu → fetch its items, build the queue, play (returns to the
   // current view afterwards). Series/Season entries are expanded to episodes via buildPlayQueue.
   async function contextPlayPlaylist(item) {
-    contextReturnId = null; contextReturnEl = null;   // playback takes over the focus
+    contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;   // playback takes over the focus
     contextItem = null;
     if (!item?.Id) return;
     const from = viewState, user = activeUserId;

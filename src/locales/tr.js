@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Bu kitaplık boş.",
     libraryEmptyFiltered: "Geçerli filtrelerle eşleşen bir şey yok.",
     noFavorites: "Henüz favori yok — içerikleri kalple işaretleyin.",
+    favoritesAllSeen: "Tüm favoriler izlendi.",
     people: "Kişiler",
     personBorn: "Doğum",
     personDied: "Ölüm",

@@ -11,13 +11,14 @@
 
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus } from '../utils.js';
+  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import Dialog from './Dialog.svelte';
+  import SortChips from './SortChips.svelte';
   import { tick, untrack } from 'svelte';
 
   // focusItemId: the title to land on after the parent brought us back from a detail page. Passed
@@ -45,35 +46,21 @@
   // fewer credits gets the very same answer as before.
   const MAIN_MAX = 500, EP_MAX = 1000;
 
-  // Sorting (§166), the library's three that a person's titles carry: the year (newest first — the server's order),
-  // the rating, the name; the active chip again turns it round. It belongs to the page — kept with it for Back, a new
-  // person starts by year. A guest series' tile counts by its newest guest episode, which is there from the start (the
-  // series' own data comes a round trip later and would move the tile under the focus). What has no value goes last
-  // either way.
-  const SORTS = [
-    { by: 'year',   key: 'sortReleaseYear', desc: true },
-    { by: 'rating', key: 'sortRating',      desc: true },
-    { by: 'name',   key: 'sortName',        desc: false },
-  ];
+  // Sorting (§166), the library's three that a person's titles carry (SORT_CHIPS, orderTitles — utils.js, shared with
+  // the favourites since §169): the year (newest first — the server's order), the rating, the name. It belongs to the
+  // page — kept with it for Back, a new person starts by year. A guest series' tile counts by its newest guest episode
+  // (`_date`), which is there from the start (the series' own data comes a round trip later and would move the tile
+  // under the focus).
   const BY_YEAR = { by: 'year', desc: true };
   let sort = $state(BY_YEAR);
   function setSort(opt) {
-    sort = sort.by === opt.by ? { by: opt.by, desc: !sort.desc } : { by: opt.by, desc: opt.desc };
+    sort = nextSort(sort, opt);
     const page = kept.get(keyOf());
     if (page) page.sort = sort;
   }
   let collator = $derived(new Intl.Collator(i18n.lang, { sensitivity: 'base', numeric: true }));
-  const dateOf = (i) => i._date || i.PremiereDate || (i.ProductionYear ? String(i.ProductionYear) : '');
-  const nameOf = (i) => i.SortName || i.Name || '';
-  function order(list) {
-    const { by, desc } = sort, d = desc ? -1 : 1, names = collator;
-    const byDate = (a, b) => { const x = dateOf(a), y = dateOf(b); return x < y ? -1 : x > y ? 1 : 0; };
-    const byName = (a, b) => names.compare(nameOf(a), nameOf(b));
-    const main = by === 'rating' ? (a, b) => (a.CommunityRating ?? 0) - (b.CommunityRating ?? 0) : by === 'name' ? byName : byDate;
-    const has  = by === 'rating' ? (i) => i.CommunityRating != null : by === 'name' ? (i) => !!nameOf(i) : (i) => !!dateOf(i);
-    const tie  = by === 'year' ? byName : (a, b) => byDate(b, a);   // equal values: by name, else the newest first
-    return [...list].sort((a, b) => (has(b) - has(a)) || d * main(a, b) || tie(a, b));
-  }
+  let byName = $derived((a, b) => collator.compare(a.SortName || a.Name || '', b.SortName || b.Name || ''));
+  const order = (list) => orderTitles(list, sort, byName);
 
   // Group the filmography by type. Episodes are COLLAPSED per series into a single
   // "Series (N episodes)" tile — so guest stars (only credited on individual episodes,
@@ -386,31 +373,7 @@
     <!-- The library's sort chips (§166), in this row: below the head they would push the first row of cards off the
          screen again (§165). Only where sorting changes something. -->
     {#if !isLoading && sortable}
-      <div class="flex items-center gap-3 ml-4">
-        <!-- First, as the library's favourites chip: a filter, with its icon, before the order -->
-        <button onclick={toggleUnseen} aria-pressed={!!hidden}
-          class="shrink-0 flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap
-                 focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105
-                 {hidden ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/>
-          </svg>
-          {i18n.t.filterUnplayed}
-        </button>
-        {#each SORTS as opt}
-          <button onclick={() => setSort(opt)}
-            class="shrink-0 flex items-center gap-1.5 px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap
-                   focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105
-                   {sort.by === opt.by ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}">
-            {i18n.t[opt.key]}
-            {#if sort.by === opt.by}
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d={sort.desc ? 'M19 9l-7 7-7-7' : 'M5 15l7-7 7 7'}/>
-              </svg>
-            {/if}
-          </button>
-        {/each}
-      </div>
+      <SortChips {sort} onSort={setSort} unseen={!!hidden} onUnseen={toggleUnseen} class="ml-4" />
     {/if}
   </div>
   <!-- Photo, name and life data; the biography below them, starting at the grid's left edge — beside the photo it

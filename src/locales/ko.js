@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "이 라이브러리는 비어 있습니다.",
     libraryEmptyFiltered: "현재 필터에 맞는 항목이 없습니다.",
     noFavorites: "아직 즐겨찾기가 없습니다. 하트로 작품을 표시하세요.",
+    favoritesAllSeen: "즐겨찾기를 모두 봤습니다.",
     people: "인물",
     personBorn: "출생",
     personDied: "사망",

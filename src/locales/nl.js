@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Deze bibliotheek is leeg.",
     libraryEmptyFiltered: "Geen resultaten met de huidige filters.",
     noFavorites: "Nog geen favorieten — markeer titels met het hart.",
+    favoritesAllSeen: "Je hebt al je favorieten gezien.",
     people: "Personen",
     personBorn: "Geboren",
     personDied: "Overleden",

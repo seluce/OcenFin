@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Tato knihovna je prázdná.",
     libraryEmptyFiltered: "Aktuálním filtrům nic neodpovídá.",
     noFavorites: "Zatím žádné oblíbené — označte tituly srdíčkem.",
+    favoritesAllSeen: "Všechny oblíbené jsou zhlédnuté.",
     people: "Lidé",
     personBorn: "Narození",
     personDied: "Úmrtí",

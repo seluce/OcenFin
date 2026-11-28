@@ -19,15 +19,20 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Sort a person's titles.** By year, rating or name, like a library; pressing the active one again reverses it.
 - **Only what you have not seen.** One press beside the sort buttons hides the titles of a person you have already
   watched.
-- **How many titles.** The films and series on a person page show their number beside the heading.
+- **How many titles.** The films and series on a person page, and each section of the favourites, show their number
+  beside the heading.
+- **Sort and filter favourites.** Like a person page, the favourites sort by year, rating or name, and "Unplayed" hides
+  what you have already seen.
 
 ### Changed
 
-- **Back to a person or a collection at once.** Coming back from a title, the person page, collection or playlist is
-  there straight away and updates itself in the background, also when you went on from one person or collection to
-  the next.
-- **Big pages open faster.** A person with hundreds of titles, or a large collection or playlist, shows the first
-  titles straight away and builds the rest right after.
+- **Back to a person, a collection or your favourites at once.** Coming back from a title, the person page,
+  collection, playlist or favourites is there straight away and updates itself in the background, also when you went on
+  from one person or collection to the next.
+- **Big pages open faster.** A person with hundreds of titles, a large collection or playlist, or a long list of
+  favourites shows the first titles straight away and builds the rest right after.
+- **Favourite seasons and episodes by series.** They stand together with their series and in order, instead of every
+  series' first season side by side.
 - **A screen that fails shows a message.** Instead of a half-built page it offers Retry and Back, and the error is
   written to the log.
 - **Screen saver settings in profiles with an age limit.** The screen saver belongs to each profile now, so these
@@ -60,6 +65,12 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   playlist no longer says "No items found in this library", and a page that could not load offers Retry.
 - **No progress bar on a watched title.** A started title marked watched in its menu or on its page lost its bar only
   after the page was loaded again.
+- **Removing a favourite keeps your place.** A title taken out of the favourites, in its menu or on its page, leaves the
+  focus on the one beside it instead of sending you back to the top.
+- **Favourites that fail to load say so.** When the titles could not be loaded, the page showed only the people or "No
+  favorites yet"; it now offers Retry.
+- **Marked watched in a filtered library.** In a library that shows only unwatched titles, marking one watched in its
+  menu now moves the focus to the next title instead of the first.
 
 ## 2026.11.22
 

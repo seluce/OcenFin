@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Tämä kirjasto on tyhjä.",
     libraryEmptyFiltered: "Nykyisillä suodattimilla ei löytynyt mitään.",
     noFavorites: "Ei vielä suosikkeja – merkitse nimikkeitä sydämellä.",
+    favoritesAllSeen: "Kaikki suosikit on katsottu.",
     people: "Henkilöt",
     personBorn: "Syntynyt",
     personDied: "Kuollut",

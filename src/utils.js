@@ -79,6 +79,28 @@ export async function holdCardFocus(root, fallback, apply) {
   (left[Math.min(at, left.length - 1)] || fallback)?.focus();
 }
 
+// The sort chips of the person page and the favourites (§166/§169, `SortChips.svelte`): the library's three orders a
+// list of titles carries, each with the way it starts; pressing the active one again turns it round (`nextSort`).
+export const SORT_CHIPS = [
+  { by: 'year',   key: 'sortReleaseYear', desc: true },
+  { by: 'rating', key: 'sortRating',      desc: true },
+  { by: 'name',   key: 'sortName',        desc: false },
+];
+export const nextSort = (sort, opt) => sort.by === opt.by ? { by: opt.by, desc: !sort.desc } : { by: opt.by, desc: opt.desc };
+// A list of titles in that order: by the date (else the production year; a person page's guest tile brings its own
+// `_date`), the rating or the name, `desc` turning it round. What has no value goes last either way; equal values go by
+// name, else the newest first. `byName(a, b)` is the caller's — its collator, and its idea of a title's name (the
+// favourites' seasons and episodes go by their series).
+export function orderTitles(list, { by, desc }, byName) {
+  const dateOf = (i) => i._date || i.PremiereDate || (i.ProductionYear ? String(i.ProductionYear) : '');
+  const byDate = (a, b) => { const x = dateOf(a), y = dateOf(b); return x < y ? -1 : x > y ? 1 : 0; };
+  const main = by === 'rating' ? (a, b) => (a.CommunityRating ?? 0) - (b.CommunityRating ?? 0) : by === 'name' ? byName : byDate;
+  const has  = by === 'rating' ? (i) => i.CommunityRating != null : by === 'year' ? (i) => !!dateOf(i) : () => true;
+  const tie  = by === 'year' ? byName : (a, b) => byDate(b, a);
+  const d = desc ? -1 : 1;
+  return [...list].sort((a, b) => (has(b) - has(a)) || d * main(a, b) || tie(a, b));
+}
+
 // The last few pages a view showed, for Back (§168) — person pages and collections, kept in their `<script module>`.
 // One page was too few: person A → a film → person B → a film → Back, Back, Back put A up from nothing again. Newest
 // first; a lookup moves its page to the front, so the one longest unused goes when a new one comes. Pages carry a `key`

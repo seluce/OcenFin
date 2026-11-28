@@ -305,6 +305,7 @@ export default {
     libraryEmpty: "Cette médiathèque est vide.",
     libraryEmptyFiltered: "Aucun résultat avec les filtres actuels.",
     noFavorites: "Pas encore de favoris — marquez des titres avec le cœur.",
+    favoritesAllSeen: "Tous vos favoris ont été vus.",
     people: "Personnes",
     personBorn: "Naissance",
     personDied: "Décès",
