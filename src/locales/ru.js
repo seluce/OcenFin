@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Эта коллекция пуста.",
     playlistEmpty: "Этот плейлист пуст.",
     watchlistEmpty: "Список «Буду смотреть» пуст.",
+    listAllSeen: "Здесь всё просмотрено.",
     noPlaylistsYet: "Плейлистов пока нет.",
     noCollectionsYet: "Коллекций пока нет.",
     loadFailed: "Не удалось загрузить эту страницу.",

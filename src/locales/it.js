@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Questa raccolta è vuota.",
     playlistEmpty: "Questa playlist è vuota.",
     watchlistEmpty: "La mia lista è vuota.",
+    listAllSeen: "Qui è già stato visto tutto.",
     noPlaylistsYet: "Ancora nessuna playlist.",
     noCollectionsYet: "Ancora nessuna raccolta.",
     loadFailed: "Impossibile caricare questa pagina.",

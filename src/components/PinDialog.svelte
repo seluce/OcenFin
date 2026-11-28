@@ -13,7 +13,7 @@
   import { onDestroy, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, isRepeatedEnter, initialColor } from '../utils.js';
+  import { focusOnMount, hint, isRepeatedEnter, initialColor } from '../utils.js';
   import { session } from '../session.svelte.js';
   import { checkPin, setPin, clearPin, pinWaitLeft, PIN_LENGTH } from '../parentalpin.svelte.js';
 
@@ -123,7 +123,7 @@
       {/each}
       <div></div>
       <button class={KEY_CLS} onclick={() => { if (!isRepeatedEnter()) press('0'); }}>0</button>
-      <button class="{KEY_CLS} flex items-center justify-center" onclick={backspace} aria-label={i18n.t.pinBackspace} title={i18n.t.pinBackspace}>
+      <button class="{KEY_CLS} flex items-center justify-center" onclick={backspace} aria-label={i18n.t.pinBackspace} {@attach hint()}>
         <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
           <path d="M21 5H9l-6 7 6 7h12a1 1 0 001-1V6a1 1 0 00-1-1zM17 9l-6 6M11 9l6 6"/>
         </svg>

@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Această colecție este goală.",
     playlistEmpty: "Acest playlist este gol.",
     watchlistEmpty: "Lista mea este goală.",
+    listAllSeen: "Aici totul a fost deja vizionat.",
     noPlaylistsYet: "Încă nu există playlisturi.",
     noCollectionsYet: "Încă nu există colecții.",
     loadFailed: "Această pagină nu a putut fi încărcată.",

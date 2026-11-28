@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Tato kolekce je prázdná.",
     playlistEmpty: "Tento playlist je prázdný.",
     watchlistEmpty: "Seznam Chci vidět je prázdný.",
+    listAllSeen: "Všechno tady je zhlédnuté.",
     noPlaylistsYet: "Zatím žádné playlisty.",
     noCollectionsYet: "Zatím žádné kolekce.",
     loadFailed: "Tuto stránku se nepodařilo načíst.",

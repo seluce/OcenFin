@@ -66,6 +66,7 @@ export default {
     earlierAllWatched: "Todos os episódios anteriores já foram assistidos",
     watchlist: "Minha lista",
     watchlistEmpty: "Minha lista está vazia.",
+    listAllSeen: "Aqui já foi tudo assistido.",
     personAllSeen: "Todos os títulos com esta pessoa já foram assistidos.",
     favoritesAllSeen: "Todos os favoritos já foram assistidos.",
     resetProgress: "Redefinir progresso",

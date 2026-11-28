@@ -2,7 +2,7 @@
   import { i18n, setLang, plural, LANGUAGES, UI_LANGUAGES } from '../i18n.svelte.js';
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
-  import { isBackKey, focusOnMount, tvKeyboard, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
+  import { isBackKey, focusOnMount, hint, tvKeyboard, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
            AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
@@ -1032,9 +1032,11 @@
           <span class="text-2xl text-white font-medium block">{i18n.t.accentColor}</span>
           <span class="text-gray-400 mt-1 mb-4 block text-sm">{i18n.t.accentColorDesc}</span>
           <!-- gap-3, not 4: eleven swatches stay on one line up to 120 % interface size (CODE-HEALTH §96). -->
+          <!-- The swatches, the menu's icon and eye buttons, the poster avatars and the password eyes name themselves in a
+               hint (§171), as the title page's icon buttons do: a TV shows no title tooltip on focus -->
           <div class="flex gap-3 flex-wrap">
             {#each themeSwatches as sw}
-              <button onclick={() => setTheme(sw.id)} title={sw.label}
+              <button onclick={() => setTheme(sw.id)} aria-label={sw.label} {@attach hint()}
                 class="w-14 h-14 rounded-full focus:outline-none focus:ring-4 focus:ring-white transition-all
                        {(displaySettings.theme || 'blue') === sw.id ? 'ring-4 ring-white scale-110' : 'hover:scale-105'}"
                 style="background-color: {sw.color}">
@@ -1262,9 +1264,8 @@
               {/if}
             </button>
             <!-- Choose icon -->
-            <button onclick={() => openIconPicker(entry)} data-icon-btn={entry.id}
-              class="p-3 rounded-xl text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors"
-              title={i18n.t.chooseIcon}>
+            <button onclick={() => openIconPicker(entry)} data-icon-btn={entry.id} aria-label={i18n.t.chooseIcon} {@attach hint()}
+              class="p-3 rounded-xl text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
               <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d={entry.icon}/></svg>
             </button>
             <!-- Visibility -->
@@ -1273,10 +1274,9 @@
                 <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/></svg>
               </div>
             {:else}
-              <button onclick={() => toggleHidden(entry)}
+              <button onclick={() => toggleHidden(entry)} aria-label={entry.hidden ? i18n.t.navShow : i18n.t.navHide} {@attach hint()}
                 class="p-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white transition-colors
-                       {entry.hidden ? 'text-gray-500 hover:text-white focus:text-white' : 'text-blue-400 hover:text-white focus:text-white'}"
-                title={entry.hidden ? i18n.t.navShow : i18n.t.navHide}>
+                       {entry.hidden ? 'text-gray-500 hover:text-white focus:text-white' : 'text-blue-400 hover:text-white focus:text-white'}">
                 {#if entry.hidden}
                   <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.243 4.243L9.88 9.88"/></svg>
                 {:else}
@@ -1729,7 +1729,7 @@
                 <!-- Posters of recently watched titles (newest first), cropped centered into the round avatar -->
                 <div class="grid grid-cols-6 gap-3 max-h-[42vh] overflow-y-auto hide-scrollbar p-2 scroll-py-3 content-start">
                   {#each recentTitles as t (t.id)}
-                    <button onclick={() => { avatarPoster = t; hasEditedAvatar = true; }} title={t.name}
+                    <button onclick={() => { avatarPoster = t; hasEditedAvatar = true; }} aria-label={t.name} {@attach hint()}
                       class="aspect-square rounded-xl overflow-hidden focus:outline-none focus:ring-4 focus:ring-white transition-all
                              {avatarPoster?.id === t.id ? 'ring-4 ring-blue-500' : 'hover:opacity-80'}">
                       <img src={t.imageUrl} alt={t.name} class="w-full h-full object-cover" loading="lazy" decoding="async" />
@@ -2229,7 +2229,7 @@
             class="w-full bg-gray-900 text-white text-2xl p-6 pr-20 rounded-xl border border-gray-600
                    focus:outline-none focus:ring-4 focus:ring-blue-500" />
           <button type="button" onclick={() => showCurrentPw = !showCurrentPw}
-            aria-label={showCurrentPw ? i18n.t.hidePassword : i18n.t.showPassword} title={showCurrentPw ? i18n.t.hidePassword : i18n.t.showPassword}
+            aria-label={showCurrentPw ? i18n.t.hidePassword : i18n.t.showPassword} {@attach hint()}
             class="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-white focus:text-white
                    focus:outline-none focus:ring-2 focus:ring-white transition-colors">
             {#if showCurrentPw}
@@ -2246,7 +2246,7 @@
             class="w-full bg-gray-900 text-white text-2xl p-6 pr-20 rounded-xl border border-gray-600
                    focus:outline-none focus:ring-4 focus:ring-blue-500" />
           <button type="button" onclick={() => showNewPw = !showNewPw}
-            aria-label={showNewPw ? i18n.t.hidePassword : i18n.t.showPassword} title={showNewPw ? i18n.t.hidePassword : i18n.t.showPassword}
+            aria-label={showNewPw ? i18n.t.hidePassword : i18n.t.showPassword} {@attach hint()}
             class="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-white focus:text-white
                    focus:outline-none focus:ring-2 focus:ring-white transition-colors">
             {#if showNewPw}

@@ -5,7 +5,7 @@
 // Removal needs the PlaylistItemId (EntryId), not the item id → entries maps
 // itemId → playlistItemId. Being a real playlist it also shows up in other clients.
 import { session } from './session.svelte.js';
-import { authHeaders } from './utils.js';
+import { authHeaders, noteListAdd } from './utils.js';
 import { playableFor } from './playback.js';
 
 export const WATCHLIST_NAME = 'Watchlist';   // the playlist's fixed name on the server
@@ -145,6 +145,7 @@ export async function toggleWatchlist(item) {
         // further press until a restart. A 404 means the playlist is gone: the refresh below forgets
         // it, and the next press creates a new one.
         if (!res.ok) { console.warn('[watchlist] add: HTTP', res.status); delete watchlist.entries[item.Id]; }
+        else noteListAdd(watchlist.playlistId);   // the watchlist view's kept page is out of date now (§171)
       } else {
         // First ever add: creating the playlist and adding the item is one call.
         // Body, not the query form 12.x marks obsolete. IsPublic stated on purpose: the body's default

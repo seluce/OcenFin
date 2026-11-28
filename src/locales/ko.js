@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "이 컬렉션은 비어 있습니다.",
     playlistEmpty: "이 재생목록은 비어 있습니다.",
     watchlistEmpty: "찜 목록이 비어 있습니다.",
+    listAllSeen: "여기 있는 작품을 모두 봤습니다.",
     noPlaylistsYet: "아직 재생목록이 없습니다.",
     noCollectionsYet: "아직 컬렉션이 없습니다.",
     loadFailed: "이 페이지를 불러올 수 없습니다.",

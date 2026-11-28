@@ -17,7 +17,7 @@
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { i18n } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
-  import { focusOnMount, tvKeyboard, dlog, isRepeatedEnter, initialColor } from '../utils.js';
+  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor } from '../utils.js';
   import AppMark from './AppMark.svelte';
 
   let {
@@ -501,8 +501,8 @@
               <button
                 onclick={() => removeServer(server.id)}
                 data-remove-server={server.id}
+                aria-label={i18n.t.remove} {@attach hint()}
                 class="p-3 text-gray-600 hover:text-red-400 focus:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-500 rounded-lg transition-colors"
-                title={i18n.t.remove}
               >
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>

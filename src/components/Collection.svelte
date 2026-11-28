@@ -4,17 +4,19 @@
   // from one to the next): Back from a title shows it at once and asks again behind it, as the person page does
   // (§164). Keyed by server, profile and list; an edit of a playlist's entries writes it too. The view's own reactive
   // list (§166), not the raw answer: a tick set on the title page or in the card menu is already on the list Back shows.
-  const kept = pageMemory(5);   // pages { key, items }
+  // known: the watchlist's titles when it was asked for; hidden: "Unplayed"; adds: listAddCount() then (§171).
+  const kept = pageMemory(5);   // pages { key, items, known, hidden, adds }
 </script>
 
 <script>
   import { tick, onDestroy, untrack } from 'svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus } from '../utils.js';
+  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { buildPlayQueue } from '../playback.js';
-  import { WATCHLIST_NAME } from '../watchlist.svelte.js';
+  import { watchlist, WATCHLIST_NAME } from '../watchlist.svelte.js';
   import PosterCard from './PosterCard.svelte';
+  import SortChips from './SortChips.svelte';
   import { session } from '../session.svelte.js';
 
   // focusItemId: the card to land on after the parent brought us back (from Details, say). Passed
@@ -40,13 +42,41 @@
   let retryBtn  = $state();
   let name      = $state('');
 
-  // By type, in the list's own order; a playlist's 300 entries put up in steps (§165)
-  let groups = $derived([
-    { label: i18n.t.movies,   items: items.filter(i => i.Type === 'Movie') },
-    { label: i18n.t.series,   items: items.filter(i => i.Type === 'Series') },
-    { label: i18n.t.episodes, items: items.filter(i => i.Type === 'Episode') },
-    { label: '',              items: items.filter(i => !['Movie', 'Series', 'Episode'].includes(i.Type)) }
-  ].filter(g => g.items.length));
+  // The watchlist (§171): a title taken out of it — in the card menu here, or on its page — goes at once. The mirror
+  // (watchlist.svelte.js) drops it before the server answers and takes it back if refused. Only a title the mirror
+  // held when the list was ASKED for counts as taken out: one added in another client since is not in the mirror, and
+  // a refresh answered before the removal reached the server still brings the old one.
+  let known = $state.raw(null);   // a Set of item ids, null = not the watchlist
+  let isWatchlist = $derived(collection?.Type === 'Playlist' && !!collection.Id && collection.Id === watchlist.playlistId);
+  let present = $derived.by(() => {
+    if (!isWatchlist || !known) return items;
+    const held = new Set(watchlist.items.map(i => i.Id));
+    return items.filter(i => !known.has(i.Id) || held.has(i.Id));
+  });
+  const mirrorIds = () => isWatchlist ? new Set(watchlist.items.map(i => i.Id)) : null;
+
+  // "Unplayed" (§171), the person page's (§168): what was watched when the chip was pressed stays away until it is
+  // pressed again — a title watched meanwhile keeps its place, so the card Back returns to is still there. A Set of ids,
+  // null = off; kept with the page. No sort chips: a collection's and a playlist's own order is the point of them.
+  let hidden  = $state(null);
+  let visible = $derived(hidden ? present.filter(i => !hidden.has(i.Id)) : present);
+  let allSeen = $derived(!!hidden && present.length > 0 && !visible.length);
+  function toggleUnseen() {
+    hidden = hidden ? null : new Set(present.filter(i => i.UserData?.Played).map(i => i.Id));
+    const page = kept.get(keyOf());
+    if (page) page.hidden = hidden;
+  }
+
+  // By type, in the list's own order; a playlist's 300 entries put up in steps (§165). `count` for the heading is all
+  // of a group, the grid itself goes up in steps.
+  const GROUPS = [
+    { key: 'movies',   has: (i) => i.Type === 'Movie',   label: () => i18n.t.movies },
+    { key: 'series',   has: (i) => i.Type === 'Series',  label: () => i18n.t.series },
+    { key: 'episodes', has: (i) => i.Type === 'Episode', label: () => i18n.t.episodes },
+    { key: 'other',    has: (i) => !['Movie', 'Series', 'Episode'].includes(i.Type), label: () => '' },
+  ];
+  let groups = $derived(GROUPS.map(g => ({ key: g.key, label: g.label(), items: visible.filter(g.has) }))
+    .filter(g => g.items.length).map(g => ({ ...g, count: g.items.length })));
   const steps = cardSteps();
   let ordered = $derived(groups.flatMap(g => g.items));
   // What an empty one is called: it used to say "No items found in this library"
@@ -79,8 +109,8 @@
   let alive = true;
   onDestroy(() => { alive = false; });
   async function playRandom() {
-    if (!items.length) return;
-    const pick = items[Math.floor(Math.random() * items.length)];
+    if (!visible.length) return;
+    const pick = visible[Math.floor(Math.random() * visible.length)];
     if (pick.Type === 'Series' || pick.Type === 'Season') {
       // Same expansion as playAll: buildPlayQueue resolves series/seasons to episodes with the
       // shared specials rule; the random draw ignores its ordering. Was an inline copy of that
@@ -96,13 +126,13 @@
   // "Play all": resolve the elements in list order into a flat queue.
   // Series/seasons are expanded into their episodes (without specials, in season/episode
   // order) — the same resolution as the random button, just ordered instead of drawn.
-  // Playback with advancing is handled by App (playQueue) + Player (queueNext).
+  // Playback with advancing is handled by App (playQueue) + Player (queueNext). Both play what is shown (§171).
   let buildingQueue = $state(false);   // spinner in the button while series are being resolved
   async function playAll() {
-    if (!items.length || buildingQueue) return;
+    if (!visible.length || buildingQueue) return;
     buildingQueue = true;
     let queue = [];
-    try { queue = await buildPlayQueue(items, { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() }); }
+    try { queue = await buildPlayQueue(visible, { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() }); }
     finally { buildingQueue = false; }
     if (queue.length && alive) onPlayQueue?.(queue);
   }
@@ -134,12 +164,16 @@
     // Guard against a superseded load: opening a second collection while the first is still
     // fetching would otherwise show the slower response's items under the newer title.
     // loadedId is set synchronously before this call. Same guard as in Details/Library/Search.
-    const myId = collection.Id, key = keyOf(), edits = listEdits;
+    const myId = collection.Id, key = keyOf(), edits = listEdits, adds = listAddCount(myId), mirror = mirrorIds();
     // The list as it was left, if it is this one: on screen and focused at once, the request below only brings it up
-    // to date — the keyed cards stay, and so does the focus.
-    const hit = kept.get(key);
+    // to date — the keyed cards stay, and so does the focus. Opened afresh after a title was added to it elsewhere, it
+    // loads anew (§171): the title would pop in a moment after the page came up. Back takes it regardless.
+    const page = kept.get(key);
+    const hit = page && (focusItemId || page.adds === adds) ? page : null;
     name      = collection.Name;
     items     = hit ? hit.items : [];
+    known     = hit ? hit.known : null;
+    hidden    = page ? page.hidden : null;
     isLoading = !hit;
     failed    = false;
     steps.reset();
@@ -160,9 +194,9 @@
     } catch { /* below: a kept list stays as it was, a fresh one says so */ }
     if (myId !== loadedId) return;   // superseded by a newer collection
     if (loaded && listEdits === edits) {
-      if (hit) { holdCardFocus(scrollEl, backBtn, () => { items = loaded; }); steps.grow(() => ordered.length); }
-      else items = loaded;
-      kept.put({ key, items });
+      if (hit) { holdCardFocus(scrollEl, backBtn, () => { items = loaded; known = mirror; }); steps.grow(() => ordered.length); }
+      else { items = loaded; known = mirror; }
+      kept.put({ key, items, known, hidden, adds });
     } else if (!loaded && !hit) failed = true;   // it used to show the library's "no items" line (§166)
     isLoading = false;
     if (!hit) land();
@@ -173,9 +207,23 @@
     loadCollection();
   }
 
+  // The card a return lands on: the title itself — or, taken out of the watchlist on its page meanwhile (§171), the one
+  // now standing at its place (the next in its group, the previous at its end), at the offset left.
+  function cardFor(id) {
+    if (!id) return null;
+    const hit = ordered.find(i => i.Id === id);
+    if (hit) return hit;
+    const at = items.findIndex(i => i.Id === id);
+    const group = at < 0 ? null : groups.find(g => GROUPS.find(t => t.key === g.key).has(items[at]));
+    if (!group) return null;
+    const after = group.items.find(i => items.indexOf(i) > at);
+    return after || group.items.findLast(i => items.indexOf(i) < at) || null;
+  }
+
   async function land() {
     const myId = loadedId;
-    if (focusItemId) steps.reach(ordered.findIndex(i => i.Id === focusItemId));   // built first if further down (§165)
+    const target = cardFor(focusItemId);
+    if (target) steps.reach(ordered.indexOf(target));   // built first if further down (§165)
     await tick();
     if (myId !== loadedId) return;
     // Land on the card we came back from; failing that the first one, and only if the list is empty
@@ -185,21 +233,23 @@
     // applied only on a return: on a fresh open it belongs to some earlier view and would scroll
     // this one to a stale position. Scoped to our own container: Search and Library stay mounted
     // while hidden, so a document-wide query would also match their cards, which cannot take focus.
-    const back = (focusItemId && scrollEl?.querySelector(`[data-item-id="${focusItemId}"]`))
+    const back = (target && scrollEl?.querySelector(`[data-item-id="${target.Id}"]`))
               || scrollEl?.querySelector('[data-item-id]');
     if (scrollEl && focusItemId) scrollEl.scrollTop = focusScrollTop;   // the view first, then the focus
     (back || retryBtn || backBtn)?.focus();
     steps.grow(() => ordered.length);
   }
 
-  // Reorder: optimistically local, then confirm server-side.
+  // Reorder: optimistically local, then confirm server-side. On `present`, as the edit list shows it: a title already
+  // taken out of the watchlist is gone on the server too, and the server's index counts without it.
   async function movePlaylistItem(fromIndex, toIndex) {
-    if (toIndex < 0 || toIndex >= items.length) return;
-    const item = items[fromIndex];
+    const list = present;
+    if (toIndex < 0 || toIndex >= list.length) return;
+    const item = list[fromIndex];
     if (!item?.PlaylistItemId) return;
     const before = items;
     editFailed = false;
-    const arr = [...items];
+    const arr = [...list];
     const [moved] = arr.splice(fromIndex, 1);
     arr.splice(toIndex, 0, moved);
     items = arr;
@@ -226,7 +276,7 @@
   function editRollback(before) {
     items = before;
     keepEdit();
-    onChildCountChanged?.(collection.Id, items.length);
+    onChildCountChanged?.(collection.Id, present.length);
     editFailed = true;
   }
 
@@ -234,10 +284,10 @@
     if (!item?.PlaylistItemId) return;
     const before = items;
     editFailed = false;
-    const gap = items.findIndex(i => i.PlaylistItemId === item.PlaylistItemId);
+    const gap = present.findIndex(i => i.PlaylistItemId === item.PlaylistItemId);
     items = items.filter(i => i.PlaylistItemId !== item.PlaylistItemId);
     keepEdit();
-    onChildCountChanged?.(collection.Id, items.length);   // carry the overview tile (ChildCount) along
+    onChildCountChanged?.(collection.Id, present.length);   // carry the overview tile (ChildCount) along
     // The pressed button dies with its row (measured: activeElement falls to <body>), and clearing
     // out several entries one after another is the normal way to use this list — so land on the row
     // that moved up into the gap, the last one if the last was removed, and on Edit once the list
@@ -336,11 +386,16 @@
       {#if getItemSubtitle(item)}<span class="text-xs text-gray-400 block truncate w-full">{getItemSubtitle(item)}</span>{/if}
     {/if}
   {/snippet}
+  <!-- "Unplayed" beside Back (§171), where it costs no height, as on the person page; not while editing, where every
+       entry is listed -->
   <div class="flex items-center gap-6 mb-8">
     <button onclick={onBack} bind:this={backBtn} {@attach focusBackOnMount}
       class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-2 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
       {i18n.t.back}
     </button>
+    {#if !isLoading && !playlistEditMode && (present.length > 1 || hidden)}
+      <SortChips unseen={!!hidden} onUnseen={toggleUnseen} />
+    {/if}
   </div>
   <!-- Title row: the name is truncated with "…" when too long (min-w-0 + truncate), icon and
        buttons are shrink-0 — so Random/Edit ALWAYS stay visible, no matter how long
@@ -348,7 +403,7 @@
   <div class="flex items-center gap-4 mb-10">
     <svg class="w-10 h-10 shrink-0 text-blue-400" fill="currentColor" viewBox="0 0 24 24"><path d="M4 6h16v2H4zm2-4h12v2H6zm-4 8h20v10a2 2 0 01-2 2H4a2 2 0 01-2-2V10z"/></svg>
     <h1 class="text-4xl leading-[1.3] -my-[0.0944em] font-bold text-white min-w-0 truncate">{name === WATCHLIST_NAME ? i18n.t.watchlist : name}</h1>
-    {#if items.length > 0 && !playlistEditMode}
+    {#if visible.length > 0 && !playlistEditMode}
       <button onclick={playAll}
         class="ml-4 shrink-0 bg-blue-600 text-white font-bold px-6 py-3 rounded-xl
                focus:outline-none focus:ring-4 focus:ring-white transition-colors flex items-center gap-2">
@@ -390,8 +445,8 @@
     </div>
   {:else if playlistEditMode}
     <div bind:this={editList} class="flex flex-col gap-2 pr-4 max-w-4xl">
-      {#if items.length > 0}
-        {#each items as item, i (item.PlaylistItemId)}
+      {#if present.length > 0}
+        {#each present as item, i (item.PlaylistItemId)}
           <div class="flex items-center gap-4 bg-gray-800/60 rounded-xl p-3">
             <div class="w-14 h-20 shrink-0 bg-gray-900 rounded-lg overflow-hidden">
               {#if getItemImageUrl(item)}<img src={getItemImageUrl(item)} {@attach blurUp(itemBlurHash(item))} alt={item.Name} class="w-full h-full object-cover" loading="lazy" decoding="async"/>{/if}
@@ -405,15 +460,16 @@
                 {#if getItemSubtitle(item)}<div class="text-sm text-gray-400">{getItemSubtitle(item)}</div>{/if}
               {/if}
             </div>
-            <button onclick={() => movePlaylistItem(i, i - 1)} disabled={i === 0} data-move-up title={i18n.t.moveUp} aria-label={i18n.t.moveUp}
+            <!-- The three without text name themselves in a hint (§171), as the title page's icon buttons do -->
+            <button onclick={() => movePlaylistItem(i, i - 1)} disabled={i === 0} data-move-up {@attach hint()} aria-label={i18n.t.moveUp}
               class="p-3 rounded-lg text-gray-300 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-30 disabled:cursor-not-allowed">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
             </button>
-            <button onclick={() => movePlaylistItem(i, i + 1)} disabled={i === items.length - 1} data-move-down title={i18n.t.moveDown} aria-label={i18n.t.moveDown}
+            <button onclick={() => movePlaylistItem(i, i + 1)} disabled={i === present.length - 1} data-move-down {@attach hint()} aria-label={i18n.t.moveDown}
               class="p-3 rounded-lg text-gray-300 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-30 disabled:cursor-not-allowed">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
             </button>
-            <button onclick={() => removePlaylistItem(item)} data-remove title={i18n.t.remove} aria-label={i18n.t.remove}
+            <button onclick={() => removePlaylistItem(item)} data-remove {@attach hint()} aria-label={i18n.t.remove}
               class="p-3 rounded-lg text-red-400 hover:bg-red-900/40 focus:bg-red-900/40 focus:outline-none focus:ring-2 focus:ring-red-500">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
             </button>
@@ -483,12 +539,18 @@
         {/if}
       </div>
     </div>
-  {:else if items.length > 0}
+  {:else if allSeen}
+    <div class="flex items-center justify-center h-64">
+      <p class="text-2xl text-gray-500 font-bold">{i18n.t.listAllSeen}</p>
+    </div>
+  {:else if visible.length > 0}
+    <!-- Headings as the person page's and the favourites', with the count (§171): they were a size larger and stood
+         10 px right of the cards' edge -->
     <div class="flex flex-col gap-10 pr-4">
-      {#each shown as group (group.label)}
+      {#each shown as group (group.key)}
         <div>
           {#if group.label}
-            <h2 class="text-3xl font-bold text-white mb-6 px-2">{group.label}</h2>
+            <h2 class="text-2xl font-bold text-white mb-4">{group.label}<span class="ml-3 text-gray-500 tabular-nums">{group.count}</span></h2>
           {/if}
           <div data-focus-grid class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
             {#each group.items as item (item.PlaylistItemId ?? item.Id)}

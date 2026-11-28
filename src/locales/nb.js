@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Denne samlingen er tom.",
     playlistEmpty: "Denne spillelisten er tom.",
     watchlistEmpty: "Det er ingenting i Se senere.",
+    listAllSeen: "Alt her er sett.",
     noPlaylistsYet: "Ingen spillelister ennå.",
     noCollectionsYet: "Ingen samlinger ennå.",
     loadFailed: "Denne siden kunne ikke lastes inn.",

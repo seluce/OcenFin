@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Ez a gyűjtemény üres.",
     playlistEmpty: "Ez a lejátszási lista üres.",
     watchlistEmpty: "A megnézendők listája üres.",
+    listAllSeen: "Itt már minden meg van nézve.",
     noPlaylistsYet: "Még nincs lejátszási lista.",
     noCollectionsYet: "Még nincs gyűjtemény.",
     loadFailed: "Ezt az oldalt nem sikerült betölteni.",

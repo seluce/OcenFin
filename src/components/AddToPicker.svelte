@@ -3,7 +3,7 @@
   // Used by Details, Player and App (card menu). Controlled via the `mode` prop
   // (null = closed). Closing calls onClose.
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, authHeaders } from '../utils.js';
+  import { focusOnMount, authHeaders, noteListAdd } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import { WATCHLIST_NAME } from '../watchlist.svelte.js';
   import { session } from '../session.svelte.js';
@@ -80,6 +80,7 @@
       if (res.ok) {
         msg = `${i18n.t.added}: ${displayName(target)}`; msgError = false;
         alreadyIn.add(target.Id);
+        noteListAdd(target.Id);   // its kept page is out of date now (§171)
         childrenOf[target.Id] = [...(childrenOf[target.Id] || []), { Id: item.Id, Name: item.Name }];
         focusClose();
       } else {

@@ -2,11 +2,11 @@
   // The chips of the person page and the favourites (§166, §168, §169) — ONE place, as the library's: "Unplayed" first,
   // a filter with its icon (the library's favourites chip stands first the same way), then the three orders of
   // SORT_CHIPS; the active one again turns it round, its arrow says which way. Each sits in its view's top row, where
-  // it costs no height.
+  // it costs no height. Without `sort` only "Unplayed" (a collection or playlist keeps its own order, §171).
   import { i18n } from '../i18n.svelte.js';
   import { SORT_CHIPS } from '../utils.js';
 
-  let { sort, onSort, unseen = false, onUnseen, class: cls = '' } = $props();
+  let { sort = null, onSort, unseen = false, onUnseen, class: cls = '' } = $props();
   const chip = 'shrink-0 flex items-center px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105';
   const tone = (on) => on ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700';
 </script>
@@ -18,7 +18,7 @@
     </svg>
     {i18n.t.filterUnplayed}
   </button>
-  {#each SORT_CHIPS as opt}
+  {#each sort ? SORT_CHIPS : [] as opt}
     <button onclick={() => onSort(opt)} class="{chip} gap-1.5 {tone(sort.by === opt.by)}">
       {i18n.t[opt.key]}
       {#if sort.by === opt.by}

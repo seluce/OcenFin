@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Den här samlingen är tom.",
     playlistEmpty: "Den här spellistan är tom.",
     watchlistEmpty: "Min lista är tom.",
+    listAllSeen: "Allt här är sett.",
     noPlaylistsYet: "Inga spellistor än.",
     noCollectionsYet: "Inga samlingar än.",
     loadFailed: "Den här sidan kunde inte läsas in.",

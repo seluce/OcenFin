@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Ця колекція порожня.",
     playlistEmpty: "Цей плейлист порожній.",
     watchlistEmpty: "Список «Дивитимусь» порожній.",
+    listAllSeen: "Усе тут переглянуто.",
     noPlaylistsYet: "Плейлистів ще немає.",
     noCollectionsYet: "Колекцій ще немає.",
     loadFailed: "Не вдалося завантажити цю сторінку.",

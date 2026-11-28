@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Tämä kokoelma on tyhjä.",
     playlistEmpty: "Tämä soittolista on tyhjä.",
     watchlistEmpty: "Katselulista on tyhjä.",
+    listAllSeen: "Kaikki täällä on katsottu.",
     noPlaylistsYet: "Ei vielä soittolistoja.",
     noCollectionsYet: "Ei vielä kokoelmia.",
     loadFailed: "Tätä sivua ei voitu ladata.",

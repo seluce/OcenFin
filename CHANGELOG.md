@@ -23,6 +23,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   beside the heading.
 - **Sort and filter favourites.** Like a person page, the favourites sort by year, rating or name, and "Unplayed" hides
   what you have already seen.
+- **"Unplayed" in collections and playlists.** Beside Back, it hides what you have already seen in a collection,
+  playlist or your watchlist; "Play all" and "Shuffle" then play what is left.
 
 ### Changed
 
@@ -35,6 +37,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   series' first season side by side.
 - **Names for the person page's buttons.** The heart and Share say what they do when selected, like the icon buttons
   on a title's page.
+- **Names for more buttons without text.** The playlist editing buttons, the accent colours, the menu's icon buttons,
+  the password eye and a few more now say what they do when selected.
+- **Collections and playlists like the other pages.** Their headings are the size of the person page's and show how
+  many titles each section holds.
 - **A screen that fails shows a message.** Instead of a half-built page it offers Retry and Back, and the error is
   written to the log.
 - **Screen saver settings in profiles with an age limit.** The screen saver belongs to each profile now, so these
@@ -75,6 +81,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   longer shows them for a moment before they disappear.
 - **New favourites are there straight away.** A title made a favourite somewhere else is on the favourites page as
   soon as it opens, instead of appearing a moment later.
+- **Taken off the watchlist at once.** A title removed from the watchlist in its menu or on its page is gone from the
+  watchlist straight away, and the focus goes to the one beside it.
+- **New entries are there straight away.** A title added to a playlist, a collection or the watchlist somewhere else
+  is there as soon as that list opens, instead of appearing a moment later.
 - **Marked watched in a filtered library.** In a library that shows only unwatched titles, marking one watched in its
   menu now moves the focus to the next title instead of the first.
 

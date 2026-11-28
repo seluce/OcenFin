@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "This collection is empty.",
     playlistEmpty: "This playlist is empty.",
     watchlistEmpty: "Your watchlist is empty.",
+    listAllSeen: "You've watched everything here.",
     noPlaylistsYet: "No playlists yet.",
     noCollectionsYet: "No collections yet.",
     loadFailed: "This page could not be loaded.",

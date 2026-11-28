@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Bu koleksiyon boş.",
     playlistEmpty: "Bu oynatma listesi boş.",
     watchlistEmpty: "İzleme listesi boş.",
+    listAllSeen: "Buradaki her şey izlendi.",
     noPlaylistsYet: "Henüz oynatma listesi yok.",
     noCollectionsYet: "Henüz koleksiyon yok.",
     loadFailed: "Bu sayfa yüklenemedi.",

@@ -700,6 +700,12 @@ export const setFavorite = (id, userId, on) => markItem('UserFavoriteItems', id,
   return ok;
 });
 export const setPlayed   = (id, userId, on) => markItem('UserPlayedItems', id, userId, on);
+// Titles added to a playlist or collection, counted per list (§171) — the picker and the watchlist's bookmark report
+// each one the server took. A list's kept page remembers the count it was asked at: opened afresh with a higher one,
+// it loads anew, or the new title would pop in a moment after the page came up. Back takes the kept page regardless.
+const listAdds = new Map();
+export const noteListAdd  = (id) => { listAdds.set(id, (listAdds.get(id) || 0) + 1); };
+export const listAddCount = (id) => listAdds.get(id) || 0;
 
 // --- Diagnostic logging (opt-in, device-wide) ----------------------------------------------
 // A central switch gates all diagnostic output. dlog() replaces console.log at the

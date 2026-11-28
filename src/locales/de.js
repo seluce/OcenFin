@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Diese Sammlung ist leer.",
     playlistEmpty: "Diese Wiedergabeliste ist leer.",
     watchlistEmpty: "Deine Merkliste ist leer.",
+    listAllSeen: "Du hast hier alles gesehen.",
     noPlaylistsYet: "Noch keine Wiedergabelisten.",
     noCollectionsYet: "Noch keine Sammlungen.",
     loadFailed: "Diese Seite konnte nicht geladen werden.",

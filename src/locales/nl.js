@@ -58,6 +58,7 @@ export default {
     collectionEmpty: "Deze verzameling is leeg.",
     playlistEmpty: "Deze afspeellijst is leeg.",
     watchlistEmpty: "Je kijklijst is leeg.",
+    listAllSeen: "Je hebt hier alles gezien.",
     noPlaylistsYet: "Nog geen afspeellijsten.",
     noCollectionsYet: "Nog geen verzamelingen.",
     loadFailed: "Deze pagina kon niet worden geladen.",
