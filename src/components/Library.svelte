@@ -61,6 +61,11 @@
   let isFetchingPrev      = $state(false);
   let isLoading           = $state(false);
   let firstLoadedIndex    = $state(0);
+  // The listing did not come (§172): "could not be loaded" with Retry — it used to say the library was empty, and a
+  // request that threw raised the "server unreachable" banner by itself, past the fetch wrapper's check (§157).
+  let loadFailed          = $state(false);
+  let retryBtn            = $state();
+  let retryToken          = 0;   // the load Retry started: the message and its button stay while it runs
 
   // What a film or series library lists: its own kind of title, wherever it sits on disk. A plain
   // listing (ParentId alone) returns the library folder's direct children, and a film kept in a
@@ -575,6 +580,7 @@
 
   async function loadLibraryItems(lib, letter = null) {
     const myToken = ++loadToken;
+    if (myToken !== retryToken) loadFailed = false;
     if (currentLibraryId !== lib.Id) {
       // untrack: this runs inside the load $effect, which must not re-run when App saves filters.
       restoreFilters(untrack(() => libraryFilters[lib.Id]));
@@ -628,6 +634,7 @@
       if (res.ok) {
         const data        = await res.json();
         if (myToken !== loadToken) return;
+        loadFailed        = false;
         currentItems      = withoutKnown(data.Items, []);
         markContentChange();
         totalLibraryItems = data.TotalRecordCount || 0;
@@ -635,9 +642,10 @@
              kept: currentItems.length, total: totalLibraryItems, hasCount: 'TotalRecordCount' in data,
              type: currentLibraryType || '-', ms: Math.round(performance.now() - t0) });
         if (isCacheableView()) cacheLibraryView(lib.Id, { items: currentItems, total: totalLibraryItems });
-      }
-      session.connectionLost = false;
-    } catch { if (myToken === loadToken) session.connectionLost = true; }
+      } else loadFailed = true;
+      // The banner is the fetch wrapper's alone (§157): it raises it when the server is gone, and a timeout only if
+      // the server does not answer a quick check either. A slow request here is no lost connection.
+    } catch { if (myToken === loadToken) loadFailed = true; }
     // Only clear the spinner if we're still current — otherwise an old response kills the new one's skeleton.
     finally { if (myToken === loadToken) isLoading = false; }
   }
@@ -870,7 +878,7 @@
   async function focusFirstCard() {
     await tick();
     const card = libraryGrid?.querySelector('button');
-    if (!card) return;
+    if (!card) { if (loadFailed) retryBtn?.focus(); return; }
     quietCard = card;   // set before focus(): its focus handler schedules the info box at once
     card.focus();
   }
@@ -896,6 +904,18 @@
       if (newLib && ff) focusFirstCard();
     });
   });
+
+  // Another try (§172). The message and its button stay while it runs — in the grid's place there is nothing else for
+  // focus to wait on, and a held OK must not land on a filter chip. A press meanwhile is ignored; the answer takes focus
+  // to the first card if it still sits on the button.
+  function retryLoad() {
+    if (isLoading || !currentLibraryId) return;
+    retryToken = loadToken + 1;
+    loadLibraryItems({ Id: currentLibraryId, Name: currentLibraryName }, currentLetter || null).then(() => {
+      const at = document.activeElement;
+      if (!loadFailed && (at === retryBtn || !at || at === document.body)) focusFirstCard();
+    });
+  }
 
   // Shared profile gone → turn "watch together" off (the toggle hides anyway).
   $effect(() => { if (!sharedReady) sharedWatchMode = false; });
@@ -931,15 +951,14 @@
            name would otherwise push "Surprise me / Filter / Watch together" out of view and make them unreachable. -->
       <h1 class="text-4xl font-bold text-white min-w-0 flex items-baseline gap-2">
         <span class="truncate leading-[1.3] -my-[0.0944em]">{currentLibraryName}</span>
-        <span class="text-xl text-gray-500 font-normal shrink-0">({totalLibraryItems})</span>
+        {#if !loadFailed}<span class="text-xl text-gray-500 font-normal shrink-0">({totalLibraryItems})</span>{/if}
       </h1>
       <div class="flex items-center gap-3 shrink-0">
         <!-- "Surprise me", not "Shuffle": this opens ONE random title, and the sort row below has a
              "Random" ORDER — in German both read "Zufällig", side by side. -->
         <button onclick={playRandomItem}
           class="flex items-center gap-3 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-xl text-white font-bold
-                 focus:outline-none focus:ring-4 focus:ring-white transition-transform shadow-lg border border-gray-700 focus:scale-105"
-          title={i18n.t.surpriseMe}>
+                 focus:outline-none focus:ring-4 focus:ring-white transition-transform shadow-lg border border-gray-700 focus:scale-105">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h4l12 16h4M4 20h4l3-4m4-9l2-3h3M20 4v4m0 12v-4"/>
           </svg>
@@ -957,8 +976,7 @@
         {#if sharedReady}
           <button onclick={toggleSharedWatch}
             class="flex items-center gap-3 px-6 py-3 rounded-xl font-bold focus:outline-none focus:ring-4 focus:ring-white transition-transform shadow-lg border focus:scale-105
-                   {sharedWatchMode ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-800 hover:bg-gray-700 border-gray-700 text-white'}"
-            title={i18n.t.watchTogether}>
+                   {sharedWatchMode ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-800 hover:bg-gray-700 border-gray-700 text-white'}">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4zm6 0a3 3 0 10-2.5-1.34M5 11a3 3 0 102.5-1.34"/>
             </svg>
@@ -1005,7 +1023,7 @@
     <!-- data-focus-grid: spatialnav looks for the next card among its neighbours first (§126) -->
     <div bind:this={libraryGrid} data-focus-grid
       class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 pr-4">
-      {#if isLoading}
+      {#if isLoading && !loadFailed}
         {#each Array(14).fill(0) as _}
           <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg animate-pulse"></div>
         {/each}
@@ -1054,8 +1072,16 @@
     {#if sharedWatchMode && !isLoading && currentItems.length > 0 && visibleLibraryItems.length === 0}
       <div class="text-center text-gray-400 py-24 text-lg">{i18n.t.watchTogetherEmpty}</div>
     {/if}
+    {#if loadFailed}
+      <div class="flex flex-col items-center justify-center gap-6 py-24 text-center">
+        <p class="text-xl text-gray-400 font-bold">{i18n.t.loadFailed}</p>
+        <button bind:this={retryBtn} onclick={retryLoad} class:animate-pulse={isLoading}
+          class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
+          {i18n.t.retry}
+        </button>
+      </div>
     <!-- Empty state: empty library or 0 hits due to active filters — instead of a mute empty grid -->
-    {#if !isLoading && currentItems.length === 0}
+    {:else if !isLoading && currentItems.length === 0}
       <div class="flex flex-col items-center justify-center py-24 text-center">
         <!-- The funnel only when a filter emptied it; an empty library shows its own icon (sidebar, home tile). -->
         <svg class="w-16 h-16 text-gray-700 mb-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d={hasFilters ? FUNNEL_ICON : libraryIcon(library, displaySettings.navIcons)}/></svg>

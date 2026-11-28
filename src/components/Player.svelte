@@ -2420,7 +2420,7 @@
       </div>
       <div class="flex items-center gap-4 shrink-0">
         <button onclick={(e) => { e.stopPropagation(); controlOpener = e.currentTarget; onSyncplay?.(); }}
-          aria-label={i18n.t.syncPlay} title={i18n.t.syncPlay} {@attach hint()}
+          aria-label={i18n.t.syncPlay} {@attach hint()}
           class="text-white/90 hover:text-blue-300 focus:text-white focus:bg-blue-600 rounded-lg p-2
                  focus:outline-none focus:ring-2 focus:ring-white transition-colors">
           <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -2501,7 +2501,6 @@
           <button onclick={goToPrevEpisode}
             disabled={!prevEpisode}
             class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none disabled:opacity-30"
-            title={isFilm(prevEpisode ?? item) ? i18n.t.prevFilm : i18n.t.prevEpisode}
             aria-label={isFilm(prevEpisode ?? item) ? i18n.t.prevFilm : i18n.t.prevEpisode} {@attach hint()}>
             <!-- |◄ : bar on the left + triangle points LEFT -->
             <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
@@ -2512,7 +2511,7 @@
           <!-- Chapter back — only when enabled AND chapter markers exist.
                Icon deliberately DIFFERENT from the episode skip: chevron onto a dot (= chapter marker). -->
           {#if hasChapterNav}
-            <button onclick={chapterPrev} class="p-2.5 text-gray-500 hover:text-white focus:text-white focus:outline-none" title={i18n.t.chapterPrev} aria-label={i18n.t.chapterPrev} {@attach hint()}>
+            <button onclick={chapterPrev} class="p-2.5 text-gray-500 hover:text-white focus:text-white focus:outline-none" aria-label={i18n.t.chapterPrev} {@attach hint()}>
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 7l-5 5 5 5"/>
                 <circle cx="8" cy="12" r="1.6" fill="currentColor" stroke="none"/>
@@ -2521,7 +2520,7 @@
           {/if}
 
           <button onclick={() => skip(-seekBack)} class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none"
-            title={i18n.t.rewindBy.replace('{n}', seekBack)} aria-label={i18n.t.rewindBy.replace('{n}', seekBack)} {@attach hint()}>
+            aria-label={i18n.t.rewindBy.replace('{n}', seekBack)} {@attach hint()}>
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0019 16V8a1 1 0 00-1.6-.8l-5.334 4zM4.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0011 16V8a1 1 0 00-1.6-.8l-5.334 4z"/>
             </svg>
@@ -2537,7 +2536,7 @@
           </button>
 
           <button onclick={() => skip(seekForward)} class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none"
-            title={i18n.t.forwardBy.replace('{n}', seekForward)} aria-label={i18n.t.forwardBy.replace('{n}', seekForward)} {@attach hint()}>
+            aria-label={i18n.t.forwardBy.replace('{n}', seekForward)} {@attach hint()}>
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M11.934 12.8a1 1 0 000-1.6l-5.334-4A1 1 0 005 8v8a1 1 0 001.6.8l5.334-4zM19.934 12.8a1 1 0 000-1.6l-5.334-4A1 1 0 0013 8v8a1 1 0 001.6.8l5.334-4z"/>
             </svg>
@@ -2546,7 +2545,7 @@
           <!-- Chapter forward — only when enabled AND chapter markers exist.
                Icon deliberately DIFFERENT from the episode skip: chevron onto a dot (= chapter marker). -->
           {#if hasChapterNav}
-            <button onclick={chapterNext} class="p-2.5 text-gray-500 hover:text-white focus:text-white focus:outline-none" title={i18n.t.chapterNext} aria-label={i18n.t.chapterNext} {@attach hint()}>
+            <button onclick={chapterNext} class="p-2.5 text-gray-500 hover:text-white focus:text-white focus:outline-none" aria-label={i18n.t.chapterNext} {@attach hint()}>
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 7l5 5-5 5"/>
                 <circle cx="16" cy="12" r="1.6" fill="currentColor" stroke="none"/>
@@ -2558,7 +2557,6 @@
           <button onclick={() => goToNextEpisode(true)}
             disabled={!nextByIndex}
             class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none disabled:opacity-30"
-            title={isFilm(nextEpisode ?? item) ? i18n.t.nextFilm : i18n.t.nextEpisode}
             aria-label={isFilm(nextEpisode ?? item) ? i18n.t.nextFilm : i18n.t.nextEpisode} {@attach hint()}>
             <!-- ►| : triangle points RIGHT + bar on the right -->
             <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
@@ -2572,7 +2570,7 @@
           <!-- ONLY THIS EPISODE — one-shot sleep switch (opt-in), first of the right group.
                Only visible when enabled AND an auto-advance is active (otherwise pointless). -->
           {#if playbackPrefs.sleepButton && autoAdvanceOn}
-            <button onclick={(e) => { e.stopPropagation(); toggleStopAfter(); }} title={isFilm(item) ? i18n.t.stopAfterFilm : i18n.t.stopAfterEpisode} aria-label={isFilm(item) ? i18n.t.stopAfterFilm : i18n.t.stopAfterEpisode} {@attach hint()}
+            <button onclick={(e) => { e.stopPropagation(); toggleStopAfter(); }} aria-label={isFilm(item) ? i18n.t.stopAfterFilm : i18n.t.stopAfterEpisode} {@attach hint()}
               class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
                      {stopAfterThis ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
               <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -2589,21 +2587,21 @@
           </button>
 
           <!-- Add to playlist -->
-          <button onclick={(e) => { e.stopPropagation(); openPicker('playlist'); }} title={i18n.t.addToPlaylist} aria-label={i18n.t.addToPlaylist} {@attach hint()}
+          <button onclick={(e) => { e.stopPropagation(); openPicker('playlist'); }} aria-label={i18n.t.addToPlaylist} {@attach hint()}
             class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors text-gray-400 hover:text-white focus:text-white">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6h13M3 12h9m-9 6h9m4-3v6m3-3h-6"/></svg>
           </button>
 
           {#if canManageCollections}
           <!-- Add to collection -->
-          <button onclick={(e) => { e.stopPropagation(); openPicker('collection'); }} title={i18n.t.addToCollection} aria-label={i18n.t.addToCollection} {@attach hint()}
+          <button onclick={(e) => { e.stopPropagation(); openPicker('collection'); }} aria-label={i18n.t.addToCollection} {@attach hint()}
             class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors text-gray-400 hover:text-white focus:text-white">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
           </button>
           {/if}
 
           <!-- AUDIO — icon only (replaces the gear) -->
-          <button onclick={(e) => { e.stopPropagation(); openSettings('audio'); }} title={i18n.t.audio} aria-label={i18n.t.audio} {@attach hint()}
+          <button onclick={(e) => { e.stopPropagation(); openSettings('audio'); }} aria-label={i18n.t.audio} {@attach hint()}
             class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
                    {showSettings && settingsTab === 'audio' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -2612,7 +2610,7 @@
           </button>
 
           <!-- SUBTITLES — icon only -->
-          <button onclick={(e) => { e.stopPropagation(); openSettings('subtitle'); }} title={i18n.t.subtitles} aria-label={i18n.t.subtitles} {@attach hint()}
+          <button onclick={(e) => { e.stopPropagation(); openSettings('subtitle'); }} aria-label={i18n.t.subtitles} {@attach hint()}
             class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
                    {showSettings && settingsTab === 'subtitle' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -2623,7 +2621,7 @@
 
           <!-- PLAYBACK INFO — only when enabled in the settings -->
           {#if playbackPrefs.showPlaybackInfo}
-            <button onclick={(e) => { e.stopPropagation(); toggleInfoOverlay(); }} title={i18n.t.playbackInfo} aria-label={i18n.t.playbackInfo} {@attach hint()}
+            <button onclick={(e) => { e.stopPropagation(); toggleInfoOverlay(); }} aria-label={i18n.t.playbackInfo} {@attach hint()}
               class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
                      {showInfoOverlay ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
               <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

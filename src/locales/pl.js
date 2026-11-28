@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Wpisz, aby wyszukać…",
     noResults: "Nie znaleziono wyników.",
+    searchFailed: "Wyszukiwanie nie powiodło się.",
     libraryEmpty: "Ta biblioteka jest pusta.",
     libraryEmptyFiltered: "Brak wyników przy obecnych filtrach.",
     noFavorites: "Brak ulubionych — oznacz tytuły serduszkiem.",

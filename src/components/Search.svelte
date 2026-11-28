@@ -34,7 +34,7 @@
   // a debounce that may still be pending, which would otherwise fire into a discarded state.
   export function reset() {
     clearTimeout(searchTimeout);
-    query = ''; results = []; people = []; isLoading = false;
+    query = ''; results = []; people = []; isLoading = false; searchFailed = false;
     savedScroll = 0; lastFocusedId = null; focusResults = false;
     personHasTitles.clear();
     searchToken++;                 // any response still in flight is discarded
@@ -44,6 +44,10 @@
   let query   = $state("");
   let results = $state([]);
   let isLoading = $state(false);
+  // The search did not go through (§172) — the titles did not come, or none came and the people did not either. It used
+  // to say "No results" then, and a failed title request left the previous term's titles under the new one.
+  let searchFailed = $state(false);
+  let retryBtn = $state();
   let searchTimeout;
   let searchInput;
 
@@ -111,7 +115,7 @@
   function onSearchInput() {
     clearTimeout(searchTimeout);
     focusResults = false;          // typing: focus stays in the field, whatever came before
-    if (query.trim().length < 2) { searchToken++; results = []; people = []; isLoading = false; return; }
+    if (query.trim().length < 2) { searchToken++; results = []; people = []; isLoading = false; searchFailed = false; return; }
     isLoading = true;
     searchTimeout = setTimeout(performSearch, 600);
   }
@@ -119,20 +123,23 @@
   async function performSearch() {
     const myToken = ++searchToken;
     const stale = () => myToken !== searchToken;   // a new search meanwhile → discard this response
+    // Off at the start, not only at the end: titles that come before the people would otherwise land under the last
+    // try's message, and the hand-over below would focus its Retry a moment before it goes.
+    searchFailed = false;
     // The titles show as soon as THEY are in. They used to wait for the people, which take a second
     // round (a count per person, below) and sit at the very bottom anyway, so those now follow when
     // they are ready (§132). Without titles the spinner stays until the people are known, so a
     // people-only hit never flashes "nothing found" first.
-    let shown = false;
+    let shown = false, titlesOk = false, peopleOk = false;
     const show = () => {
       if (shown || stale()) return;
       shown = true;
       isLoading = false;
-      // Started from the history: nothing on screen holds focus, so the results take it over. The
-      // field is the fallback for a term that finds nothing — there is no third place to stand.
+      // Started from the history or Retry: nothing on screen holds focus, so the results take it over. Retry again
+      // when it failed once more; the field for a term that finds nothing.
       if (focusResults) {
         focusResults = false;
-        tick().then(() => { if (!stale()) (scrollEl?.querySelector('[data-item-id]') || searchInput)?.focus(); });
+        tick().then(() => { if (!stale()) (scrollEl?.querySelector('[data-item-id]') || retryBtn || searchInput)?.focus(); });
       }
     };
     try {
@@ -148,6 +155,7 @@
         const items = (await itemsRes.json()).Items || [];
         if (stale()) return;
         results = items;
+        titlesOk = true;
         if (items.length) { people = []; show(); }   // the previous term's people must not linger below
       }
 
@@ -176,13 +184,30 @@
         }));
         if (stale()) return;
         people = checked.filter(Boolean);
+        peopleOk = true;
       }
 
-      if (query.trim().length >= 2 && (results.length > 0 || people.length > 0)) saveToHistory(query);
+      if (titlesOk && query.trim().length >= 2 && (results.length > 0 || people.length > 0)) saveToHistory(query);
     } catch (e) { console.error("search failed:", e); }
     // Only the current search may end the spinner — an old response would otherwise clear the one
     // of the search already running.
-    finally { show(); }
+    finally {
+      if (!stale()) {
+        searchFailed = !titlesOk || (!results.length && !peopleOk);
+        if (searchFailed) { results = []; people = []; }
+      }
+      show();
+    }
+  }
+
+  // Another try. Focus waits in the field meanwhile — the button goes with the message, and OK held down there types
+  // nothing; the answer hands it on as one from the history does.
+  function retrySearch() {
+    if (isLoading) return;
+    searchInput?.focus();
+    isLoading = true;
+    focusResults = true;
+    performSearch();
   }
 
 
@@ -281,6 +306,15 @@
   {#if isLoading}
     <div class="flex-1 flex justify-center mt-20">
       <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+    </div>
+
+  {:else if searchFailed && query.trim().length >= 2}
+    <div class="flex-1 flex flex-col items-center justify-center gap-6">
+      <p class="text-3xl text-gray-500 font-bold">{i18n.t.searchFailed}</p>
+      <button bind:this={retryBtn} onclick={retrySearch}
+        class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
+        {i18n.t.retry}
+      </button>
     </div>
 
   {:else if results.length > 0 || people.length > 0}

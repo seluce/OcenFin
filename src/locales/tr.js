@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Aramak için yazın…",
     noResults: "Sonuç bulunamadı.",
+    searchFailed: "Arama başarısız oldu.",
     libraryEmpty: "Bu kitaplık boş.",
     libraryEmptyFiltered: "Geçerli filtrelerle eşleşen bir şey yok.",
     noFavorites: "Henüz favori yok — içerikleri kalple işaretleyin.",

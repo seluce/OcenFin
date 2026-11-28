@@ -85,6 +85,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   watchlist straight away, and the focus goes to the one beside it.
 - **New entries are there straight away.** A title added to a playlist, a collection or the watchlist somewhere else
   is there as soon as that list opens, instead of appearing a moment later.
+- **A failed search says so.** When a search could not be done, the titles of the previous term stayed under the new
+  one; it now says the search failed and offers Retry.
+- **A library that fails to load says so.** It said the library was empty and could bring up "Server not reachable"
+  while the server was fine; it now offers Retry.
 - **Marked watched in a filtered library.** In a library that shows only unwatched titles, marking one watched in its
   menu now moves the focus to the next title instead of the first.
 

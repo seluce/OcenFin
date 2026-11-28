@@ -672,7 +672,8 @@
       heroLoading = false;
       resumeKnown();
       answer(...HOME_ROWS);
-      session.connectionLost = true;   // server unreachable → banner
+      // No banner from here (§172): the fetch wrapper raises it when the server is gone, and for a timeout only if the
+      // server does not answer a quick check either (§157). A proxy's error page under 200 lands here too.
     }
   }
 

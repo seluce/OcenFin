@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Type to search…",
     noResults: "No results found.",
+    searchFailed: "The search failed.",
     libraryEmpty: "This library is empty.",
     libraryEmptyFiltered: "No matches with the current filters.",
     noFavorites: "No favorites yet — mark titles with the heart.",

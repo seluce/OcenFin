@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Írd be, mit keresel…",
     noResults: "Nincs találat.",
+    searchFailed: "A keresés nem sikerült.",
     libraryEmpty: "Ez a könyvtár üres.",
     libraryEmptyFiltered: "A jelenlegi szűrőkkel nincs találat.",
     noFavorites: "Még nincsenek kedvencek – jelöld meg a címeket a szívvel.",

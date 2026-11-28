@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Napište, co hledáte…",
     noResults: "Nic nenalezeno.",
+    searchFailed: "Hledání se nezdařilo.",
     libraryEmpty: "Tato knihovna je prázdná.",
     libraryEmptyFiltered: "Aktuálním filtrům nic neodpovídá.",
     noFavorites: "Zatím žádné oblíbené — označte tituly srdíčkem.",

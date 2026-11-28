@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Skriv for at søge…",
     noResults: "Ingen resultater.",
+    searchFailed: "Søgningen mislykkedes.",
     libraryEmpty: "Dette bibliotek er tomt.",
     libraryEmptyFiltered: "Ingen træffere med de aktuelle filtre.",
     noFavorites: "Ingen favoritter endnu — markér titler med hjertet.",

@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Tapez pour rechercher…",
     noResults: "Aucun résultat trouvé.",
+    searchFailed: "La recherche a échoué.",
     libraryEmpty: "Cette médiathèque est vide.",
     libraryEmptyFiltered: "Aucun résultat avec les filtres actuels.",
     noFavorites: "Pas encore de favoris — marquez des titres avec le cœur.",

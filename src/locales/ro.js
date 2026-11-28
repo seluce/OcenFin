@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Scrie ce cauți…",
     noResults: "Niciun rezultat.",
+    searchFailed: "Căutarea a eșuat.",
     libraryEmpty: "Această bibliotecă este goală.",
     libraryEmptyFiltered: "Niciun rezultat cu filtrele actuale.",
     noFavorites: "Încă nu ai favorite – marchează titlurile cu inima.",

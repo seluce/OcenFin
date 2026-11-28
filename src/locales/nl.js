@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Typ om te zoeken…",
     noResults: "Geen resultaten gevonden.",
+    searchFailed: "Het zoeken is mislukt.",
     libraryEmpty: "Deze bibliotheek is leeg.",
     libraryEmptyFiltered: "Geen resultaten met de huidige filters.",
     noFavorites: "Nog geen favorieten — markeer titels met het hart.",

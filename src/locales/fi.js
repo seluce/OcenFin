@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Kirjoita hakusana…",
     noResults: "Ei tuloksia.",
+    searchFailed: "Haku epäonnistui.",
     libraryEmpty: "Tämä kirjasto on tyhjä.",
     libraryEmptyFiltered: "Nykyisillä suodattimilla ei löytynyt mitään.",
     noFavorites: "Ei vielä suosikkeja – merkitse nimikkeitä sydämellä.",

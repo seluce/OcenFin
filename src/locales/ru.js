@@ -303,6 +303,7 @@ export default {
     // Search
     searchPlaceholder: "Начните вводить для поиска…",
     noResults: "Ничего не найдено.",
+    searchFailed: "Не удалось выполнить поиск.",
     libraryEmpty: "Эта медиатека пуста.",
     libraryEmptyFiltered: "Нет совпадений с текущими фильтрами.",
     noFavorites: "В избранном пока пусто — отмечайте записи сердечком.",
