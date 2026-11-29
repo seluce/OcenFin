@@ -1,8 +1,10 @@
 <script>
   import { i18n, LANGUAGES, plural, baseLang } from '../i18n.svelte.js';
   import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
-  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
+  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
+  import TextDialog from './TextDialog.svelte';
+  import ShareDialog from './ShareDialog.svelte';
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
   import { trackLabels } from '../tracklabel.js';
   import { playThemeFor, stopTheme } from '../thememusic.js';
@@ -386,61 +388,15 @@
   }
   // The list markers: which track turns the playback into a transcode before it is picked (the same rule)
   let defaultAudio = $derived(defaultAudioIndex(selectedSource?.MediaStreams));
-  // ▲▼ scroll a long text in a dialog (media info, the whole plot) instead of moving focus
-  function scrollByKey(e, el) {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault(); e.stopPropagation();
-    el?.scrollBy({ top: e.key === 'ArrowDown' ? 160 : -160, behavior: 'smooth' });
-  }
-
   // The plot stays clamped to four lines (the hero must leave room for the buttons). Where that cuts it, the text is a
-  // button and OK shows all of it in a dialog (CODE-HEALTH §136) — on a TV there was no other way to read the rest.
-  // Not cut → the button is disabled, which takes it out of the D-pad and the pointer: no extra stop for nothing.
+  // button and OK shows all of it in a dialog (CODE-HEALTH §136, TextDialog) — on a TV there was no other way to read
+  // the rest. Not cut → the button is disabled, which takes it out of the D-pad and the pointer: no extra stop for
+  // nothing. clampWatch (utils.js) measures it.
   let overviewClamped = $state(false);
   let showOverview    = $state(false);
-  let overviewScroll  = $state();
   let overviewBtn     = $state();
   const overviewFocus = makeFocusReturn();
   $effect(() => { if (!showOverview && overviewFocus.pending) overviewFocus.restore(); });
-  // Measured by a ResizeObserver: its first call comes after layout, and it calls again when the box changes (UI size,
-  // font). Reading the text makes the attachment start over for another title — a cut and an uncut plot can fill
-  // the same four lines, so the box alone would not tell.
-  function measureOverview(node) {
-    void fullItem?.Overview;
-    const ro = new ResizeObserver(() => { overviewClamped = node.scrollHeight > node.clientHeight + 1; });
-    ro.observe(node);
-    return () => ro.disconnect();
-  }
-
-  // The dialog's plot in paragraphs (§145). Most plots come as ONE block (TMDb), a wall of text in the dialog. Blank
-  // lines of its own make paragraphs (single line breaks stay, whitespace-pre-line); a long block without any is cut
-  // at sentence ends into parts of about PARA characters, as even as the sentences allow. Never after a word of up to
-  // three letters, a number or an initial ("Agentin K. Larsen", "Dr.", "z. B.", "3. Oktober", "U.S.A."): a break
-  // missed there costs nothing, a wrong one would cut a sentence in two. Intl.Segmenter: Chromium 87, webOS 25 has it.
-  const PARA = 320;
-  function bySentences(block) {
-    const n = Math.round(block.length / PARA);
-    if (n < 2 || block.includes('\n') || typeof Intl.Segmenter !== 'function') return [block];
-    const sentences = [];
-    for (const { segment } of new Intl.Segmenter(i18n.lang, { granularity: 'sentence' }).segment(block)) {
-      const last = sentences.length - 1;
-      if (last >= 0 && /(?:^|[\s(„"'.])(?:\p{L}{1,3}|\d+)\.$/u.test(sentences[last].trimEnd())) sentences[last] += segment;
-      else sentences.push(segment);
-    }
-    const target = block.length / n, parts = [];
-    let cur = '';
-    sentences.forEach((sentence, i) => {
-      cur += sentence;
-      const next = sentences[i + 1];
-      // Close the part here when that lands nearer the target than taking the next sentence along.
-      if (next === undefined || (parts.length < n - 1 && Math.abs(cur.length - target) <= Math.abs(cur.length + next.length - target))) {
-        parts.push(cur.trim()); cur = '';
-      }
-    });
-    return parts;
-  }
-  const plotParagraphs = (text) => text.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).flatMap(bySentences);
-  let plotParts = $derived(showOverview && fullItem?.Overview ? plotParagraphs(fullItem.Overview) : []);
 
   // Share: QR code with a public title link (IMDb/TMDb) — anyone can scan it, no server access needed.
   let showShare = $state(false);
@@ -457,7 +413,7 @@
   // After closing the share modal, put focus back on the three dots.
   $effect(() => { if (!showShare && shareFocus.pending) shareFocus.restore(); });
   $effect(() => { if (!showMediaInfo && !pickerMode && menuReturn.pending) menuReturn.restore(); });
-  let shareQrSvg = $state(null);
+  let shareTarget = $state(null);   // what the QR code says (ShareDialog draws it)
   // Public link (IMDb/TMDb) of an item — or null if none can be built. A season has no public ID of its
   // own and an episode only sometimes (IMDb), so both go through their SERIES' IDs: on IMDb the season's
   // episode list, on TMDb the season or episode page. They used to fall back to the plain series page.
@@ -489,21 +445,17 @@
   async function openShare() {
     shareFocus.capture(kebabBtnEl);
     showShare = true;
-    shareQrSvg = null;
-    try {
-      // A season, or an episode without its own IMDb ID, links through its series (see buildShareUrl).
-      let series = null;
-      if ((fullItem.Type === 'Season' || fullItem.Type === 'Episode') && fullItem.SeriesId && !fullItem.ProviderIds?.Imdb) {
-        try {
-          const res = await fetch(`${session.serverUrl}/Items/${fullItem.SeriesId}?UserId=${selectedUser.Id}`, { headers: authHeaders() });
-          if (res.ok) series = await res.json();
-        } catch { /* series unreachable → title fallback below */ }
-      }
-      const target = buildShareUrl(fullItem, series) || shareTitleText(fullItem);
-      dlog('[share]', fullItem.Type, '→', target);
-      const { renderSVG } = await import('uqr');   // dynamically loaded, zero-dependency
-      shareQrSvg = renderSVG(target || ' ', { ecc: 'M', border: 1 });   // vector instead of PNG → razor sharp
-    } catch (e) { console.warn('[OcenFin] share QR failed', e); }
+    shareTarget = null;
+    // A season, or an episode without its own IMDb ID, links through its series (see buildShareUrl).
+    let series = null;
+    if ((fullItem.Type === 'Season' || fullItem.Type === 'Episode') && fullItem.SeriesId && !fullItem.ProviderIds?.Imdb) {
+      try {
+        const res = await fetch(`${session.serverUrl}/Items/${fullItem.SeriesId}?UserId=${selectedUser.Id}`, { headers: authHeaders() });
+        if (res.ok) series = await res.json();
+      } catch { /* series unreachable → title fallback below */ }
+    }
+    shareTarget = buildShareUrl(fullItem, series) || shareTitleText(fullItem);
+    dlog('[share]', fullItem.Type, '→', shareTarget);
   }
 
   // The media info's size and bitrates in the app language's digits and in decimal units, like the version list
@@ -853,18 +805,29 @@
   onDestroy(() => { alive = false; });
   const stillHere = (id) => alive && fullItem?.Id === id;
 
+  // A series' or season's Play spins while it looks up what to play (only when the page has not found it already) and
+  // takes no second press; when nothing can start it says so where Shuffle does (§178) — it did nothing at all.
+  let playBusy = $state(null);   // the title's id while its next episode is asked
   async function handlePlay() {
     if (fullItem.Type === 'Series' || fullItem.Type === 'Season') {
       const startedOn = fullItem.Id;
+      if (playBusy === startedOn) return;
+      startFailed = null;
       // Series: Next Up, and once everything is watched the first episode again. Season: its first
       // unwatched episode, else its first. Neither lands on a special or a placeholder episode
       // (playback.js). The season used to ask for "IsNotPlayed", a filter Jellyfin does not have —
       // it was dropped silently, so a season always started at its episode 1.
-      try {
-        // The one the button names, if it is known already; otherwise resolve it now.
-        const ep = nextToPlay || await playableFor(fullItem, { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() });
-        if (ep && stillHere(startedOn)) onPlayVideo?.({ item: ep, audioIndex: -1, subtitleIndex: -1 });
-      } catch (e) { console.error(e); }
+      // The one the button names, if it is known already; otherwise resolve it now.
+      let ep = nextToPlay;
+      if (!ep) {
+        playBusy = startedOn;
+        try { ep = await playableFor(fullItem, { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() }); }
+        catch (e) { console.error(e); }
+        finally { if (playBusy === startedOn) playBusy = null; }
+      }
+      if (!stillHere(startedOn)) return;
+      if (ep) onPlayVideo?.({ item: ep, audioIndex: -1, subtitleIndex: -1 });
+      else startFailed = startedOn;
     } else {
       onPlayVideo?.({ item: fullItem, audioIndex: selectedAudioIndex, subtitleIndex: selectedSubtitleIndex, mediaSourceId: selectedMediaSourceId, tracksChosen: true });
     }
@@ -879,14 +842,25 @@
   // Random episode — for long series "just play something". Series → from ALL episodes (recursively across all
   // seasons, specials/season 0 excluded); season → only from this season. Uniformly distributed, incl. already
   // watched ones (deliberately: comfort rewatch). Ends up in the Player via onPlayVideo like handlePlay.
+  // The button spins while the episodes are asked and takes no second press; when they could not be, it says so at the
+  // end of the buttons' row (§176) — it did nothing at all. Both by the title's id: a step along the chain leaves them
+  // behind.
+  let shuffleBusy = $state(null);   // the title's id while its episodes are asked
+  let startFailed = $state(null);   // the title's id when Play or Shuffle could not start (one message, the row's end)
   async function playRandomEpisode() {
     // Shared expansion (playback.js): all episodes across seasons for a series, this season only
     // for a season, specials excluded — the identical pool the old inline query built; the random
     // draw ignores buildPlayQueue's ordering.
     const startedOn = fullItem.Id;
-    const pool = await buildPlayQueue([fullItem], { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() });
-    if (!pool.length || !stillHere(startedOn)) return;
-    onPlayVideo?.({ item: pool[Math.floor(Math.random() * pool.length)], audioIndex: -1, subtitleIndex: -1 });
+    if (shuffleBusy === startedOn) return;
+    startFailed = null;
+    shuffleBusy = startedOn;
+    let pool = null;
+    try { pool = await buildPlayQueue([fullItem], { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() }); }
+    finally { if (shuffleBusy === startedOn) shuffleBusy = null; }
+    if (!stillHere(startedOn)) return;
+    if (!pool) { startFailed = startedOn; return; }
+    if (pool.length) onPlayVideo?.({ item: pool[Math.floor(Math.random() * pool.length)], audioIndex: -1, subtitleIndex: -1 });
   }
 
   // Both toggles act on what is ON SCREEN and additionally write the change into the ENTRY object,
@@ -900,16 +874,19 @@
     const shown = fullItem;
     const carry = !!item && item.Id === shown.Id;
     const willBePlayed = !shown.UserData?.Played;
-    shown.UserData = { ...shown.UserData, Played: willBePlayed };
-    if (carry) item.UserData = { ...item.UserData, Played: willBePlayed };
+    const was = shown.UserData, wasItem = carry ? item.UserData : null;
+    // The position goes too, as on the server (the card menu's reset relies on it, "mark earlier" below writes it, §168):
+    // the card Back returned to showed the tick AND the bar of a started title, and this page kept "Resume"
+    shown.UserData = { ...shown.UserData, Played: willBePlayed, PlaybackPositionTicks: 0 };
+    if (carry) item.UserData = { ...item.UserData, Played: willBePlayed, PlaybackPositionTicks: 0 };
     if (await setPlayed(shown.Id, selectedUser.Id, willBePlayed)) {
       // The home screen's Continue watching and Up next follow — a series or season marked here takes its
       // episode out of Continue watching, an episode moves Up next on (CODE-HEALTH §140)
       onProgressChanged?.();
     } else {
       // Roll back — an error ANSWER counts too: the tick used to stay although the server had refused
-      shown.UserData = { ...shown.UserData, Played: !willBePlayed };
-      if (carry) item.UserData = { ...item.UserData, Played: !willBePlayed };
+      shown.UserData = was;
+      if (carry) item.UserData = wasItem;
     }
   }
 
@@ -1272,7 +1249,7 @@
             <button bind:this={overviewBtn} disabled={!overviewClamped}
               onclick={() => { overviewFocus.capture(overviewBtn); showOverview = true; }}
               class="block max-w-[57.5rem] text-left -mx-3 -mt-2 px-3 py-2 mb-8 rounded-xl focus:outline-none focus:ring-4 focus:ring-white">
-              <span {@attach measureOverview} class="text-xl text-gray-300 line-clamp-4 leading-relaxed">{fullItem.Overview}</span>
+              <span {@attach clampWatch(fullItem.Overview, (cut) => overviewClamped = cut)} class="text-xl text-gray-300 line-clamp-4 leading-relaxed">{fullItem.Overview}</span>
             </button>
           {:else}
             <div class="mb-6"></div>
@@ -1283,7 +1260,11 @@
             <button onclick={handlePlay} {@attach focusUnlessRestoring} data-primary-action
               class="bg-white hover:bg-gray-200 focus:bg-gray-200 text-black font-bold text-2xl px-12 py-4 rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-blue-500 flex items-center gap-3 shadow-lg">
-              <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 20 20"><path d="M4 4l12 6-12 6z"/></svg>
+              {#if playBusy === fullItem.Id}
+                <div class="w-8 h-8 p-1"><div class="w-full h-full border-[3px] border-black border-t-transparent rounded-full animate-spin"></div></div>
+              {:else}
+                <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 20 20"><path d="M4 4l12 6-12 6z"/></svg>
+              {/if}
               {#if nextToPlay && nextToPlay.Type === 'Episode'}
                 {nextToPlay.UserData?.PlaybackPositionTicks > 0 ? i18n.t.resumePlay : i18n.t.play}
                 <span class="text-xl font-semibold text-gray-600">{episodeCode(nextToPlay)}</span>
@@ -1294,13 +1275,17 @@
               <button onclick={playRandomEpisode}
                 class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white font-bold text-lg px-8 py-4 rounded-xl
                        focus:outline-none focus:ring-4 focus:ring-blue-500 shadow-lg flex items-center gap-2">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <polyline points="16 3 21 3 21 8"/>
-                  <line x1="4" y1="20" x2="21" y2="3"/>
-                  <polyline points="21 16 21 21 16 21"/>
-                  <line x1="15" y1="15" x2="21" y2="21"/>
-                  <line x1="4" y1="4" x2="9" y2="9"/>
-                </svg>
+                {#if shuffleBusy === fullItem.Id}
+                  <div class="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                {:else}
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <polyline points="16 3 21 3 21 8"/>
+                    <line x1="4" y1="20" x2="21" y2="3"/>
+                    <polyline points="21 16 21 21 16 21"/>
+                    <line x1="15" y1="15" x2="21" y2="21"/>
+                    <line x1="4" y1="4" x2="9" y2="9"/>
+                  </svg>
+                {/if}
                 {i18n.t.shuffle}
               </button>
             {/if}
@@ -1396,6 +1381,10 @@
                   </div>
                 {/if}
               </div>
+            {/if}
+            <!-- At the row's end (§176), lower than the buttons: nothing moves. Play's failure too (§178) -->
+            {#if startFailed === fullItem.Id}
+              <p class="whitespace-nowrap text-red-400 text-sm font-semibold [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]">{i18n.t.actionFailed}</p>
             {/if}
           </div>
 
@@ -1793,50 +1782,23 @@
 
 <!-- THE WHOLE PLOT — opened from the clamped text in the hero (overviewClamped); ▲▼ scroll a long one -->
 {#if showOverview && fullItem?.Overview}
-  <Dialog z="z-[200]" onBack={() => showOverview = false} onkeydown={(e) => scrollByKey(e, overviewScroll)}>
-    <div bind:this={overviewScroll} class="bg-gray-800 border border-gray-700 rounded-2xl w-full max-w-4xl max-h-[85vh] overflow-y-auto hide-scrollbar shadow-2xl">
-      <div class="flex justify-between items-start gap-6 p-8 pb-4 sticky top-0 bg-gray-800 z-10">
-        <h2 class="text-4xl leading-[1.3] -my-[0.0944em] text-white font-bold line-clamp-2">{fullItem.Name}</h2>
-        <button onclick={() => showOverview = false} {@attach focusOnMount()} aria-label={i18n.t.close}
-          class="shrink-0 text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white rounded-full p-2">
-          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="px-8 pb-8 flex flex-col gap-5 text-2xl text-gray-200 leading-relaxed whitespace-pre-line">
-        {#each plotParts as part}<p>{part}</p>{/each}
-      </div>
-    </div>
-  </Dialog>
+  <TextDialog title={fullItem.Name} text={fullItem.Overview} onClose={() => showOverview = false} />
 {/if}
 
 <!-- Share: QR code with a title link (IMDb/TMDb) to scan -->
 {#if showShare}
-  <Dialog onBack={() => showShare = false}>
-    <div data-modal
-      class="bg-gray-800 border border-gray-700 rounded-2xl p-8 w-full max-w-lg flex flex-col items-center gap-5 shadow-2xl">
-      <div class="flex items-center justify-between gap-4 w-full">
-        <h2 class="text-3xl text-white font-bold">{i18n.t.share}</h2>
-        <button onclick={() => showShare = false} {@attach focusOnMount()}
-          class="px-5 py-3 rounded-xl font-bold bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white
-                 focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.close}</button>
+  <ShareDialog target={shareTarget} hint={i18n.t.shareHint} onClose={() => showShare = false}>
+    <!-- A season or an episode alone read "Season 2" / "Episode 1": the series first, then which part
+         of it, in the episode row's own form ("S2:E1 · title"). -->
+    {#if fullItem?.SeriesName && (fullItem.Type === 'Season' || fullItem.Type === 'Episode')}
+      <div class="text-center break-words">
+        <p class="text-white font-bold">{fullItem.SeriesName}</p>
+        <p class="text-gray-300 font-semibold mt-1">{fullItem.Type === 'Episode' ? epTitle(fullItem) : fullItem.Name}</p>
       </div>
-      {#if shareQrSvg}
-        <div class="rounded-xl bg-white p-3 [&>svg]:block [&>svg]:w-full [&>svg]:h-full"
-             style="width:320px;height:320px;max-width:40vh;max-height:40vh;">{@html shareQrSvg}</div>
-      {/if}
-      <!-- A season or an episode alone read "Season 2" / "Episode 1": the series first, then which part
-           of it, in the episode row's own form ("S2:E1 · title"). -->
-      {#if fullItem?.SeriesName && (fullItem.Type === 'Season' || fullItem.Type === 'Episode')}
-        <div class="text-center break-words">
-          <p class="text-white font-bold">{fullItem.SeriesName}</p>
-          <p class="text-gray-300 font-semibold mt-1">{fullItem.Type === 'Episode' ? epTitle(fullItem) : fullItem.Name}</p>
-        </div>
-      {:else}
-        <p class="text-white font-bold text-center break-words">{fullItem?.Name}</p>
-      {/if}
-      <p class="text-gray-400 text-base text-center max-w-md">{i18n.t.shareHint}</p>
-    </div>
-  </Dialog>
+    {:else}
+      <p class="text-white font-bold text-center break-words">{fullItem?.Name}</p>
+    {/if}
+  </ShareDialog>
 {/if}
 
 {#if subtitleSearchOpen && fullItem}

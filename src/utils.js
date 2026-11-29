@@ -23,6 +23,25 @@ export function dropTrapOnOutro(e) {
   root.querySelectorAll?.('[data-focus-trap]').forEach((el) => el.removeAttribute('data-focus-trap'));
 }
 
+// ▲▼ scroll a long text in a dialog (media info, a whole plot or biography) instead of moving focus.
+export function scrollByKey(e, el) {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault(); e.stopPropagation();
+  el?.scrollBy({ top: e.key === 'ArrowDown' ? 160 : -160, behavior: 'smooth' });
+}
+
+// Svelte attachment (factory): reports whether a line-clamped text is cut — the title page's plot, a person's
+// biography (§136, §163). A ResizeObserver: its first call comes after layout, and it calls again when the box changes
+// (UI size, font). `text` is read only so that ANOTHER text starts it over: a cut and an uncut one can fill the same
+// lines, and the box alone would not tell.
+export function clampWatch(text, onChange) {
+  return (node) => {
+    const ro = new ResizeObserver(() => onChange(node.scrollHeight > node.clientHeight + 1));
+    ro.observe(node);
+    return () => ro.disconnect();
+  };
+}
+
 // Focus return after closing a modal/overlay: on open remember the trigger, on close
 // jump back to it. capture()/restore() (incl. tick timing) are unified here;
 // WHEN restore() runs is decided by each component via its own $effect or close handler,
@@ -40,6 +59,61 @@ export function makeFocusReturn() {
     // land on instead, so it drops the target and decides for itself.
     cancel() { saved = null; },
     get pending() { return !!saved; },
+  };
+}
+
+// A view that puts a kept page up first and lays the server's answer over it (§164/§165): the answer can take away the
+// card that has focus — a title gone, a playlist entry removed on the title page meanwhile — and focus fell to <body>,
+// where the next key opens the sidebar. Then the card now standing at its place (the last one, if it was further down),
+// else `fallback`. `apply` makes the change; nothing happens if focus was not on a card of `root` or has moved on.
+export async function holdCardFocus(root, fallback, apply) {
+  const cards = () => [...(root?.querySelectorAll('[data-item-id]') || [])];
+  const el = document.activeElement;
+  const at = el && root?.contains(el) ? cards().indexOf(el) : -1;
+  apply();
+  if (at < 0) return;
+  await tick();
+  const now = document.activeElement;
+  if (el.isConnected || (now && now !== document.body)) return;
+  const left = cards();
+  (left[Math.min(at, left.length - 1)] || fallback)?.focus();
+}
+
+// The sort chips of the person page and the favourites (§166/§169, `SortChips.svelte`): the library's three orders a
+// list of titles carries, each with the way it starts; pressing the active one again turns it round (`nextSort`).
+export const SORT_CHIPS = [
+  { by: 'year',   key: 'sortReleaseYear', desc: true },
+  { by: 'rating', key: 'sortRating',      desc: true },
+  { by: 'name',   key: 'sortName',        desc: false },
+];
+export const nextSort = (sort, opt) => sort.by === opt.by ? { by: opt.by, desc: !sort.desc } : { by: opt.by, desc: opt.desc };
+// A list of titles in that order: by the date (else the production year; a person page's guest tile brings its own
+// `_date`), the rating or the name, `desc` turning it round. What has no value goes last either way; equal values go by
+// name, else the newest first. `byName(a, b)` is the caller's — its collator, and its idea of a title's name (the
+// favourites' seasons and episodes go by their series).
+export function orderTitles(list, { by, desc }, byName) {
+  const dateOf = (i) => i._date || i.PremiereDate || (i.ProductionYear ? String(i.ProductionYear) : '');
+  const byDate = (a, b) => { const x = dateOf(a), y = dateOf(b); return x < y ? -1 : x > y ? 1 : 0; };
+  const main = by === 'rating' ? (a, b) => (a.CommunityRating ?? 0) - (b.CommunityRating ?? 0) : by === 'name' ? byName : byDate;
+  const has  = by === 'rating' ? (i) => i.CommunityRating != null : by === 'year' ? (i) => !!dateOf(i) : () => true;
+  const tie  = by === 'year' ? byName : (a, b) => byDate(b, a);
+  const d = desc ? -1 : 1;
+  return [...list].sort((a, b) => (has(b) - has(a)) || d * main(a, b) || tie(a, b));
+}
+
+// The last few pages a view showed, for Back (§168) — person pages and collections, kept in their `<script module>`.
+// One page was too few: person A → a film → person B → a film → Back, Back, Back put A up from nothing again. Newest
+// first; a lookup moves its page to the front, so the one longest unused goes when a new one comes. Pages carry a `key`
+// (server|profile|id) — another profile or server never finds them.
+export function pageMemory(max) {
+  let pages = [];
+  return {
+    get(key) {
+      const page = pages.find(p => p.key === key) || null;
+      if (page && pages[0] !== page) pages = [page, ...pages.filter(p => p !== page)];
+      return page;
+    },
+    put(page) { pages = [page, ...pages.filter(p => p.key !== page.key)].slice(0, max); },
   };
 }
 
@@ -534,6 +608,14 @@ export const AVATAR_ICON_KEYS = ['person', 'users', 'academicCap', 'trophy', 'sm
 // OLED-friendly, vivid background colors (aligned with the accent palette).
 export const AVATAR_COLORS = ['#3b82f6', '#0ea5e9', '#14b8a6', '#10b981', '#6366f1', '#8b5cf6', '#d946ef', '#f43f5e', '#f97316', '#f59e0b'];
 
+// A stable colour per profile name for a profile without a picture — the profile picker's tiles, the parental PIN's pad
+// (same hash idea as deviceIdHash in App).
+export function initialColor(name) {
+  let h = 5381; const s = String(name || '');
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+
 // Renders an image (movie/series poster) center-cropped to a square into an avatar (PNG).
 // The image is fetched as a Blob and drawn via an ObjectURL → no canvas CORS taint,
 // so toDataURL works. imageUrl must contain the token (ApiKey parameter).
@@ -606,8 +688,29 @@ function markItem(route, id, userId, on) {
     .then(r => { if (!r.ok) console.warn(`[OcenFin] ${route} ${on ? 'POST' : 'DELETE'}: HTTP ${r.status}`); return r.ok; },
           e => { console.warn(`[OcenFin] ${route}:`, e?.message || e); return false; });
 }
-export const setFavorite = (id, userId, on) => markItem('UserFavoriteItems', id, userId, on);
+// Every favourite mark the server took, numbered (§170): the favourites' kept page asks whether the ones since it was
+// kept are already on it — a title marked on a page not opened from there is not, and would pop in a moment later.
+// The last 100; whoever asks about an older number gets null ("cannot tell").
+const favMarks = [];
+let favSeq = 0;
+export const favoriteSeq = () => favSeq;
+export const favoriteMarksSince = (seq) => favMarks.length && favMarks[0].seq > seq + 1 ? null : favMarks.filter(m => m.seq > seq);
+export const setFavorite = (id, userId, on) => markItem('UserFavoriteItems', id, userId, on).then(ok => {
+  if (ok) { favMarks.push({ seq: ++favSeq, id, on }); if (favMarks.length > 100) favMarks.shift(); }
+  return ok;
+});
 export const setPlayed   = (id, userId, on) => markItem('UserPlayedItems', id, userId, on);
+// Titles added to a playlist or collection, counted per list (§171) — the picker and the watchlist's bookmark report
+// each one the server took. A list's kept page remembers the count it was asked at: opened afresh with a higher one,
+// it loads anew, or the new title would pop in a moment after the page came up. Back takes the kept page regardless.
+const listAdds = new Map();
+export const noteListAdd  = (id) => { listAdds.set(id, (listAdds.get(id) || 0) + 1); };
+export const listAddCount = (id) => listAdds.get(id) || 0;
+// How many entries a playlist or collection is read with — its page, "Play all" from the card menu, the watchlist's
+// mirror, the picker's "already in" check (§176). It was 300 for a playlist and 100 for a collection (the mirror 500),
+// and a longer list ended there without a word: the count, "Play all" and Shuffle saw only those. ONE request, as the
+// person page's 1000 episodes (§164); a shorter list gets the very same answer.
+export const LIST_MAX = 1000;
 
 // --- Diagnostic logging (opt-in, device-wide) ----------------------------------------------
 // A central switch gates all diagnostic output. dlog() replaces console.log at the
@@ -742,6 +845,26 @@ export function hint(delay = 350) {
 // instantly. An HTTP error status (4xx/5xx) is NOT a connection loss -- the server answered -- so
 // it is deliberately left alone. Scoped to session.serverUrl; external fetches and <img> loads
 // are untouched. Distinguishing "server unreachable" from "server said no" is the whole point.
+// A request the app cancels itself (its own `signal`: a bounded probe, libbitsub's range check) is no lost connection
+// either — it raised the banner over a healthy server.
+//
+// And no request waits for ever (§157): Chromium waits for an answer until the connection dies, so a server that took
+// the request and went silent left a spinner for good — and on plain HTTP/1.1 six such requests take every connection
+// to the server, the rest of the app queued behind them, pictures included. FETCH_TIMEOUT bounds the wait for the
+// answer's HEADERS (the body is not bounded). Not for a caller with its own `signal` — it bounds itself — and not for
+// a Request object. `timeout` in the init (ms, 0 = none) is read by this wrapper only, fetch ignores it: subtitle files
+// take 0 (the server may extract them from a large file for minutes; the film plays meanwhile), the online subtitle
+// search 2 minutes (the server asks the providers). A request that runs out raises the banner only if the server does
+// not answer a quick check either — one slow request on a healthy server is no lost connection.
+const FETCH_TIMEOUT = 30000;
+let _serverCheck = null;
+function checkServer(orig) {
+  if (_serverCheck || session.connectionLost) return;   // one check, however many requests ran out together
+  const base = session.serverUrl;
+  _serverCheck = orig(`${base}/System/Info/Public`, { cache: 'no-store', signal: AbortSignal.timeout(4500) })
+    .catch(() => { if (session.serverUrl === base) session.connectionLost = true; })
+    .finally(() => { _serverCheck = null; });
+}
 let _connectionGuardInstalled = false;
 // Did this request carry the CURRENT session token? Only then does a 401 mean "our session
 // died". The app deliberately makes requests with OTHER profiles' tokens — "watch together"
@@ -764,6 +887,15 @@ export function installConnectionGuard() {
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     const isServer = session.serverUrl && url.startsWith(session.serverUrl);
+    const ms = typeof input === 'string' && !init?.signal ? (init?.timeout ?? FETCH_TIMEOUT) : 0;
+    let timer = 0;
+    if (ms > 0) {
+      const ctrl = new AbortController();
+      // A plain Error, not a DOMException: that one carries a numeric `code` (23), and the Player reads `code` as the
+      // server's reason for a refusal.
+      timer = setTimeout(() => ctrl.abort(Object.assign(new Error(`no answer within ${ms / 1000} s`), { name: 'TimeoutError' })), ms);
+      init = { ...init, signal: ctrl.signal };
+    }
     try {
       const res = await orig(input, init);
       if (isServer && res.ok && session.connectionLost) session.connectionLost = false;
@@ -779,9 +911,17 @@ export function installConnectionGuard() {
       }
       return res;
     } catch (err) {
-      if (isServer) session.connectionLost = true;
+      if (init?.signal?.aborted) {   // given up — by the bound here (ms > 0: the signal is ours) or by the caller
+        if (ms > 0) {
+          console.warn(`[fetch] no answer within ${ms / 1000} s: ${url.replace(/^[a-z]+:\/\/[^/]+/i, '').split('?')[0]}`);
+          if (isServer) checkServer(orig);
+          // Our TimeoutError, not what fetch threw: Chromium 120 (webOS 25) rejects with its own AbortError
+          // (a DOMException, code 20) and ignores the abort reason; newer engines throw the reason itself (§162).
+          throw init.signal.reason ?? err;
+        }
+      } else if (isServer) session.connectionLost = true;
       throw err;
-    }
+    } finally { clearTimeout(timer); }
   };
 }
 
@@ -820,6 +960,22 @@ if (typeof console !== 'undefined' && !console.__ocenfinLogHook) {
   console.error = (...a) => { _pushLog('error', a); _origErr(...a); };
   console.warn  = (...a) => { _pushLog('warn', a); _origWarn(...a); };
   console.__ocenfinLogHook = true;
+}
+// An error for the log: name, message and the first three frames, file names without the address (§155).
+export function describeError(e) {
+  if (!(e instanceof Error)) { try { return typeof e === 'string' ? e : JSON.stringify(e); } catch { return String(e); } }
+  const frames = (e.stack || '').split('\n').filter(l => /^\s+at /.test(l)).slice(0, 3)
+    .map(l => l.trim().replace(/(?:https?|file):\/\/\S*\//g, ''));
+  return `${e.name}: ${e.message}${frames.length ? ' | ' + frames.join(' | ') : ''}`;
+}
+// What nobody caught — thrown in an event handler, a timer or after an await, a promise rejected with no one waiting
+// — went to the browser console only, which the TV does not show (§155). Into the buffer with it, like console.error;
+// the console prints it anyway. Without capture, `error` never sees a failed image or script load (they do not bubble).
+if (typeof window !== 'undefined' && !window.__ocenfinErrorHook) {
+  window.__ocenfinErrorHook = true;
+  window.addEventListener('error', (e) => _pushLog('error', ['[uncaught] ' + (e.error ? describeError(e.error)
+    : `${e.message}${e.filename ? ` @ ${e.filename.split('/').pop()}:${e.lineno}:${e.colno}` : ''}`)]));
+  window.addEventListener('unhandledrejection', (e) => _pushLog('error', ['[unhandled rejection] ' + describeError(e.reason)]));
 }
 
 // --- Shape guards for persisted state ---------------------------------------------------------

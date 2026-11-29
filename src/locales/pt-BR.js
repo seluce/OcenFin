@@ -4,6 +4,8 @@ export default {
     // App / Server
     errOffline: "Falha na conexão. IP errado ou servidor offline?",
     loading: "Carregando…",
+    viewFailed: "Não foi possível mostrar esta tela.",
+    viewFailedDesc: "O erro consta no registro: {where}.",
 
     // Server management
     savedServers: "Servidores salvos",
@@ -63,6 +65,10 @@ export default {
     earlierMarked: { one: "{n} episódio marcado como assistido", other: "{n} episódios marcados como assistidos" },
     earlierAllWatched: "Todos os episódios anteriores já foram assistidos",
     watchlist: "Minha lista",
+    watchlistEmpty: "Minha lista está vazia.",
+    listAllSeen: "Aqui já foi tudo assistido.",
+    personAllSeen: "Todos os títulos com esta pessoa já foram assistidos.",
+    favoritesAllSeen: "Todos os favoritos já foram assistidos.",
     resetProgress: "Redefinir progresso",
     subtitleSearchNone: "Nada encontrado. Para isso o servidor precisa de um provedor de legendas, como o plugin OpenSubtitles.",
     subtitleDownloading: "Baixando…",
@@ -181,6 +187,16 @@ export default {
     pwChangedError: "Erro ao alterar a senha.",
     changePwDesc: "Atualize a sua senha do Jellyfin.",
 
+    // Parental PIN
+    pinEnter: "Digite o PIN parental",
+    pinWhySettings: "Para as configurações deste perfil.",
+    pinWhyReset: "Login feito com a senha. Escolha um novo PIN — Voltar mantém o antigo.",
+    pinWait: "Muitas tentativas erradas. Próxima tentativa em {time}.",
+    pinForgot: "Esqueceu o PIN?",
+    pinSetDesc: "Os perfis com limite de idade passam a precisar dele para abrir um perfil com limite mais alto ou as próprias configurações. Para esta TV.",
+    pinRemoveDesc: "Todos os perfis e suas configurações voltam a abrir sem PIN.",
+    pinKidsNone: "Ainda nenhum perfil visível tem limite de idade — é definido por usuário no painel do Jellyfin.",
+
     // Quick Connect
     quickConnect: "Conexão rápida",
     qcInstruction: "Digite este código no seu aplicativo Jellyfin (celular/web) em “Conexão rápida”:",
@@ -228,6 +244,7 @@ export default {
     // Share
     share: "Compartilhar",
     shareHint: "Escaneie com o celular para ver ou compartilhar o título.",
+    sharePersonHint: "Escaneie com o celular para ver ou compartilhar esta pessoa.",
 
     // Subtitle offset
     subtitleOffset: "Atraso",
@@ -235,4 +252,8 @@ export default {
     // Show/hide password
     showPassword: "Mostrar senha",
     hidePassword: "Ocultar senha",
+
+    // Playlist editing: remove watched
+    removeWatched: "Remover os assistidos",
+    removeWatchedConfirm: { one: "Remover {n} título assistido desta lista?", other: "Remover {n} títulos assistidos desta lista?" },
 };

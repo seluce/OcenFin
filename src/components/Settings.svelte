@@ -2,9 +2,11 @@
   import { i18n, setLang, plural, LANGUAGES, UI_LANGUAGES } from '../i18n.svelte.js';
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
-  import { isBackKey, focusOnMount, tvKeyboard, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
+  import { isBackKey, focusOnMount, hint, tvKeyboard, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
            AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle } from '../utils.js';
   import Dialog from './Dialog.svelte';
+  import PinDialog from './PinDialog.svelte';
+  import { parental, ageLimit, isKidProfile, setPinOptions } from '../parentalpin.svelte.js';
   import { session } from '../session.svelte.js';
   import { focusFromPointer } from '../spatialnav.js';
   import { startPlatformDiagnostics } from '../diag.js';
@@ -16,6 +18,7 @@
     selectedUser,
     selectedServer,
     savedTokens         = {},
+    settingsUnlocked    = false,   // a profile with an age limit opened its settings with the parental PIN (App, §151)
     screensaverSettings = { enabled: true, timeout: 90 },
     reduceAnimations    = false,
     displaySettings     = { clock: true, hero: true, episodeCount: true },
@@ -97,6 +100,9 @@
     subtitleLang: { title: i18n.t.subtitleLanguage,   options: subtitleLangOptions, grid: true,
                     value: playbackPrefs.subtitleLanguage,
                     set: (k) => onPlaybackPrefsChange?.({ ...playbackPrefs, subtitleLanguage: k }) },
+    pinKids:      { title: i18n.t.pinKids, options: pinKidsOptions,
+                    value: parental.upTo ?? 'any',
+                    set: (k) => setPinOptions({ upTo: k === 'any' ? null : k }) },
     remoteAction: { title: i18n.t.remoteButtonAction, options: remoteActionOptions,
                     value: playbackPrefs[remoteActionPref],
                     set: (k) => onPlaybackPrefsChange?.({ ...playbackPrefs, [remoteActionPref]: k }) },
@@ -153,9 +159,13 @@
   // profile may watch, which is the same intent. Nothing new to configure, and it follows the
   // server if the restriction is lifted.
   //
-  // This tidies the interface; it is NOT a security boundary. Anyone at the television can pick a
-  // different profile, so it only holds as far as the other profiles are password-protected.
-  const restrictedProfile = $derived(selectedUser?.Policy?.MaxParentalRating != null);
+  // This tidies the interface. What makes it hold is the parental PIN (§151): once a PIN is set, a child's profile (an
+  // age limit up to the PIN's threshold, §152) can only go up into another one with it, and its settings ask for it —
+  // opened with it (settingsUnlocked), they show everything until they are left. A profile above the threshold opens
+  // its settings freely, trimmed like this. Watch together stays off all the same (ageLimited): its members' sign-ins
+  // are the members' accounts, past this profile's limit.
+  const ageLimited = $derived(selectedUser?.Policy?.MaxParentalRating != null);
+  const restrictedProfile = $derived(ageLimited && !settingsUnlocked);
   let sharedQcCode  = $state(null);
   let sharedQcQr    = $state(null);
   let sharedQcSess  = null;
@@ -220,6 +230,35 @@
     cancelSharedQuickConnect();   // back/cancel leaves the dialog — the poll must not survive it
     activeModal = null;
   }
+
+  // The parental PIN's card (§151). Done, its rows change ("set" ↔ "change / remove"), so focus goes to the card's first
+  // row rather than back to a button that is gone; cancelled, back to the row it came from.
+  let pinMode = $state(null);     // 'set' | 'change' | 'remove' while the pad is open
+  let pinCardEl = $state();       // in a conditional block: written on mount and on destroy, so a rune (§23)
+  const pinFocus = makeFocusReturn();
+  function openPin(mode) {
+    if (isRepeatedEnter()) return;
+    pinFocus.capture();
+    pinMode = mode;
+  }
+  function pinDone() {
+    pinMode = null; pinFocus.cancel();
+    tick().then(() => pinCardEl?.querySelector('[data-pin-row]')?.focus());
+  }
+  function pinCancel() { pinMode = null; pinFocus.restore(); }
+
+  // Which profiles are a child's (§152): the age limits of the server's public profiles, each offered as a threshold
+  // with the names it takes in, plus "every limit". The threshold in force stays listed when no profile has it any
+  // more. Hidden profiles are not in the public list and so not named — the threshold covers them all the same.
+  const limitedUsers = $derived((publicUsers || []).filter(u => ageLimit(u) != null));
+  const namesUpTo = (n) => limitedUsers.filter(u => n == null || ageLimit(u) <= n).map(u => u.Name).join(', ');
+  const pinUpToLabel = (n) => n == null ? i18n.t.pinUpToAny : i18n.t.pinUpTo.replace('{n}', n);
+  const pinKidsOptions = $derived.by(() => {
+    const limits = [...new Set([...limitedUsers.map(ageLimit), ...(parental.upTo != null ? [parental.upTo] : [])])].sort((a, b) => a - b);
+    return [...limits.map(n => ({ key: n, name: pinUpToLabel(n), hint: namesUpTo(n) || i18n.t.pinKidsNoProfile })),
+            { key: 'any', name: i18n.t.pinUpToAny, hint: namesUpTo(null) || i18n.t.pinKidsNoProfile }];
+  });
+  const kidNames = $derived((publicUsers || []).filter(isKidProfile).map(u => u.Name).join(', '));
 
   // Reset this profile's settings (CODE-HEALTH §112) — asked first, the dialog lands on Cancel. Both buttons ignore
   // a held OK: its repeated click would answer the dialog the same press opened. The tile says it was done for a
@@ -814,12 +853,12 @@
   // Reset the content scroll position on category switch, so a new category always starts at the
   // top instead of inheriting the previous category's scroll depth.
   $effect(() => { activeCategory; if (contentEl) contentEl.scrollTop = 0; });
-  // Everything that changes the television itself, the account, or exposes diagnostics is dropped
-  // for a restricted profile. What shapes their own viewing — appearance, content, navigation,
-  // playback, subtitles, remote — stays, so the profile still feels like theirs. Profile & Account
-  // stays as a category but hides its server/sign-out part (the former "Account & Server", §108).
-  // Order (§108): the look, what is shown, how it plays, the television, the account, diagnostics.
-  const RESTRICTED_HIDDEN = ['oled', 'status'];
+  // The account and the diagnostics are dropped for a restricted profile. What shapes their own viewing — appearance,
+  // content, navigation, playback, subtitles, remote, and the screen saver, per profile since §115 (§151) — stays, so
+  // the profile still feels like theirs. Profile & Account stays as a category but hides its server/sign-out part (the
+  // former "Account & Server", §108). Order (§108): the look, what is shown, how it plays, the television, the
+  // account, diagnostics.
+  const RESTRICTED_HIDDEN = ['status'];
   let categories = $derived([
     { id: 'appearance', label: i18n.t.settingsDisplay,    icon: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
     { id: 'displayElements', label: i18n.t.displayElements, icon: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z' },
@@ -853,6 +892,21 @@
       {#if desc}<span class="text-gray-400 mt-1 block text-sm">{desc}</span>{/if}
     </div>
     {@render switchPill(on)}
+  </button>
+{/snippet}
+
+<!-- A row of the parental PIN's card: opens the pad in that mode -->
+{#snippet pinRow(label, desc, mode)}
+  <button onclick={() => openPin(mode)} data-pin-row
+    class="flex items-center justify-between w-full p-6 hover:bg-gray-700 focus:bg-gray-700
+           focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+    <div>
+      <span class="text-2xl text-white font-medium block">{label}</span>
+      <span class="text-gray-400 mt-1 block text-sm">{desc}</span>
+    </div>
+    <svg class="w-7 h-7 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+    </svg>
   </button>
 {/snippet}
 
@@ -978,9 +1032,11 @@
           <span class="text-2xl text-white font-medium block">{i18n.t.accentColor}</span>
           <span class="text-gray-400 mt-1 mb-4 block text-sm">{i18n.t.accentColorDesc}</span>
           <!-- gap-3, not 4: eleven swatches stay on one line up to 120 % interface size (CODE-HEALTH §96). -->
+          <!-- The swatches, the menu's icon and eye buttons, the poster avatars and the password eyes name themselves in a
+               hint (§171), as the title page's icon buttons do: a TV shows no title tooltip on focus -->
           <div class="flex gap-3 flex-wrap">
             {#each themeSwatches as sw}
-              <button onclick={() => setTheme(sw.id)} title={sw.label}
+              <button onclick={() => setTheme(sw.id)} aria-label={sw.label} {@attach hint()}
                 class="w-14 h-14 rounded-full focus:outline-none focus:ring-4 focus:ring-white transition-all
                        {(displaySettings.theme || 'blue') === sw.id ? 'ring-4 ring-white scale-110' : 'hover:scale-105'}"
                 style="background-color: {sw.color}">
@@ -1133,9 +1189,9 @@
            sign-ins, but what it DOES is filter your library and add "For you both" to the home
            screen — it changes what is shown, which is this category (under Playback until §108,
            with the credentials before that). Its own heading like every other group.
-           Not for age-restricted profiles: the members' sign-ins are the members' accounts, past
-           this profile's rating limit (App's sharedReady says the same). -->
-      {#if !restrictedProfile}
+           Not for age-restricted profiles, unlocked with the parental PIN or not: the members' sign-ins are the
+           members' accounts, past this profile's rating limit (App's sharedReady says the same). -->
+      {#if !ageLimited}
         <h3 class="text-sm font-bold text-gray-400 uppercase tracking-widest ml-2 mt-3 -mb-2">{i18n.t.groupWatchTogether}</h3>
         <div class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
           {@render switchRow(i18n.t.sharedWatching, i18n.t.sharedWatchingDesc, sharedProfile.enabled, onSharedToggle)}
@@ -1208,9 +1264,8 @@
               {/if}
             </button>
             <!-- Choose icon -->
-            <button onclick={() => openIconPicker(entry)} data-icon-btn={entry.id}
-              class="p-3 rounded-xl text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors"
-              title={i18n.t.chooseIcon}>
+            <button onclick={() => openIconPicker(entry)} data-icon-btn={entry.id} aria-label={i18n.t.chooseIcon} {@attach hint()}
+              class="p-3 rounded-xl text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
               <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d={entry.icon}/></svg>
             </button>
             <!-- Visibility -->
@@ -1219,10 +1274,9 @@
                 <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/></svg>
               </div>
             {:else}
-              <button onclick={() => toggleHidden(entry)}
+              <button onclick={() => toggleHidden(entry)} aria-label={entry.hidden ? i18n.t.navShow : i18n.t.navHide} {@attach hint()}
                 class="p-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white transition-colors
-                       {entry.hidden ? 'text-gray-500 hover:text-white focus:text-white' : 'text-blue-400 hover:text-white focus:text-white'}"
-                title={entry.hidden ? i18n.t.navShow : i18n.t.navHide}>
+                       {entry.hidden ? 'text-gray-500 hover:text-white focus:text-white' : 'text-blue-400 hover:text-white focus:text-white'}">
                 {#if entry.hidden}
                   <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.243 4.243L9.88 9.88"/></svg>
                 {:else}
@@ -1675,7 +1729,7 @@
                 <!-- Posters of recently watched titles (newest first), cropped centered into the round avatar -->
                 <div class="grid grid-cols-6 gap-3 max-h-[42vh] overflow-y-auto hide-scrollbar p-2 scroll-py-3 content-start">
                   {#each recentTitles as t (t.id)}
-                    <button onclick={() => { avatarPoster = t; hasEditedAvatar = true; }} title={t.name}
+                    <button onclick={() => { avatarPoster = t; hasEditedAvatar = true; }} aria-label={t.name} {@attach hint()}
                       class="aspect-square rounded-xl overflow-hidden focus:outline-none focus:ring-4 focus:ring-white transition-all
                              {avatarPoster?.id === t.id ? 'ring-4 ring-blue-500' : 'hover:opacity-80'}">
                       <img src={t.imageUrl} alt={t.name} class="w-full h-full object-cover" loading="lazy" decoding="async" />
@@ -1761,20 +1815,54 @@
 
       </div>
 
-      <!-- Server and leaving — merged in from the former "Account & Server" category (§108). An
+      <!-- The parental PIN (§151): one per television. Set here in a profile without an age limit; changing and
+           removing it ask for it first. A profile with an age limit sees this only with its settings unlocked, i.e.
+           by someone who knows the PIN — a child can never set one of its own. With a PIN: what it is, with its two rare
+           actions as buttons (the profile picture's pattern — as rows of their own they took a third of this category,
+           §153), which profiles are a child's (named) and whether switching on asks too (§152); without one, a word
+           when no profile has an age limit yet — the PIN would guard nothing. -->
+      {#if !restrictedProfile}
+        <div bind:this={pinCardEl} class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
+          {#if parental.hasPin}
+            <div class="flex items-center justify-between gap-6 p-6">
+              <div class="min-w-0">
+                <span class="text-2xl text-white font-medium block">{i18n.t.pinTitle}</span>
+                <span class="text-gray-400 mt-1 block text-sm">{i18n.t.pinThisTv}</span>
+              </div>
+              <div class="flex gap-3 shrink-0">
+                <button onclick={() => openPin('change')} data-pin-row
+                  class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                  {i18n.t.change}
+                </button>
+                <button onclick={() => openPin('remove')}
+                  class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                  {i18n.t.remove}
+                </button>
+              </div>
+            </div>
+            <div class="h-px bg-gray-700"></div>
+            <button onclick={() => openModal('pinKids')}
+              class="flex items-center justify-between gap-6 w-full p-6 hover:bg-gray-700 focus:bg-gray-700
+                     focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+              <div class="min-w-0">
+                <span class="text-2xl text-white font-medium block">{i18n.t.pinKids}</span>
+                <span class="text-gray-400 mt-1 block text-sm">{kidNames || (limitedUsers.length ? i18n.t.pinKidsNoProfile : i18n.t.pinKidsNone)}</span>
+              </div>
+              <span class="text-xl font-bold text-gray-300 shrink-0">{pinUpToLabel(parental.upTo)}</span>
+            </button>
+            <div class="h-px bg-gray-700"></div>
+            {@render switchRow(i18n.t.pinAtStart, i18n.t.pinAtStartDesc, parental.atStart, () => setPinOptions({ atStart: !parental.atStart }))}
+          {:else}
+            {@render pinRow(i18n.t.pinSet, limitedUsers.length ? i18n.t.pinSetDesc : `${i18n.t.pinSetDesc} ${i18n.t.pinKidsNone}`, 'set')}
+          {/if}
+        </div>
+      {/if}
+
+      <!-- Upkeep and leaving — merged in from the former "Account & Server" category (§108). An
            age-restricted profile does not see it, as it did not see that category. -->
       {#if !restrictedProfile}
-        <!-- Server info -->
-        {#if selectedServer}
-          <div class="bg-gray-800/80 border border-gray-700 rounded-2xl p-5">
-            <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-1">{i18n.t.connectedServer}</p>
-            <p class="text-xl text-white font-bold">{selectedServer.name}</p>
-            <p class="text-gray-400 mt-0.5 text-sm font-mono">{selectedServer.url}{#if selectedServer.url?.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="ml-2 inline-block px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-[0.65rem] font-bold align-middle font-sans">HTTP</span>{/if}</p>
-          </div>
-        {/if}
-
-        <!-- Clear cache (directly below the server address) and, beside it, this profile's settings back to their
-             defaults (§112) — two upkeep buttons side by side. -->
+        <!-- Clear cache and, beside it, this profile's settings back to their defaults (§112) — two upkeep buttons
+             side by side. -->
         <div class="grid grid-cols-2 gap-5">
           <button onclick={() => onClearCache?.()}
             class="bg-gray-800/80 border border-gray-700 rounded-2xl shadow-xl flex items-center justify-between gap-4 w-full p-6
@@ -1807,33 +1895,29 @@
           </button>
         </div>
 
-        <!-- Switch user / sign out -->
-        <div class="grid grid-cols-2 gap-5">
-          <button onclick={() => onSwitchUser?.()}
-            class="flex flex-col items-center justify-center p-7 bg-gray-800 border border-gray-700 rounded-2xl
-                   hover:bg-gray-700 hover:scale-105 focus:scale-105
-                   focus:outline-none focus:ring-4 focus:ring-white transition-transform shadow-xl">
-            <svg class="w-11 h-11 text-white mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7"/>
-            </svg>
-            <span class="text-xl text-white font-bold">{i18n.t.switchUser}</span>
-            <span class="text-gray-400 mt-1 text-center text-sm">{i18n.t.switchUserDesc}</span>
-          </button>
-
-          <button onclick={() => onLogout?.()}
-            class="flex flex-col items-center justify-center p-7 bg-red-900/40 border border-red-800/50 rounded-2xl
-                   hover:bg-red-900/70 focus:bg-red-900/70 focus:scale-105
-                   focus:outline-none focus:ring-4 focus:ring-white transition-transform shadow-xl group">
-            <svg class="w-11 h-11 text-red-400 group-hover:text-red-200 group-focus:text-red-200 mb-3 transition-colors"
-              fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
-            </svg>
-            <span class="text-xl text-white font-bold">{i18n.t.logout}</span>
-            <span class="text-red-300 group-hover:text-red-100 group-focus:text-red-100 mt-1 text-center text-sm transition-colors">
-              {i18n.t.logoutDesc}
-            </span>
-          </button>
+        <!-- The server, last, with the two ways out of it on the right (§158): the PIN card's compact buttons — the
+             two big tiles that stood here made leaving the loudest thing on the page. -->
+        <div class="bg-gray-800/80 border border-gray-700 rounded-2xl shadow-xl flex items-center justify-between gap-6 p-6">
+          <div class="min-w-0">
+            {#if selectedServer}
+              <span class="text-xs text-gray-400 uppercase tracking-wider font-bold block mb-1">{i18n.t.connectedServer}</span>
+              <span class="text-2xl text-white font-medium block truncate">{selectedServer.name}</span>
+              <span class="flex items-center gap-2 mt-1 min-w-0">
+                <span class="text-gray-400 text-sm font-mono truncate">{selectedServer.url}</span>
+                {#if selectedServer.url?.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="shrink-0 px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-[0.65rem] font-bold">HTTP</span>{/if}
+              </span>
+            {/if}
+          </div>
+          <div class="flex gap-3 shrink-0">
+            <button onclick={() => onSwitchUser?.()}
+              class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              {i18n.t.switchUser}
+            </button>
+            <button onclick={() => onLogout?.()}
+              class="px-5 py-3 rounded-xl font-bold text-base bg-red-900/60 text-red-100 hover:bg-red-900 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              {i18n.t.logout}
+            </button>
+          </div>
         </div>
       {/if}
     </section>
@@ -2115,6 +2199,7 @@
                    focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white
                    {picker.value === opt.key ? 'bg-blue-600' : 'bg-gray-900 hover:bg-gray-700 focus:bg-gray-700'}">
             {opt.name}
+            {#if opt.hint}<span class="block mt-1 text-base font-normal {picker.value === opt.key ? 'text-blue-100' : 'text-gray-400'}">{opt.hint}</span>{/if}
           </button>
         {/snippet}
         <h2 class="text-4xl text-white font-bold mb-2">{picker.title}</h2>
@@ -2144,7 +2229,7 @@
             class="w-full bg-gray-900 text-white text-2xl p-6 pr-20 rounded-xl border border-gray-600
                    focus:outline-none focus:ring-4 focus:ring-blue-500" />
           <button type="button" onclick={() => showCurrentPw = !showCurrentPw}
-            aria-label={showCurrentPw ? i18n.t.hidePassword : i18n.t.showPassword} title={showCurrentPw ? i18n.t.hidePassword : i18n.t.showPassword}
+            aria-label={showCurrentPw ? i18n.t.hidePassword : i18n.t.showPassword} {@attach hint()}
             class="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-white focus:text-white
                    focus:outline-none focus:ring-2 focus:ring-white transition-colors">
             {#if showCurrentPw}
@@ -2161,7 +2246,7 @@
             class="w-full bg-gray-900 text-white text-2xl p-6 pr-20 rounded-xl border border-gray-600
                    focus:outline-none focus:ring-4 focus:ring-blue-500" />
           <button type="button" onclick={() => showNewPw = !showNewPw}
-            aria-label={showNewPw ? i18n.t.hidePassword : i18n.t.showPassword} title={showNewPw ? i18n.t.hidePassword : i18n.t.showPassword}
+            aria-label={showNewPw ? i18n.t.hidePassword : i18n.t.showPassword} {@attach hint()}
             class="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-white focus:text-white
                    focus:outline-none focus:ring-2 focus:ring-white transition-colors">
             {#if showNewPw}
@@ -2279,3 +2364,7 @@
   </Dialog>
 {/if}
 
+{#if pinMode}
+  <PinDialog mode={pinMode} reason={pinMode === 'change' ? i18n.t.pinChange : pinMode === 'remove' ? i18n.t.pinRemoveDesc : ''}
+    onDone={pinDone} onCancel={pinCancel} />
+{/if}

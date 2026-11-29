@@ -283,6 +283,7 @@ export async function getPlaybackInfoFast(params) {
     _pfCache.delete(params.itemId);
     const info = await entry.promise;
     if (info) { dlog('[OcenFin] PlaybackInfo taken from prefetch'); return info; }
+    if (entry.error?.name === 'TimeoutError') throw entry.error;   // no answer in 30 s — asking again doubled the wait
   }
   return getPlaybackInfo(params);
 }
@@ -363,31 +364,38 @@ export function graphicSubtitleUrl({ serverUrl, stream, token }) {
 
 
 // Build a flat playback queue from a list of items, expanding Series/Season into their episodes
-// (air order; specials skipped for a whole series). Shared by the collection and playlist "Play all".
+// (air order; specials skipped for a whole series). Shared by the collection and playlist "Play all" and both shuffles.
+// The series are asked QUEUE_ASKS at a time, the queue keeps the list's order (§176): one after another, a watchlist of
+// fifteen series waited for fifteen round trips before the first title started. Not all at once: the fetch wrapper's
+// 30 s run from the call (§157), and what the browser queues behind its six connections would spend them waiting.
+// null when a series could not be listed — the caller says so. It used to be dropped from the queue without a word, and
+// the rest played as if it were the whole list.
+const QUEUE_ASKS = 4;
 export async function buildPlayQueue(items, { serverUrl, userId, headers }) {
-  const queue = [];
-  for (const it of items || []) {
-    if (it.Type === 'Series' || it.Type === 'Season') {
+  const list  = items || [];
+  const parts = list.map(it => it.Type === 'Series' || it.Type === 'Season' ? null : [it]);
+  const todo  = parts.flatMap((part, i) => part ? [] : [i]);
+  let failed = false;
+  async function ask() {
+    while (todo.length && !failed) {
+      const i = todo.shift(), it = list[i];
       // IsMissing=false: a placeholder for an episode the library does not have (a metadata plugin
-      // or the profile's "display missing episodes" creates them) has no file to play.
+      // or the profile's "display missing episodes" creates them) has no file to play. ImageTypeLimit=1: a whole
+      // series, and each episode would carry every backdrop of the series (§160).
       const url = `${serverUrl}/Items?UserId=${userId}&ParentId=${it.Id}`
         + `&IncludeItemTypes=Episode${it.Type === 'Series' ? '&Recursive=true' : ''}`
-        + `&SortBy=ParentIndexNumber,IndexNumber&IsMissing=false&EnableTotalRecordCount=false`;
+        + `&SortBy=ParentIndexNumber,IndexNumber&IsMissing=false&ImageTypeLimit=1&EnableTotalRecordCount=false`;
       try {
-        const res  = await fetch(url, { headers });
-        // Without this an error response made res.json() throw straight into the catch below, and
-        // "play all" silently dropped that series from the queue with nothing to show for it.
-        if (!res.ok) { console.warn('buildPlayQueue: HTTP', res.status, 'for', it.Id); continue; }
-        const data = await res.json();
-        let eps = (data.Items || []).filter(e => e.Type === 'Episode');
+        const res = await fetch(url, { headers });
+        if (!res.ok) { console.warn('buildPlayQueue: HTTP', res.status, 'for', it.Id); failed = true; return; }
+        let eps = ((await res.json()).Items || []).filter(e => e.Type === 'Episode');
         if (it.Type === 'Series') eps = eps.filter(e => e.ParentIndexNumber !== 0);
-        queue.push(...eps);
-      } catch (e) { console.error('buildPlayQueue:', e); }
-    } else {
-      queue.push(it);
+        parts[i] = eps;
+      } catch (e) { console.error('buildPlayQueue:', e); failed = true; return; }
     }
   }
-  return queue;
+  await Promise.all(Array.from({ length: Math.min(QUEUE_ASKS, todo.length) }, ask));
+  return failed ? null : parts.flat();
 }
 
 // Where "play" starts on a series or a season when there is no Next Up to follow. Specials stay out,
@@ -401,7 +409,7 @@ const regularFirst = (eps) => eps.find(e => e.ParentIndexNumber !== 0) || eps[0]
 export async function firstEpisodeInSeason(seasonId, { serverUrl, userId, headers, unwatchedOnly = false }) {
   try {
     const res = await fetch(`${serverUrl}/Items?UserId=${userId}&ParentId=${seasonId}&IncludeItemTypes=Episode`
-      + `${unwatchedOnly ? '&Filters=IsUnplayed' : ''}&IsMissing=false&SortBy=ParentIndexNumber,IndexNumber&EnableTotalRecordCount=false`, { headers });
+      + `${unwatchedOnly ? '&Filters=IsUnplayed' : ''}&IsMissing=false&SortBy=ParentIndexNumber,IndexNumber&ImageTypeLimit=1&EnableTotalRecordCount=false`, { headers });
     if (!res.ok) { console.warn('firstEpisodeInSeason: HTTP', res.status); return null; }
     return regularFirst((await res.json()).Items || []);
   } catch (e) { console.error('firstEpisodeInSeason:', e); return null; }

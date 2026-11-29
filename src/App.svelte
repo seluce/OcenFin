@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS } from './utils.js';
+  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -22,9 +22,11 @@
   import Person      from './components/Person.svelte';
   import Library     from './components/Library.svelte';
   import Collection  from './components/Collection.svelte';
+  import ViewBoundary from './components/ViewBoundary.svelte';
   import { registerSession, listSyncGroups, createSyncGroup, joinSyncGroup, leaveSyncGroup, syncSocketUrl, setSyncIgnoreWait, measureClockOffset } from './syncplay.js';
   import { suppressTheme } from './thememusic.js';
   import { setTrackMemoryUser } from './trackmemory.js';
+  import { parental, needsPin, isKidProfile, noteProfileEntered } from './parentalpin.svelte.js';
 
   // Lazy-loaded views (Vite code-splitting): loaded only on first open, then cached.
   // Keeps the cold-start bundle small — especially the Player pulls the heavy deps (hls.js, libbitsub, JASSUB) only on
@@ -35,6 +37,8 @@
   const lazySyncPlay = () => (_syncP     ??= import('./components/SyncPlay.svelte').then(m => m.default));
   let _loginP;
   const lazyLogin    = () => (_loginP    ??= import('./components/Login.svelte').then(m => m.default));
+  let _pinP;   // the parental PIN's pad — only on a TV that has a PIN, and there only when it asks
+  const lazyPin      = () => (_pinP      ??= import('./components/PinDialog.svelte').then(m => m.default));
   let loginRef = $state();   // bind:this → handleBackKey (back in login sub-dialogs)
 
   // ============================================================
@@ -188,8 +192,8 @@
 
   // Device base ID: generated randomly once per installation and kept in localStorage so that
   // the same profile on two TVs does NOT get the same DeviceId (Jellyfin allows only one token per
-  // DeviceId → otherwise the second TV would log out the first). Existing installations that already
-  // have tokens keep the old fixed base so their tokens stay valid after the update.
+  // DeviceId → otherwise the second TV would log out the first). An installation keeps the base it
+  // has stored — the oldest ones the fixed 'oceonfin-tv-001' — or its tokens would stop counting.
   function randomDeviceBase() {
     try {
       const a = new Uint8Array(16); crypto.getRandomValues(a);   // needs NO secure context
@@ -200,15 +204,10 @@
   }
   function loadDeviceBase() {
     try {
-      const existing = localStorage.getItem('ocenfin_device_base');
-      if (existing) return existing;
-      const hasTokens = !!localStorage.getItem('jellyfin_tokens_v2')
-                     || !!localStorage.getItem('jellyfin_tokens')
-                     || !!localStorage.getItem('session_token');
-      const base = hasTokens ? 'oceonfin-tv-001' : randomDeviceBase();
-      localStorage.setItem('ocenfin_device_base', base);
+      let base = localStorage.getItem('ocenfin_device_base');
+      if (!base) { base = randomDeviceBase(); localStorage.setItem('ocenfin_device_base', base); }
       return base;
-    } catch { return 'oceonfin-tv-001'; }
+    } catch { return 'oceonfin-tv-001'; }   // no storage: one fixed base rather than a new device on every start
   }
   const BASE_DEVICE_ID = loadDeviceBase();
   // Unique DeviceId per user: Jellyfin allows only ONE token per DeviceId. Without this separation
@@ -346,20 +345,6 @@
                        ? { enabled: !!p.sharedProfile.enabled,
                            members: [p.sharedProfile.members[0] || null, p.sharedProfile.members[1] || null] }
                        : { enabled: false, members: [] };
-    // Migration: copy member tokens that (old) live only in the quick-switch store into the own
-    // shared store → watch together runs independently, quick switch can be turned off freely.
-    const _sid = selectedServer?.id;
-    if (_sid) {
-      let _changed = false;
-      for (const m of sharedProfile.members) {
-        if (m?.id && !sharedTokens[_sid]?.[m.id] && savedTokens[_sid]?.[m.id]) {
-          if (!sharedTokens[_sid]) sharedTokens[_sid] = {};
-          sharedTokens[_sid][m.id] = savedTokens[_sid][m.id];
-          _changed = true;
-        }
-      }
-      if (_changed) { sharedTokens = { ...sharedTokens }; persistSharedTokens(); }
-    }
     librarySharedOn  = false;   // filter starts off per session
     partnersPlayedIds = null;
     partnersPlayedCache = {};   // partner cache belongs to the old session
@@ -502,6 +487,7 @@
   }
   function pointerActivity() {
     if (showScreensaver && Date.now() < screensaverPointerQuietUntil) return;
+    wakeCheck();
     resetActivity();
   }
 
@@ -744,6 +730,9 @@
   // Auto-load: open the item the group is playing programmatically in the Player (jumps to the group position via Ready→Unpause).
   async function openItemInPlayer(itemId) {
     if (!itemId) return;
+    // Not under the parental PIN's lock (§173): the player opened behind it, sound and all, with nobody known in front
+    // of the TV — "play on this device" from a phone, a group's next title. Also checked after the request below.
+    if (pinAsk?.lock) { dlog('[pin] held — the profile is locked:', itemId); return; }
     const norm = (s) => (s || '').replace(/-/g, '');
     if (viewState === 'player' && norm(currentDetailItem?.Id) === norm(itemId)) return;  // already running
     if (_syncOpeningId === norm(itemId)) return;                                          // currently opening
@@ -751,8 +740,9 @@
     try {
       const res = await fetch(`${session.serverUrl}/Items/${itemId}?UserId=${selectedUser.Id}`, { headers: authHeaders() });
       if (res.ok) {
-        playFromOutside(await res.json());
-        dlog('[SyncPlay] auto-load →', currentDetailItem?.Name);
+        const item = await res.json();
+        if (pinAsk?.lock) dlog('[pin] held — the profile is locked:', itemId);
+        else { playFromOutside(item); dlog('[SyncPlay] auto-load →', currentDetailItem?.Name); }
       }
     } catch {}
     _syncOpeningId = null;
@@ -847,7 +837,7 @@
         dlog('[SyncPlay] PlayQueue', syncQueue);
         // New group item → open automatically (only once per item; not again after manually leaving).
         const qid = syncQueue?.itemId || null;
-        if (syncMyGroup && qid && qid !== _lastSyncQueueItem) {
+        if (syncMyGroup && qid && qid !== _lastSyncQueueItem && !pinAsk?.lock) {   // under the lock: not taken (§173)
           _lastSyncQueueItem = qid;
           openItemInPlayer(qid);
         }
@@ -940,67 +930,11 @@
   function persistSharedTokens() {
     localStorage.setItem('jellyfin_shared_tokens_v1', JSON.stringify(sharedTokens));
   }
-  // Until 2026-11-17 the screensaver was one device-wide record (`screensaver_settings`). It goes, once, into every
-  // profile that has signed in here and has no screensaver of its own yet — each keeps exactly what it saw — and the
-  // key is removed. A profile that never signed in on this TV starts with the defaults (§115).
-  function migrateScreensaverSettings() {
-    const raw = localStorage.getItem('screensaver_settings');
-    if (raw == null) return;
-    let old = {};
-    try { old = asObject(JSON.parse(raw)); } catch { }
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k?.startsWith('user_prefs_')) continue;
-      let p;
-      try { p = asObject(JSON.parse(localStorage.getItem(k) || '{}')); } catch { continue; }
-      if (p.screensaver) continue;
-      p.screensaver = old;
-      localStorage.setItem(k, JSON.stringify(p));
-    }
-    localStorage.removeItem('screensaver_settings');
-  }
-
-  /**
-   * One-time migration from the old format (single server, flat token map).
-   * Runs once and then removes the old keys.
-   */
-  function migrateOldData() {
-    // Sweep legacy plaintext token keys unconditionally FIRST. They predate jellyfin_url in some
-    // installs, and the old early-return left live full-access tokens under keys nothing reads or
-    // deletes again. removeItem on an absent key is a no-op, so this is safe on a clean install.
-    const sweepLegacy = () => {
-      for (const k of ['jellyfin_tokens', 'session_token', 'session_user']) localStorage.removeItem(k);
-    };
-    const oldUrl = localStorage.getItem('jellyfin_url');
-    if (!oldUrl) { sweepLegacy(); return; }
-
-    const serverId  = 'srv_migrated_' + Date.now();
-    const newServer = { id: serverId, url: oldUrl, name: 'Jellyfin Server' };
-    savedServers    = [newServer];
-    persistSavedServers();
-
-    const oldTokensStr = localStorage.getItem('jellyfin_tokens');
-    if (oldTokensStr) {
-      try {
-        const old = JSON.parse(oldTokensStr);
-        savedTokens = { [serverId]: old };
-        persistSavedTokens();
-      } catch { }
-      localStorage.removeItem('jellyfin_tokens');
-    }
-
-    const oldUser  = localStorage.getItem('session_user');
-    const oldToken = localStorage.getItem('session_token');
-    if (oldUser && oldToken) {
-      localStorage.setItem('current_session', JSON.stringify({
-        serverId, userId: oldUser, token: oldToken
-      }));
-      localStorage.removeItem('session_user');
-      localStorage.removeItem('session_token');
-    }
-
-    sweepLegacy();
-    localStorage.removeItem('jellyfin_url');
+  // The version before multi-server support kept full-access tokens in plaintext under these keys. Nothing reads them
+  // any more. Removed on every start, a no-op once they are gone — kept as a safety net: four calls cost nothing, a
+  // stranded token is a whole account.
+  function sweepLegacyTokens() {
+    for (const k of ['jellyfin_url', 'jellyfin_tokens', 'session_token', 'session_user']) localStorage.removeItem(k);
   }
 
   function saveCurrentSession() {
@@ -1056,11 +990,10 @@
   });
 
   onMount(async () => {
-    migrateOldData();
+    sweepLegacyTokens();
     savedServers        = loadSavedServers();
     savedTokens         = loadSavedTokens();
     sharedTokens        = loadSharedTokens();
-    migrateScreensaverSettings();   // device-wide → per profile, once (§115); applyUserPrefs loads it
     setDebug(localStorage.getItem('ocenfin_debug') === '1');   // device-wide diagnostic logging (opt-in)
     startPlatformDiagnostics();   // "[diag]" lines for the move to webOS 26 — debug only, changes nothing (§71)
 
@@ -1100,6 +1033,14 @@
       try { window.webOSSystem?.activate?.(); } catch (e) { console.warn('[Lifecycle] activate failed:', e); }
     };
     document.addEventListener('webOSRelaunch', toForeground, true);
+    // The parental PIN's pause (§152): back from the background, the first press after a long quiet. Capture phase, so
+    // a press that brings the lock up reaches nothing else; the screensaver goes with it (its own swallow comes later).
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('keydown', (e) => {
+      if (!wakeCheck()) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      resetActivity();
+    }, true);
 
     // Actively decline the webOS system screensaver while OcenFin's own screensaver is active —
     // otherwise two screensavers would stack and you'd have to press twice. webOS asks via
@@ -1173,9 +1114,13 @@
               if (res) dlog('[restore] /Users/{id} HTTP', res.status);
               if (me || res.ok) {
                 selectedUser = me || await res.json();
+                // Asked after switching on (§152)? Then the pad's chunk comes first, so it is up under the splash —
+                // the profile must not show for the moment it would take to load.
+                if (needsPin(selectedUser, true)) await lazyPin().catch(() => {});
                 isLoggedIn   = true;
                 appPhase     = 'app';
                 applyUserPrefs(selectedUser.Id);   // load profile settings
+                if (!lockProfile('switched on')) viewerUnknown = false;   // after the prefs: the profile's language
                 fetchUsers(); // in the background for user switching
                 scheduleScreensaver();
                 dlog('[restore] auto-login successful:', selectedUser.Name);
@@ -1578,11 +1523,142 @@
     session.token  = token;
     isLoggedIn   = true;
     appPhase     = 'app';
+    noteProfileEntered(user);   // the parental PIN's lock follows the profile entered last (§151)
+    viewerUnknown = false;
     applyUserPrefs(user.Id);   // load profile settings
     saveCurrentSession();
     scheduleScreensaver();
     detectServerCapabilities();
     refreshSharedMemberToken(user.Id, token);
+  }
+
+  // ============================================================
+  // PARENTAL PIN (§151) — the PIN itself lives in parentalpin.svelte.js, the pad in PinDialog.svelte
+  // ============================================================
+  let pinAsk = $state(null);            // { mode, reason, user, lock, onDone, onCancel, onForgot } while the pad is open
+  const pinFocus = makeFocusReturn();
+  let pinForgotten = false;             // "Forgot the PIN?" was pressed: the next password sign-in offers a new one
+  function askPin(opts) { pinFocus.capture(); pinAsk = opts; }
+  // Focus that goes on OUTSIDE the closing pad: let go of its button first (the start-focus effect and focusContent
+  // stand down while anything holds focus), and wait for the flush that takes its trap away — while the trap is in
+  // the page, spatialnav pulls focus back in (§143).
+  function leavePin(then) {
+    pinAsk = null; pinFocus.cancel();
+    const held = document.activeElement;
+    if (held?.closest('[role="dialog"]')) held.blur();
+    tick().then(then);
+  }
+  function cancelPin() { pinAsk = null; pinFocus.restore(); }
+
+  // Every sign-in of the profile picker ends here (Login's onDone). Out of a child's profile, a profile with a higher
+  // age limit or none asks for the PIN (needsPin) — the lock sits at ENTERING, so the profile switch, signing out, a
+  // rejected token and another server all lead past it. What it lets through: a typed password (the server checked
+  // it — stronger than the PIN, and the way out of a forgotten one) and Quick Connect (confirmed on a device signed in
+  // to that account). An empty password is no proof: Jellyfin 12 no longer says which accounts have none (HasPassword).
+  function enterProfile(user, token, how) {
+    if (!needsPin(user, viewerUnknown)) return finishLogin(user, token);
+    if (how === 'password' || how === 'quickconnect') {
+      if (!pinForgotten) return finishLogin(user, token);
+      pinForgotten = false;
+      const go = () => leavePin(() => finishLogin(user, token));
+      askPin({ mode: 'set', reason: i18n.t.pinWhyReset, onDone: go, onCancel: go });
+      return;
+    }
+    // A saved sign-in or an empty password. Turned away, a sign-in made just now is ended again on the server — unless
+    // "save password" keeps it (onTokenRefreshed stored it), as handleSwitchUser does.
+    const drop = () => { if (!tokenStillKept(selectedServer?.id, token)) revokeToken(session.serverUrl, token); };
+    askPin({
+      mode: 'check', user,
+      onDone: () => leavePin(() => finishLogin(user, token)),
+      onCancel: () => { drop(); cancelPin(); },
+      onForgot: () => { drop(); pinForgotten = true; leavePin(() => loginRef?.askPassword(user)); },
+    });
+  }
+
+  // After switching on and after a pause nobody is known to be in front of the TV (§152). With "ask after switching on"
+  // the profile on screen then asks for the PIN unless it is a child's, and so does every profile above the children's
+  // on the profile picker until one is entered (needsPin's `unknown`). A pause: ten minutes with the app in the
+  // background (the TV off, another app in front) or ten minutes without input while nothing plays — a film is never
+  // interrupted, the time it plays counts as use.
+  const PAUSE_LOCK_MS = 10 * 60 * 1000;
+  let viewerUnknown = $state(true);     // until a profile is entered, or the restored one turns out to be a child's
+  let quietSince = Date.now();
+  let hiddenSince = 0;
+  let lockReturn = null;                // what had focus when the lock came up
+  $effect(() => { void playerPlaying; quietSince = Date.now(); });
+
+  // The first input after a long quiet. True = the lock came up, and the press is used for nothing else (like the one
+  // that wakes the screensaver) — or OK would run on into whatever was focused under it.
+  function wakeCheck() {
+    const long = !playerPlaying && Date.now() - quietSince >= PAUSE_LOCK_MS;
+    quietSince = Date.now();
+    return long && lockProfile('no input for 10 min');
+  }
+  function onVisibility() {
+    if (document.hidden) { hiddenSince = Date.now(); return; }
+    if (hiddenSince && Date.now() - hiddenSince >= PAUSE_LOCK_MS) lockProfile('back from the background');
+    hiddenSince = 0;
+    quietSince = Date.now();
+  }
+
+  // Over everything, opaque — what the profile shows stays hidden. Back does nothing: "Switch user" ends this profile's
+  // sign-in on the TV, which must not happen by a stray press. The player is left first (its progress is saved on the
+  // way out), and what listens on the window goes too: the card menu, the SyncPlay panel, the exit question.
+  function lockProfile(why) {
+    viewerUnknown = true;
+    if (appPhase !== 'app' || !selectedUser || pinAsk?.lock || !needsPin(selectedUser, true)) return false;
+    dlog('[pin] the profile asks for the PIN —', why);
+    if (viewState === 'player') returnFromPlayer();
+    contextItem = null; contextPickerMode = null; contextPickerItem = null;
+    showExitConfirm = false; exitFocus.cancel();
+    if (showSyncPlay) closeSyncPlay();
+    lockReturn = pinAsk ? null : document.activeElement;   // an open pad (the settings') goes, with its own return
+    pinFocus.cancel();
+    pinAsk = { lock: true, mode: 'check', user: selectedUser, reason: i18n.t.pinWhyStart,
+               onDone: unlockProfile, onCancel: () => lockSwitch(false), onForgot: () => lockSwitch(true) };
+    return true;
+  }
+  function unlockProfile() {
+    viewerUnknown = false;
+    const el = lockReturn; lockReturn = null;
+    leavePin(() => {
+      if (el?.isConnected && isShown(el)) { el.focus(); return; }
+      // Nothing yet (the start) or gone (the player that was left): Details' play button, else the content
+      const play = viewState === 'details' ? document.querySelector('[data-primary-action]') : null;
+      if (isShown(play)) { play.focus(); return; }
+      focusContent({ why: 'unlocked', heldByOther: (a) => !!a && a !== document.body && isShown(a) });
+    });
+  }
+  // "Switch user" and "Forgot the PIN?": to the profile picker at once, in the same flush — a fade over the profile
+  // would show it. "Forgot" opens its password form there (Login may still be loading: bounded retries).
+  function lockSwitch(forgot) {
+    const user = selectedUser;
+    lockReturn = null;
+    const held = document.activeElement;
+    if (held?.closest('[role="dialog"]')) held.blur();
+    handleSwitchUser();                 // closes the pad; viewerUnknown stays — the picker asks for the grown-ups
+    if (!forgot) return;
+    pinForgotten = true;
+    let tries = 0;
+    const ask = () => {
+      if (appPhase !== 'users') return;
+      if (loginRef) loginRef.askPassword(user);
+      else if (++tries < 40) setTimeout(ask, 50);
+    };
+    tick().then(ask);
+  }
+
+  // A child's profile's settings: the PIN once per visit, open until Settings is left again (§151).
+  let settingsUnlocked = $state(false);
+  $effect(() => { if (viewState !== 'settings' && settingsUnlocked) settingsUnlocked = false; });
+  function openSettings() {
+    if (!parental.hasPin || !isKidProfile(selectedUser) || settingsUnlocked) { viewState = 'settings'; focusMain(); return; }
+    askPin({
+      mode: 'check',
+      reason: i18n.t.pinWhySettings,
+      onDone: () => leavePin(() => { settingsUnlocked = true; viewState = 'settings'; focusMain(); }),
+      onCancel: cancelPin,
+    });
   }
 
   // Jellyfin binds sessions to the DeviceId — if a profile signs in again on the same device,
@@ -1640,6 +1716,7 @@
     // one's dashboard until that one's own scan replaced it.
     contextItem = null; contextPickerMode = null; contextPickerItem = null;
     showExitConfirm = false; exitFocus.cancel();
+    pinAsk = null; pinFocus.cancel(); settingsUnlocked = false;   // a PIN pad open for the settings goes with the profile
     sharedSuggestions = []; _loadedSugKey = null; sharedSugDoneKey = '';
     _partnersSeq++; partnersPlayedIds = null;   // an in-flight library scan must not publish
     viewState = 'dashboard';
@@ -1680,6 +1757,10 @@
   // with display:none, Favourites and Settings unmount. The next key press then opened the sidebar.
   // A library opened from a tile on the dashboard returns to that tile; the three views that can
   // only be reached from the menu have no card to return to and take the first content element.
+  // After Retry on a failed view (ViewBoundary, §155): its button is gone, so into the content again — unless the
+  // view, built anew, has taken focus itself (Details' play button, the Library's first card).
+  const refocusView = () => focusContent({ why: 'view retry', heldByOther: (a) => !!a && a !== document.body });
+
   function backToDashboard(from) {
     viewState = 'dashboard';
     if (from === 'library' && libraryReturnId) {
@@ -1890,7 +1971,11 @@
     // Same split as returnFromDetails: Library restores itself, the self-focusing views (Details
     // among them, back onto the "Included in" card) take the id, and the dashboard is focused directly.
     if (collectionReturnView === 'search') searchRef?.restoreView();
-    else if (collectionReturnView === 'library') libraryRef?.restoreView();
+    else if (collectionReturnView === 'library') {
+      libraryRef?.restoreView();
+      // The collection's heart (§179), as returnFromDetails does for a title's: out of a favourites-filtered grid
+      if (currentCollection && libraryRef && !libraryRef.matchesStatusFilters(currentCollection)) libraryRef.removeItem(currentCollection.Id);
+    }
     else if (collectionReturnView === 'favorites' || collectionReturnView === 'collection'
              || collectionReturnView === 'details') {
       pendingCardFocusId = id; pendingCardScrollTop = sc;
@@ -2067,13 +2152,24 @@
   let contextReturnId = $state(null);     // item ID of the triggering card (focus return, survives reload)
   let contextReturnEl = $state(null);     // fallback: element reference if no data-item-id is present
   let contextReturnNth = 0;               // which occurrence of that id — see cardOrdinal()
+  let contextReturnSpot = null;           // its grid and place in it — see gridSpot()
   let contextPickerMode = $state(null);   // null | 'playlist' | 'collection' — AddToPicker from the context menu
   let contextPickerItem = $state(null);
+  let contextOpens = 0;   // counts every opening: a Play pressed in an earlier one must not start from a later one
   function openContextMenu(item) {
+    contextOpens++;
     contextReturnId  = item?.Id ?? null;
     contextReturnEl  = document.activeElement;
     contextReturnNth = cardOrdinal(contextReturnEl, contextReturnId);
+    contextReturnSpot = gridSpot(contextReturnEl);
     contextItem = item;
+  }
+  // A card's grid and its place there, taken while it still stands: the menu can take the card away for good — out of
+  // the favourites, out of a library filtered by watched state, out of Continue watching — and the way back then is
+  // the card now at its place (focusCardAgain). Only for a card that is its grid's direct child (data-focus-grid).
+  function gridSpot(el) {
+    const grid = el?.parentElement;
+    return grid?.hasAttribute('data-focus-grid') ? { grid, index: [...grid.children].indexOf(el) } : null;
   }
   // The same title can sit in SEVERAL rows at once — "Continue watching" and the watchlist show it
   // together, and the two card snippets are reused across eight rows. data-item-id is therefore not
@@ -2094,7 +2190,7 @@
   // Every attempt stands down if something else holds focus by then, so a poll running over half a
   // second can never fight a user who has already navigated on. Bounded and self-terminating — the
   // shape to copy for anything that must focus an element which does not exist yet (see CLAUDE.md).
-  function focusCardAgain(id, el, why = '', nth = 0) {
+  function focusCardAgain(id, el, why = '', nth = 0, spot = null) {
     let tries = 0;
     const attempt = () => {
       const active = document.activeElement;
@@ -2110,6 +2206,14 @@
       }
       if (el && document.contains(el) && isShown(el) && typeof el.focus === 'function') {
         el.focus(); dlog('[focus] card restore', why, '· live element'); return;
+      }
+      // The card left a grid that is still on screen (§169): taken out of what that grid lists, not reloaded — so the
+      // card now at its place, at once. Waiting for it to come back only ended on the page's first card, 0.6 s later
+      // and nothing focused meanwhile (favourites, a library filtered by watched state).
+      if (el && !el.isConnected && spot?.grid.isConnected && isShown(spot.grid)) {
+        const cards = [...spot.grid.querySelectorAll(':scope > [data-item-id]')];
+        const next = cards[Math.min(spot.index, cards.length - 1)];
+        if (next) { next.focus(); dlog('[focus] card restore', why, '· the card now at its place'); return; }
       }
       const matches = id ? [...document.querySelectorAll(`[data-item-id="${id}"]`)].filter(isShown) : [];
       if (matches.length > nth) {
@@ -2133,13 +2237,13 @@
 
   // After closing both the context menu AND the picker, put focus back on the card.
   function restoreContextFocus() {
-    const id = contextReturnId, el = contextReturnEl, nth = contextReturnNth;
-    contextReturnId = null; contextReturnEl = null; contextReturnNth = 0;
+    const id = contextReturnId, el = contextReturnEl, nth = contextReturnNth, spot = contextReturnSpot;
+    contextReturnId = null; contextReturnEl = null; contextReturnNth = 0; contextReturnSpot = null;
     // The menu and the picker fade out (Dialog, §142), and the fade begins only after focusCardAgain's first look: a
     // button of the closing dialog still holds focus then, which it would take for "already restored" — let go first.
     const held = document.activeElement;
     if (held?.closest('[role="dialog"]')) held.blur();
-    focusCardAgain(id, el, '(context menu)', nth);
+    focusCardAgain(id, el, '(context menu)', nth, spot);
   }
   $effect(() => { if (!contextItem && !contextPickerMode && (contextReturnId || contextReturnEl)) restoreContextFocus(); });
 
@@ -2157,10 +2261,15 @@
   // A series or season plays its next episode (playableFor, the details page's rule). The way back
   // is the card, set up like a trip into Details from it: after the player comes the title page of
   // what played, and Back from there lands on the card (or, from a title page, on that page).
-  async function playFromCard(item, el, nth = 0) {
+  // Resolves to false when there was nothing to start (no episode found, or the server did not answer) — the card menu
+  // says so (§177); moved on meanwhile, or `wanted()` no longer, it starts nothing and says nothing. `starting` runs
+  // right before playback does (the card menu closes there).
+  async function playFromCard(item, el, nth = 0, wanted = () => true, starting = () => {}) {
     const from = viewState, user = activeUserId;
     const target = await playableFor(item, { serverUrl: session.serverUrl, userId: activeUserId, headers: authHeaders() });
-    if (!target || viewState !== from || activeUserId !== user) return;   // moved on while it resolved
+    if (viewState !== from || activeUserId !== user || !wanted()) return true;   // moved on while it resolved
+    if (!target) return false;
+    starting();
     if (from !== 'details') {
       beginChainIfRoot();
       detailsOrigin       = from;
@@ -2169,28 +2278,46 @@
       detailsReturnNth    = nth;
       detailsReturnScroll = scrollTopOf(el);
       if (from === 'library') libraryRef?.rememberSpot(item, el);
+      if (from === 'search')  searchRef?.rememberSpot(item);    // Search restores itself, as from Details (§174)
     }
     startPlayback({ item: target, audioIndex: -1, subtitleIndex: -1 });
+    return true;
+  }
+  // The card menu's Play and "Play all" keep the menu up while they look up what to play (§177) — a series' next
+  // episode, a playlist's queue. It closed at once: focus was nowhere meanwhile (a key press opened the sidebar), and
+  // stayed nowhere when nothing started. Now the entry dims and focus stays on it; the menu closes when playback starts,
+  // says so in place when nothing can, and Back meanwhile closes it as always (focus to the card) and cancels the start.
+  const contextWanted = (opens) => () => !!contextItem && opens === contextOpens;
+  function contextStarting() {
+    contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;       // playback takes over the focus
+    contextItem = null;
   }
   function contextPlay(item) {
     const el = contextReturnEl, nth = contextReturnNth;   // the card, not the menu's button
-    contextReturnId = null; contextReturnEl = null;       // playback takes over the focus
-    contextItem = null;
-    playFromCard(item, el, nth);
+    return playFromCard(item, el, nth, contextWanted(contextOpens), contextStarting);
   }
 
-  function contextOpenDetails(item) {
+  function contextOpenDetails(item, card = item) {
     // The card the menu was opened on is the way back — not the menu's own button, which
     // showItemDetails() would find focused (occurrence 0: Back landed on the FIRST copy of the title,
     // in Continue watching rather than the watchlist row it came from). The Library keeps its own
     // memory and has to be told as well, or it restored the card of an earlier visit.
     const el = contextReturnEl, nth = contextReturnNth;
-    contextReturnId = null; contextReturnEl = null;   // Details takes over the focus
+    contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;   // Details takes over the focus
     contextItem = null;
-    if (viewState === 'library') libraryRef?.rememberSpot(item, el);
+    if (viewState === 'library') libraryRef?.rememberSpot(card, el);
+    if (viewState === 'search')  searchRef?.rememberSpot(card);
     showItemDetails(item);   // a playlist or collection opens as one instead — same correction there
     if (el && viewState === 'details')    { detailsReturnEl = el; detailsReturnNth = nth; detailsReturnScroll = scrollTopOf(el); }
     if (el && viewState === 'collection') { collectionReturnEl = el; collectionReturnNth = nth; collectionReturnScroll = scrollTopOf(el); }
+  }
+  // "Go to the show" on an episode's or a season's card (§179): the series' page, the way back still the CARD — its id,
+  // not the series': on the home screen the series can stand in another row too, and Back landed there. The title page
+  // loads the series from its id; with the Type its seasons go out together with it (Details' cardOf).
+  function contextOpenShow(item) {
+    if (!item?.SeriesId) return;
+    contextOpenDetails({ Id: item.SeriesId, Type: 'Series', Name: item.SeriesName || '' }, item);
+    if (viewState === 'details') detailsReturnId = item.Id;
   }
   // "Add to playlist" from the context menu → open AddToPicker (the focus-return ID stays
   // and only takes effect once the picker is also closed).
@@ -2199,21 +2326,26 @@
 
   // "Play all" from a playlist's context menu → fetch its items, build the queue, play (returns to the
   // current view afterwards). Series/Season entries are expanded to episodes via buildPlayQueue.
+  // Resolves to false when nothing could start because the list or a series of it did not come (null, §176), to 'empty'
+  // when it came with nothing to play.
   async function contextPlayPlaylist(item) {
-    contextReturnId = null; contextReturnEl = null;   // playback takes over the focus
-    contextItem = null;
-    if (!item?.Id) return;
-    const from = viewState, user = activeUserId;
+    if (!item?.Id) return false;
+    const from = viewState, user = activeUserId, wanted = contextWanted(contextOpens);
+    let queue = null;
     try {
-      const res   = await fetch(`${session.serverUrl}/Playlists/${item.Id}/Items?UserId=${activeUserId}&Limit=300`, { headers: authHeaders() });
-      if (!res.ok) { console.warn('play playlist: HTTP', res.status); return; }
-      const data  = await res.json();
-      const queue = await buildPlayQueue(data.Items || [], { serverUrl: session.serverUrl, userId: activeUserId, headers: authHeaders() });
-      // Moved on while the queue was built (another view, another profile) → do not start.
-      if (viewState !== from || activeUserId !== user) return;
-      detailsOrigin = from;
-      if (queue.length) { playQueue = { items: queue, index: 0 }; startPlayback({ item: queue[0], audioIndex: -1, subtitleIndex: -1 }); }
+      const res = await fetch(`${session.serverUrl}/Playlists/${item.Id}/Items?UserId=${activeUserId}&Limit=${LIST_MAX}`, { headers: authHeaders() });
+      if (res.ok) queue = await buildPlayQueue((await res.json()).Items || [], { serverUrl: session.serverUrl, userId: activeUserId, headers: authHeaders() });
+      else console.warn('play playlist: HTTP', res.status);
     } catch (e) { console.error('play playlist:', e); }
+    // Moved on while the queue was built (another view, another profile, the menu closed) → do not start
+    if (viewState !== from || activeUserId !== user || !wanted()) return true;
+    if (!queue) return false;
+    if (!queue.length) return 'empty';
+    contextStarting();
+    detailsOrigin = from;
+    playQueue = { items: queue, index: 0 };
+    startPlayback({ item: queue[0], audioIndex: -1, subtitleIndex: -1 });
+    return true;
   }
 
   // "Play all" (collection/playlist): an ordered playback queue. Lives only while the
@@ -2308,7 +2440,9 @@
       // (favorite/watched toggles). If the item no longer matches the active status filter
       // (e.g. favorites filter on + favorite removed in Details), it's removed specifically from
       // the loaded list — instead of a full reload, so scroll position and focus are preserved.
-      if (currentDetailItem && libraryRef && !libraryRef.matchesStatusFilters(currentDetailItem)) {
+      // Only when the page was the card's own title — "go to the show" (§179) opened another one.
+      if (currentDetailItem && (!backId || currentDetailItem.Id === backId) && libraryRef
+          && !libraryRef.matchesStatusFilters(currentDetailItem)) {
         libraryRef.removeItem(currentDetailItem.Id);
       }
     } else if (detailsOrigin === 'favorites') {
@@ -2546,7 +2680,8 @@
           if (savedTokens[sid]?.[uid]) { savedTokens[sid][uid] = token; persistSavedTokens(); }
         }}
         onSwitchServer={handleLogout}
-        onDone={finishLogin}
+        pinAsks={(u) => needsPin(u, viewerUnknown)}
+        onDone={enterProfile}
       />
     {/await}
 
@@ -2570,6 +2705,7 @@
           pendingCardFocusId = null;
           // Search from the menu is always a FRESH search — mount it on first use, then clear it.
           if (target === 'search') { searchMounted = true; viewState = target; tick().then(() => searchRef?.reset()); return; }
+          if (target === 'settings') { openSettings(); return; }
           viewState = target;
           if (target !== 'favorites') focusMain();
         }}
@@ -2580,8 +2716,11 @@
 
       <div data-focus-group="main" data-enter-first-fresh class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative [scroll-padding-top:5rem]">
 
+        <!-- Every view sits in a ViewBoundary (§155): one that throws while it builds gives way to a message with
+             Retry/Back instead of a half-drawn screen. Inside each branch, so the next view starts with a fresh one. -->
         {#if viewState === 'dashboard'}
           {#key dashboardReloadKey}
+          <ViewBoundary name="dashboard" onRetry={() => { apiCache.dashboard = null; dashboardReloadKey++; }} onRetried={refocusView}>
           <Dashboard
             {selectedUser} {apiCache} {reduceAnimations}
             {resumeStale}
@@ -2607,15 +2746,18 @@
             onOpenContext={(item) => openContextMenu(item)}
             onPlay={(item, el) => playFromCard(item, el, cardOrdinal(el, item.Id))}
             navIcons={displaySettings.navIcons}
+            onRetry={() => { apiCache.dashboard = null; dashboardReloadKey++; refocusView(); }}
           />
+          </ViewBoundary>
           {/key}
 
         {:else if viewState === 'settings'}
+          <ViewBoundary name="settings" onBack={() => backToDashboard('settings')} onRetried={refocusView}>
           {#await lazySettings()}
             <div class="h-full flex items-center justify-center"><div class="w-14 h-14 border-4 border-white/25 border-t-white rounded-full animate-spin"></div></div>
           {:then Settings}
           <Settings
-            {selectedUser} {selectedServer} {savedTokens}
+            {selectedUser} {selectedServer} {savedTokens} {settingsUnlocked}
             {screensaverSettings} {reduceAnimations} {displaySettings} {playbackPrefs}
             {serverVersion}
             libraries={navLibraries}
@@ -2638,7 +2780,9 @@
             onResetPrefs={resetUserPrefs}
           />
           {/await}
+          </ViewBoundary>
         {:else if viewState === 'details' && currentDetailItem}
+          <ViewBoundary name="details" onBack={returnFromDetails} onRetried={refocusView}>
           <Details bind:this={detailsRef}
             focusItemId={pendingCardFocusId} focusScrollTop={pendingCardScrollTop}
             item={currentDetailItem}
@@ -2654,18 +2798,24 @@
             onProgressChanged={() => resumeStale = true}
             onPlayVideo={startPlayback}
           />
+          </ViewBoundary>
 
         {:else if viewState === 'person'}
+          <ViewBoundary name="person" onBack={returnFromPerson} onRetried={refocusView}>
           <Person person={currentPerson} {selectedUser}
             focusItemId={pendingCardFocusId} focusScrollTop={pendingCardScrollTop}
             onBack={returnFromPerson}
             onOpenDetails={showItemDetails} onContextMenu={openContextMenu} />
+          </ViewBoundary>
         {:else if viewState === 'favorites'}
+          <ViewBoundary name="favorites" onBack={() => backToDashboard('favorites')} onRetried={refocusView}>
           <Favorites {selectedUser} reloadKey={favReloadKey} focusItemId={pendingCardFocusId}
             focusScrollTop={pendingCardScrollTop}
             onOpenDetails={showItemDetails} onContextMenu={openContextMenu}
             onOpenPerson={openPerson} onFocusFallback={focusMain} />
+          </ViewBoundary>
         {:else if viewState === 'collection'}
+          <ViewBoundary name="collection" onBack={returnFromCollection} onRetried={refocusView}>
           <Collection bind:this={collectionRef} collection={currentCollection} {selectedUser}
             focusItemId={pendingCardFocusId} focusScrollTop={pendingCardScrollTop}
             onBack={returnFromCollection}
@@ -2675,18 +2825,22 @@
             onPlayQueue={(qItems) => { playQueue = { items: qItems, index: 0 }; detailsOrigin = 'collection'; startPlayback({ item: qItems[0], audioIndex: -1, subtitleIndex: -1 }); }}
             onPlaylistRenamed={onCollectionRenamed}
             onPlaylistDeleted={onCollectionDeleted} />
+          </ViewBoundary>
         {/if}
 
         <!-- SEARCH stays mounted for the same reason as LIBRARY below: a trip into Details or a
-             person page would otherwise discard the query, up to 24 results, the 10 people AND the
+             person page would otherwise discard the query, up to 48 results, the 10 people AND the
              per-person count cache the component keeps — so coming back meant retyping and paying
-             two requests plus a count probe per person again. Opened FRESH from the menu it is
+             three requests plus a count probe per person again. Opened FRESH from the menu it is
              reset instead, because a search screen showing a two-day-old query reads as stale. -->
         {#if searchMounted}
           <div class="h-full w-full" class:hidden={viewState !== 'search'}>
+            <ViewBoundary name="search" onBack={() => backToDashboard('search')} onRetried={refocusView} shown={viewState === 'search'}>
             <Search bind:this={searchRef} {selectedUser}
               onOpenDetails={(item) => showItemDetails(item)}
-              onOpenPerson={(person) => openPerson(person)} />
+              onOpenPerson={(person) => openPerson(person)}
+              onContextMenu={(item) => openContextMenu(item)} />
+            </ViewBoundary>
           </div>
         {/if}
 
@@ -2694,6 +2848,7 @@
              loaded window are preserved when opening Details — as before, when the state lived in App. -->
         {#if libraryMounted}
           <div class="h-full w-full" class:hidden={viewState !== 'library'}>
+            <ViewBoundary name="library" onBack={() => backToDashboard('library')} onRetried={refocusView} shown={viewState === 'library'}>
             <Library bind:this={libraryRef}
               {selectedUser} library={currentLibrary} reloadKey={libraryReloadKey}
               focusFirstOnLoad={libraryFocusFirst}
@@ -2704,6 +2859,7 @@
               onSortPersist={(libId, sort) => { librarySorts[libId] = sort; saveUserPrefs(); }}
               onFiltersPersist={(libId, f) => { if (f) libraryFilters[libId] = f; else delete libraryFilters[libId]; saveUserPrefs(); }}
               onSharedWatchToggle={(on) => librarySharedOn = on} />
+            </ViewBoundary>
           </div>
         {/if}
 
@@ -2720,6 +2876,7 @@
          uiFade honours "reduce animations" (duration 0). -->
     <div out:uiFade={{ duration: 150 }} class="absolute inset-0 z-[100] bg-black w-full h-full">
       {#key `${currentDetailItem.Id}:${playerRun}`}
+        <ViewBoundary name="player" onBack={returnFromPlayer} trap>
         {#await lazyPlayer() then Player}
         <Player
           item={currentDetailItem}
@@ -2749,6 +2906,7 @@
           onSyncplay={openSyncPlay}
         />
         {/await}
+        </ViewBoundary>
       {/key}
     </div>
   {/if}
@@ -2779,6 +2937,7 @@
       onChanged={onContextChanged}
       onProgressChanged={() => resumeStale = true}
       onOpenDetails={contextOpenDetails}
+      onOpenShow={contextOpenShow}
       onPlay={contextPlay}
       onAddToList={contextAddToList}
       onAddToCollection={contextAddToCollection}
@@ -2822,6 +2981,17 @@
     <Screensaver {use24h} userId={activeUserId}
       mode={screensaverSettings.mode} artSource={screensaverSettings.artSource} brightness={screensaverSettings.brightness}
       onDismiss={pointerActivity} />
+  {/if}
+
+  <!-- The parental PIN (§151, §152): before a profile above a child's, before a child's settings, and as the lock
+       after switching on or a pause. Over both phases, and LAST in the page: spatialnav confines focus to the last
+       trap in document order, and the lock may come up over a view's own dialog. -->
+  {#if pinAsk}
+    {#await lazyPin() then PinDialog}
+      <PinDialog mode={pinAsk.mode} reason={pinAsk.reason} user={pinAsk.user}
+        cancelLabel={pinAsk.lock ? i18n.t.switchUser : undefined} backCancels={!pinAsk.lock} solid={!!pinAsk.lock}
+        onDone={pinAsk.onDone} onCancel={pinAsk.onCancel} onForgot={pinAsk.onForgot} />
+    {/await}
   {/if}
 
 </main>

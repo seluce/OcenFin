@@ -17,7 +17,7 @@
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { i18n } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
-  import { focusOnMount, tvKeyboard, dlog, isRepeatedEnter, AVATAR_COLORS } from '../utils.js';
+  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor } from '../utils.js';
   import AppMark from './AppMark.svelte';
 
   let {
@@ -36,7 +36,8 @@
     onRenameServer,               // (id, name) => void — server name adopted from the server
     onTokenRefreshed,             // (serverId, userId, token) => void — App updates only when saving is active
     onSwitchServer,               // () => void — back to the server selection (App: handleLogout)
-    onDone,                       // (user, token) => void — App: finishLogin
+    pinAsks,                      // (user) => bool — entering this profile asks for the parental PIN right now (§151, §152)
+    onDone,                       // (user, token, how) => void — App: enterProfile; how = 'token' | 'password' | 'empty' | 'quickconnect'
   } = $props();
 
   // ── Flow state: lives only here and ends with the unmount ──
@@ -347,13 +348,6 @@
   // SIGN-IN
   // ============================================================
 
-  // A stable colour per profile name for tiles without a picture (same hash idea as deviceIdHash in App).
-  function initialColor(name) {
-    let h = 5381; const s = String(name || '');
-    for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
-    return AVATAR_COLORS[h % AVATAR_COLORS.length];
-  }
-
   let signingIn = false;   // one sign-in at a time — a held OK clicks a tile or button repeatedly
 
   /** Profile clicked — quick sign-in via a saved token if available, otherwise the password form.
@@ -373,7 +367,7 @@
       const valid = await onValidateToken?.(storedToken);
       signingIn = false;
       if (valid) {
-        onDone?.(user, storedToken);
+        onDone?.(user, storedToken, 'token');
         return;
       } else if (valid === null) {
         // No verdict — the server did not answer. A password form now would only invite an attempt
@@ -388,6 +382,14 @@
     }
 
     // Show the password entry
+    showPasswordForm = true;
+  }
+
+  /** The parental PIN's "Forgot the PIN?" (App, §151): this profile's password form — a typed password, checked by
+   *  the server, lets the profile in without the PIN and offers a new one. */
+  export function askPassword(user) {
+    loginError = ''; password = ''; showManualLogin = false;
+    pendingUser = user;
     showPasswordForm = true;
   }
 
@@ -408,7 +410,8 @@
         const data = await res.json();
         // Refresh the saved token — whether saving is active is checked by App
         onTokenRefreshed?.(server?.id, data.User.Id, data.AccessToken);
-        onDone?.(data.User, data.AccessToken);
+        // Whether a password was TYPED: only that one counts as proof for the parental PIN (App's enterProfile).
+        onDone?.(data.User, data.AccessToken, pw ? 'password' : 'empty');
       } else {
         loginError = i18n.t.errLogin;
       }
@@ -431,7 +434,7 @@
       // Like the password path: a profile whose saved sign-in had expired gets the fresh token, or
       // the password form would come back on every switch while "save password" stays on.
       onTokenRefreshed?.(server?.id, user.Id, token);
-      onDone?.(user, token);
+      onDone?.(user, token, 'quickconnect');
     } catch (err) {
       if (err === 'cancelled') return;          // the user backed out — not an error to report
       qcCode = qcQrSvg = null;
@@ -498,8 +501,8 @@
               <button
                 onclick={() => removeServer(server.id)}
                 data-remove-server={server.id}
+                aria-label={i18n.t.remove} {@attach hint()}
                 class="p-3 text-gray-600 hover:text-red-400 focus:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-500 rounded-lg transition-colors"
-                title={i18n.t.remove}
               >
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
@@ -754,7 +757,7 @@
             {#each users as user, i (user.Id)}
               <button onclick={() => handleUserClick(user)} data-user-id={user.Id}
                 {@attach focusOnMount(i === 0)} class="flex flex-col items-center group isolate focus:outline-none">
-                <div class="w-44 h-44 rounded-2xl overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow shadow-xl transition-transform duration-200">
+                <div class="relative w-44 h-44 rounded-2xl overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow shadow-xl transition-transform duration-200">
                   {#if user.PrimaryImageTag}
                     <img src="{session.serverUrl}/UserImage?UserId={user.Id}&tag={user.PrimaryImageTag}&format=webp" alt={user.Name} class="w-full h-full object-cover"/>
                   {:else}
@@ -762,6 +765,15 @@
                          so several such profiles are told apart at a glance from the sofa. -->
                     <div class="w-full h-full flex items-center justify-center" style="background-color: {initialColor(user.Name)}">
                       <span class="text-6xl font-bold">{user.Name.charAt(0)}</span>
+                    </div>
+                  {/if}
+                  <!-- The parental PIN's lock on the profiles that ask for it right now (§151), so the request comes as no
+                       surprise. On the picture, so the names stay centred under it. -->
+                  {#if pinAsks?.(user)}
+                    <div class="absolute top-2 right-2 w-10 h-10 rounded-full bg-gray-900/85 flex items-center justify-center" role="img" aria-label={i18n.t.pinLockedProfile}>
+                      <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/>
+                      </svg>
                     </div>
                   {/if}
                 </div>

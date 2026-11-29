@@ -3,7 +3,7 @@
   // Used by Details, Player and App (card menu). Controlled via the `mode` prop
   // (null = closed). Closing calls onClose.
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, authHeaders } from '../utils.js';
+  import { focusOnMount, authHeaders, noteListAdd, LIST_MAX } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import { WATCHLIST_NAME } from '../watchlist.svelte.js';
   import { session } from '../session.svelte.js';
@@ -49,8 +49,8 @@
     await Promise.all(items.map(async (target) => {
       try {
         const url = m === 'collection'
-          ? `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${target.Id}&EnableImages=false&EnableUserData=false&Limit=300&EnableTotalRecordCount=false`
-          : `${session.serverUrl}/Playlists/${target.Id}/Items?UserId=${selectedUser.Id}&EnableImages=false&EnableUserData=false&Limit=300`;
+          ? `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${target.Id}&EnableImages=false&EnableUserData=false&Limit=${LIST_MAX}&EnableTotalRecordCount=false`
+          : `${session.serverUrl}/Playlists/${target.Id}/Items?UserId=${selectedUser.Id}&EnableImages=false&EnableUserData=false&Limit=${LIST_MAX}`;
         const r = await fetch(url, { headers: authHeaders() });
         if (r.ok) {
           const kids = (await r.json()).Items || [];
@@ -80,6 +80,7 @@
       if (res.ok) {
         msg = `${i18n.t.added}: ${displayName(target)}`; msgError = false;
         alreadyIn.add(target.Id);
+        noteListAdd(target.Id);   // its kept page is out of date now (§171)
         childrenOf[target.Id] = [...(childrenOf[target.Id] || []), { Id: item.Id, Name: item.Name }];
         focusClose();
       } else {
@@ -177,7 +178,7 @@
           {/each}
         </div>
       {:else}
-        <div class="text-gray-500 py-2">{i18n.t.noItems}</div>
+        <div class="text-gray-500 py-2">{mode === 'collection' ? i18n.t.noCollectionsYet : i18n.t.noPlaylistsYet}</div>
       {/if}
     </div>
   </Dialog>

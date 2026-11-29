@@ -5,7 +5,7 @@
 // Removal needs the PlaylistItemId (EntryId), not the item id → entries maps
 // itemId → playlistItemId. Being a real playlist it also shows up in other clients.
 import { session } from './session.svelte.js';
-import { authHeaders } from './utils.js';
+import { authHeaders, noteListAdd, LIST_MAX } from './utils.js';
 import { playableFor } from './playback.js';
 
 export const WATCHLIST_NAME = 'Watchlist';   // the playlist's fixed name on the server
@@ -20,6 +20,19 @@ export const watchlist = $state({
 
 let currentUserId = null;
 let initSeq = 0;     // the newest initWatchlist() — only it may report the load as through
+// Bookmark changes made here (§181). A list asked for before a change, or while one is on its way, can tell the state
+// from before it — the home screen asks on every load — and wrote that over the change: a title just taken off came
+// back as bookmarked. So a list is asked for only once no change is on its way, and asked again if one started meanwhile.
+let changes = 0;     // counted when a change starts and when the server has it
+let busy = 0;        // changes on their way
+let waiting = [];    // lists waiting for them
+function changeStarts() { busy++; changes++; }
+function changeDone() {
+  changes++;
+  if (--busy) return;
+  const go = waiting; waiting = [];
+  for (const f of go) f();
+}
 
 // Find the user's watchlist playlist (by its fixed name) and load its members.
 // Called by App whenever the active profile changes.
@@ -51,24 +64,30 @@ export async function initWatchlist(userId) {
 // (Re)load the member list. The POST that adds an item does not return its EntryId,
 // so after every add we re-fetch once to get the PlaylistItemId needed for removal.
 async function refreshEntries(userId) {
-  if (!watchlist.playlistId) return;
-  const res = await fetch(
-    `${session.serverUrl}/Playlists/${watchlist.playlistId}/Items?UserId=${userId}&ImageTypeLimit=1&Limit=500`,
-    { headers: authHeaders() }
-  );
-  // Deleted in another client: forget it, so the next bookmark creates a new one instead of every
-  // add failing against a playlist that no longer exists (with the icon stuck on "saved").
-  if (res.status === 404 && userId === currentUserId) {
-    watchlist.playlistId = null; watchlist.entries = {}; watchlist.items = [];
+  for (let ask = 0; ask < 3; ask++) {
+    if (busy) await new Promise(f => waiting.push(f));   // never called between a change's start and its end
+    if (!watchlist.playlistId) return;
+    const seen = changes;
+    const res = await fetch(
+      `${session.serverUrl}/Playlists/${watchlist.playlistId}/Items?UserId=${userId}&ImageTypeLimit=1&Limit=${LIST_MAX}`,
+      { headers: authHeaders() }
+    );
+    // Deleted in another client: forget it, so the next bookmark creates a new one instead of every
+    // add failing against a playlist that no longer exists (with the icon stuck on "saved").
+    if (res.status === 404 && userId === currentUserId) {
+      watchlist.playlistId = null; watchlist.entries = {}; watchlist.items = [];
+      return;
+    }
+    if (!res.ok) return;
+    const d = await res.json();
+    if (userId !== currentUserId) return;
+    if (seen !== changes) continue;   // a bookmark changed meanwhile — the answer may be from before it
+    const map = {};
+    for (const it of (d.Items || [])) map[it.Id] = it.PlaylistItemId;
+    watchlist.entries = map;
+    watchlist.items = d.Items || [];
     return;
   }
-  if (!res.ok) return;
-  const d = await res.json();
-  if (userId !== currentUserId) return;
-  const map = {};
-  for (const it of (d.Items || [])) map[it.Id] = it.PlaylistItemId;
-  watchlist.entries = map;
-  watchlist.items = d.Items || [];
 }
 
 // Called by App when a playlist is deleted in the UI. If it was the watchlist itself,
@@ -127,38 +146,46 @@ export async function toggleWatchlist(item) {
       watchlist.items = watchlist.items.filter(it => !related.includes(it));
       for (const it of related) delete watchlist.entries[it.Id];
       if (ids.length) {
-        const res = await fetch(`${session.serverUrl}/Playlists/${watchlist.playlistId}/Items?EntryIds=${ids.join(',')}`,
-          { method: 'DELETE', headers: authHeaders() });
+        let res;
+        changeStarts();
+        try {
+          res = await fetch(`${session.serverUrl}/Playlists/${watchlist.playlistId}/Items?EntryIds=${ids.join(',')}`,
+            { method: 'DELETE', headers: authHeaders() });
+        } finally { changeDone(); }
         if (!res.ok) await refreshEntries(userId);   // refused → show what the server still has
       }
     } else if (!watchlist.entries[item.Id]) {
       watchlist.entries[item.Id] = 'pending';   // instant icon feedback; refresh replaces it
-      let target = item;
-      if (item.Type === 'Series' || item.Type === 'Season') {
-        target = await representativeEpisode(item, userId);
-        if (!target) { delete watchlist.entries[item.Id]; return; }   // series without episodes
-      }
-      if (watchlist.playlistId) {
-        const res = await fetch(`${session.serverUrl}/Playlists/${watchlist.playlistId}/Items?Ids=${target.Id}&UserId=${userId}`,
-          { method: 'POST', headers: authHeaders() });
-        // Refused: the 'pending' marker must go — it showed "saved" and, being truthy, blocked every
-        // further press until a restart. A 404 means the playlist is gone: the refresh below forgets
-        // it, and the next press creates a new one.
-        if (!res.ok) { console.warn('[watchlist] add: HTTP', res.status); delete watchlist.entries[item.Id]; }
-      } else {
-        // First ever add: creating the playlist and adding the item is one call.
-        // Body, not the query form 12.x marks obsolete. IsPublic stated on purpose: the body's default
-        // is TRUE, while the query form made a private playlist — the watchlist must stay private.
-        const res = await fetch(`${session.serverUrl}/Playlists`, {
-          method: 'POST', headers: authHeaders(),
-          body: JSON.stringify({ Name: WATCHLIST_NAME, Ids: [target.Id], UserId: userId, IsPublic: false }),
-        });
-        if (res.ok) watchlist.playlistId = (await res.json()).Id;
-        // Creation failed (403/500): drop the placeholder. refreshEntries can't clean it up
-        // (it early-returns while playlistId is null), the icon would show a saved state that
-        // doesn't exist, and the truthy 'pending' entry would block every retry.
-        else delete watchlist.entries[item.Id];
-      }
+      changeStarts();
+      try {
+        let target = item;
+        if (item.Type === 'Series' || item.Type === 'Season') {
+          target = await representativeEpisode(item, userId);
+          if (!target) { delete watchlist.entries[item.Id]; return; }   // series without episodes
+        }
+        if (watchlist.playlistId) {
+          const res = await fetch(`${session.serverUrl}/Playlists/${watchlist.playlistId}/Items?Ids=${target.Id}&UserId=${userId}`,
+            { method: 'POST', headers: authHeaders() });
+          // Refused: the 'pending' marker must go — it showed "saved" and, being truthy, blocked every
+          // further press until a restart. A 404 means the playlist is gone: the refresh below forgets
+          // it, and the next press creates a new one.
+          if (!res.ok) { console.warn('[watchlist] add: HTTP', res.status); delete watchlist.entries[item.Id]; }
+          else noteListAdd(watchlist.playlistId);   // the watchlist view's kept page is out of date now (§171)
+        } else {
+          // First ever add: creating the playlist and adding the item is one call.
+          // Body, not the query form 12.x marks obsolete. IsPublic stated on purpose: the body's default
+          // is TRUE, while the query form made a private playlist — the watchlist must stay private.
+          const res = await fetch(`${session.serverUrl}/Playlists`, {
+            method: 'POST', headers: authHeaders(),
+            body: JSON.stringify({ Name: WATCHLIST_NAME, Ids: [target.Id], UserId: userId, IsPublic: false }),
+          });
+          if (res.ok) watchlist.playlistId = (await res.json()).Id;
+          // Creation failed (403/500): drop the placeholder. refreshEntries can't clean it up
+          // (it early-returns while playlistId is null), the icon would show a saved state that
+          // doesn't exist, and the truthy 'pending' entry would block every retry.
+          else delete watchlist.entries[item.Id];
+        }
+      } finally { changeDone(); }   // the server has it (or refused it) — before the refresh, which waits for it
       // The refresh rebuilds entries (dropping the pending marker) and items — for a
       // series the SeriesId match in inWatchlist takes over seamlessly.
       await refreshEntries(userId);

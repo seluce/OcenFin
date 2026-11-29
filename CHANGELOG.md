@@ -3,6 +3,113 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## 2026.11.29
+
+### Added
+
+- **Parental PIN.** A child's profile needs a four-digit PIN to open a profile with a higher age limit or its own
+  settings; set it, and up to which age limit a profile counts as a child's, under Profile & Account.
+- **The PIN after switching on.** When the TV was off or unused for ten minutes, a grown-up profile asks for the PIN
+  before it shows anything, so a child cannot land in it; nothing sent from a phone plays behind it.
+- **More about a person.** The person page shows the photo, birthday, age, place of birth and, where known, the day of
+  death, plus the biography; a long one opens in full with OK.
+- **Share a person.** Like a title, a person can be shared as a QR code that opens their IMDb or TMDb page on a phone.
+- **Guest roles lead to the episode.** A guest appearance in one episode opens that episode; with several, a short list
+  shows them, with a way to the series.
+- **Sort a person's titles and your favourites.** By year, rating or name, like a library; pressing the active one
+  again reverses it.
+- **Only what you have not seen.** "Unplayed" hides what you have already watched on a person page, in your favourites,
+  a collection, a playlist or your watchlist; "Play all" and "Shuffle" then play what is left.
+- **How many titles.** A person page, the favourites, collections and playlists show the number of titles beside each
+  heading.
+- **The card menu in the search.** Holding OK on a search result opens the same menu as everywhere else, to mark it
+  watched, make it a favourite or add it to a list.
+- **"Go to the show" in the card menu.** An episode's or a season's menu, in Continue watching for example, opens its
+  series' page directly; Back returns to the card.
+- **Clear out what you have watched.** In a playlist's or your watchlist's edit mode, one button removes every title
+  you have already seen, after asking.
+- **A heart for collections.** A collection's page marks it as a favourite, like a person's page does.
+
+### Changed
+
+- **Back to a person, a collection or your favourites at once.** Coming back from a title, the person page,
+  collection, playlist or favourites is there straight away, with what you changed meanwhile, and updates itself in the
+  background, also when you went on from one person or collection to the next.
+- **Big pages open faster.** A person with hundreds of titles, a large collection or playlist, or a long list of
+  favourites shows the first titles straight away and builds the rest right after.
+- **Favourite seasons and episodes by series.** They stand together with their series and in order, instead of every
+  series' first season side by side.
+- **Names for buttons without text.** The person page's heart and Share, the playlist editing buttons, the accent
+  colours, the menu's icon buttons, the password eye, the search's clear button and a few more now say what they do
+  when selected, like the icon buttons on a title's page.
+- **Collections and playlists like the other pages.** Their headings are now the size of the person page's.
+- **A screen that fails shows a message.** Instead of a half-built page it offers Retry and Back, and the error is
+  written to the log.
+- **Screen saver settings in profiles with an age limit.** The screen saver belongs to each profile now, so these
+  profiles can choose their own again.
+- **Server and sign-out together.** Under Profile & Account the connected server comes last, with Switch User and Log
+  Out beside it instead of two large tiles.
+- **Lighter episode lists.** Starting an episode, a season or "Play all" no longer fetches the details of every
+  background picture of the series for each episode; with long series that took up memory for nothing.
+- **No new search for a space.** Typing a space between two words no longer starts the same search again while you
+  look for the next letter.
+- **"Play all" starts sooner.** With several series in a playlist, a collection or your watchlist, their episodes are
+  now fetched a few at a time instead of one after another.
+- **Shuffle shows it is working.** In a collection and on a series' page the button spins while it picks an episode,
+  like "Play all" does.
+- **Library counts without brackets.** The number beside a library's name is written like the counts on the other
+  pages, and it no longer shows the previous library's number while the next one loads.
+
+### Fixed
+
+- **A server that stops answering no longer leaves the app waiting.** After 30 seconds a page shows its message, the
+  player offers Retry, and if the server is gone the reconnect banner comes up and closes once it is back.
+- **No false "Server not reachable".** A request the app cancels itself no longer brings up the banner.
+- **Track names without stray dashes.** A track titled like "English-Signs" showed as "-Signs"; the dash now goes
+  with the word that is left out.
+- **Episode numbers in the player add up.** With an episode missing from a season, the player could show "Episode 4
+  of 3"; it now counts to the season's highest episode number.
+- **Guest roles behind a long series.** For someone in the main cast of a long-running series, the person page could
+  miss older guest roles in other series; it now looks further back.
+- **Long filmographies complete.** The person page stopped after 100 films and series; it now shows up to 500, enough
+  for a film composer in a big library.
+- **Guest roles show what you watched.** A series someone only guest-starred in has the tick once you have seen their
+  episodes, and a single started one shows how far you got; its menu then marks that episode, not the whole series.
+- **The right message on an empty or failed page.** A person with nothing in the library, an empty collection or
+  playlist no longer says "No items found in this library", and a page that could not load offers Retry.
+- **No progress bar on a watched title.** A started title marked watched in its menu or on its page lost its bar only
+  after the page was loaded again.
+- **Removing a favourite keeps your place.** A title taken out of the favourites, in its menu or on its page, leaves the
+  focus on the one beside it, also when it was the last of its section, instead of sending you back to the top.
+- **Favourites that fail to load say so.** When the titles could not be loaded, the page showed only the people or "No
+  favorites yet"; it now offers Retry.
+- **Taken off the watchlist at once.** A title removed from the watchlist in its menu or on its page is gone from the
+  watchlist straight away, and the focus goes to the one beside it, also when it was the last of its section.
+- **A failed search says so.** When a search could not be done, the titles of the previous term stayed under the new
+  one; it now says the search failed and offers Retry.
+- **Episodes no longer crowd out films in the search.** A term that matched many episodes could leave the films and
+  series out of the results; they are now looked up on their own.
+- **Guest stars in the search.** Someone who is in your library only as a guest in a series was left out of the people
+  found; they now show up.
+- **People come back after a server error.** If the server failed while the search checked a person, they stayed out
+  of the results until the search was opened again; the next search now checks again.
+- **A library that fails to load says so.** It said the library was empty and could bring up "Server not reachable"
+  while the server was fine; it now offers Retry.
+- **The home screen says when rows are missing.** If some rows could not be loaded, it now says so above the rest and
+  offers Retry, instead of leaving them out without a word.
+- **Marked watched in a filtered library.** In a library that shows only unwatched titles, marking one watched in its
+  menu now moves the focus to the next title instead of the first.
+- **"Play all" and Shuffle say when they fail.** If a series' episodes could not be loaded, it was left out without a
+  word or nothing happened at all; now nothing starts and a short message says so.
+- **Long playlists complete.** A playlist stopped after 300 entries and a collection after 100; both now go up to
+  1000.
+- **Play from the card menu keeps your place.** Playing a series or a playlist from its menu leaves the menu open until
+  playback starts, says so in the menu when nothing can play, and Back meanwhile returns to the card.
+- **Play on a series page says when it fails.** If the next episode could not be found, Play did nothing; it now shows
+  that it is working and says so beside the buttons, like Shuffle.
+- **Removed from the watchlist stays removed.** A title taken off the watchlist, with its bookmark or in the
+  watchlist's edit mode, could come back as bookmarked a moment later and flash up in the home screen's watchlist row.
+
 ## 2026.11.22
 
 ### Added

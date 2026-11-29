@@ -1,12 +1,12 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray } from '../utils.js';
+  import { authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import PersonCard from './PersonCard.svelte';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick } from 'svelte';
 
-  let { selectedUser, onOpenDetails, onOpenPerson } = $props();
+  let { selectedUser, onOpenDetails, onOpenPerson, onContextMenu } = $props();
 
   // This view stays mounted for the whole session (see App.svelte), so a trip into Details or a
   // person page comes back to the same query, the same results and the same per-person cache
@@ -16,9 +16,14 @@
   let savedScroll = 0;
   let lastFocusedId = null;
   function leaveTo(fn, item) {
+    rememberSpot(item);
+    fn?.(item);
+  }
+  // Also called from App: the card menu's "Details" and "Play" leave from a card without going through leaveTo (§174),
+  // and Back then landed on the card of an earlier trip, or in the field.
+  export function rememberSpot(item) {
     savedScroll   = scrollEl?.scrollTop || 0;
     lastFocusedId = item?.Id ?? null;
-    fn?.(item);
   }
 
   // Called from App when the view is shown again after Details/a person page.
@@ -34,7 +39,7 @@
   // a debounce that may still be pending, which would otherwise fire into a discarded state.
   export function reset() {
     clearTimeout(searchTimeout);
-    query = ''; results = []; people = []; isLoading = false;
+    query = ''; askedTerm = ''; results = []; people = []; isLoading = false; searchFailed = false;
     savedScroll = 0; lastFocusedId = null; focusResults = false;
     personHasTitles.clear();
     searchToken++;                 // any response still in flight is discarded
@@ -44,6 +49,10 @@
   let query   = $state("");
   let results = $state([]);
   let isLoading = $state(false);
+  // The search did not go through (§172) — the titles did not come, or none came and the people did not either. It used
+  // to say "No results" then, and a failed title request left the previous term's titles under the new one.
+  let searchFailed = $state(false);
+  let retryBtn = $state();
   let searchTimeout;
   let searchInput;
 
@@ -108,52 +117,72 @@
   // asked again even after the library gained some.
   const personHasTitles = new Map();
 
+  // The term the last search was started or scheduled for, trimmed (§175). A space between two words on the TV keyboard
+  // changed the query but not the term, and started the whole search again — spinner, the same titles, a request round —
+  // while the next letter was still being looked for. The term goes out trimmed as well.
+  let askedTerm = '';
   function onSearchInput() {
-    clearTimeout(searchTimeout);
     focusResults = false;          // typing: focus stays in the field, whatever came before
-    if (query.trim().length < 2) { searchToken++; results = []; people = []; isLoading = false; return; }
+    const term = query.trim();
+    if (term === askedTerm) return;   // only spaces changed: the search for this term is pending, running or shown
+    clearTimeout(searchTimeout);
+    if (term.length < 2) { askedTerm = ''; searchToken++; results = []; people = []; isLoading = false; searchFailed = false; return; }
+    askedTerm = term;
     isLoading = true;
     searchTimeout = setTimeout(performSearch, 600);
   }
 
   async function performSearch() {
+    const term = askedTerm = query.trim();
     const myToken = ++searchToken;
     const stale = () => myToken !== searchToken;   // a new search meanwhile → discard this response
+    // Off at the start, not only at the end: titles that come before the people would otherwise land under the last
+    // try's message, and the hand-over below would focus its Retry a moment before it goes.
+    searchFailed = false;
     // The titles show as soon as THEY are in. They used to wait for the people, which take a second
     // round (a count per person, below) and sit at the very bottom anyway, so those now follow when
     // they are ready (§132). Without titles the spinner stays until the people are known, so a
     // people-only hit never flashes "nothing found" first.
-    let shown = false;
+    let shown = false, titlesOk = false, peopleOk = false;
     const show = () => {
       if (shown || stale()) return;
       shown = true;
       isLoading = false;
-      // Started from the history: nothing on screen holds focus, so the results take it over. The
-      // field is the fallback for a term that finds nothing — there is no third place to stand.
+      // Started from the history or Retry: nothing on screen holds focus, so the results take it over. Retry again
+      // when it failed once more; the field for a term that finds nothing.
       if (focusResults) {
         focusResults = false;
-        tick().then(() => { if (!stale()) (scrollEl?.querySelector('[data-item-id]') || searchInput)?.focus(); });
+        tick().then(() => { if (!stale()) (scrollEl?.querySelector('[data-item-id]') || retryBtn || searchInput)?.focus(); });
       }
     };
     try {
-      // Titles + people in parallel
-      const pItems = fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&searchTerm=${encodeURIComponent(query)}&Recursive=true&IncludeItemTypes=Movie,Series,Episode&Limit=24&Fields=Overview&ImageTypeLimit=1&SortBy=SortName&EnableTotalRecordCount=false`,
-        { headers: authHeaders() });
-      const pPeople = fetch(`${session.serverUrl}/Persons?searchTerm=${encodeURIComponent(query)}&Limit=10&userId=${selectedUser.Id}`,
+      // Titles + people in parallel. The titles in TWO lists, as on the person page (§174): films and series, and the
+      // episodes — under one shared limit a term that hits many episodes crowded the films and series out. No Fields:
+      // the cards read none (Overview came along and was shown nowhere).
+      const base = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&searchTerm=${encodeURIComponent(term)}&Recursive=true` +
+        `&Limit=24&ImageTypeLimit=1&SortBy=SortName&EnableTotalRecordCount=false`;
+      const pTitles   = fetch(`${base}&IncludeItemTypes=Movie,Series`, { headers: authHeaders() });
+      const pEpisodes = fetch(`${base}&IncludeItemTypes=Episode`, { headers: authHeaders() });
+      const pPeople = fetch(`${session.serverUrl}/Persons?searchTerm=${encodeURIComponent(term)}&Limit=10&userId=${selectedUser.Id}`,
         { headers: authHeaders() });
       pPeople.catch(() => {});   // awaited below — only so a failure before that is not reported as unhandled
-      const itemsRes = await pItems;
+      const [titlesRes, episodesRes] = await Promise.all([pTitles, pEpisodes]);
       if (stale()) return;
-      if (itemsRes.ok) {
-        const items = (await itemsRes.json()).Items || [];
+      // Both lists or none: films without the episodes would read as everything there is.
+      if (titlesRes.ok && episodesRes.ok) {
+        const [titles, eps] = await Promise.all([titlesRes.json(), episodesRes.json()]);
         if (stale()) return;
+        // Each list keeps its own type, so a title can never come twice — the rows are keyed by Id.
+        const items = [...(titles.Items || []).filter(r => r.Type !== 'Episode'), ...(eps.Items || []).filter(r => r.Type === 'Episode')];
         results = items;
+        titlesOk = true;
         if (items.length) { people = []; show(); }   // the previous term's people must not linger below
       }
 
       // People: keep only those that actually appear in the library.
       // Jellyfin's /Persons also returns names that don't appear in any own title —
-      // hence a quick count query per person (Limit=0 = only TotalRecordCount).
+      // hence a quick count query per person (Limit=0 = only TotalRecordCount). Episodes count too (§174): a guest
+      // role is credited on the episode alone, and the person page shows it — such a person was left out here.
       // Cache the result per person (lifetime = the open search view): while typing,
       // consecutive debounced searches mostly return the same people —
       // without a cache that's a full query burst each time. The title search is independent
@@ -166,23 +195,41 @@
           if (personHasTitles.has(p.Id)) return personHasTitles.get(p.Id) ? p : null;
           try {
             const c = await fetch(
-              `${session.serverUrl}/Items?UserId=${selectedUser.Id}&PersonIds=${p.Id}&Recursive=true&IncludeItemTypes=Movie,Series&Limit=0`,
+              `${session.serverUrl}/Items?UserId=${selectedUser.Id}&PersonIds=${p.Id}&Recursive=true&IncludeItemTypes=Movie,Series,Episode&Limit=0`,
               { headers: authHeaders() }
             );
-            const has = c.ok ? ((await c.json()).TotalRecordCount || 0) > 0 : false;
+            if (!c.ok) return null;   // an error answer is no "no titles" (§175): not kept, asked again by the next term
+            const has = ((await c.json()).TotalRecordCount || 0) > 0;
             personHasTitles.set(p.Id, has);
             return has ? p : null;
           } catch { return null; }
         }));
         if (stale()) return;
         people = checked.filter(Boolean);
+        peopleOk = true;
       }
 
-      if (query.trim().length >= 2 && (results.length > 0 || people.length > 0)) saveToHistory(query);
+      if (titlesOk && term.length >= 2 && (results.length > 0 || people.length > 0)) saveToHistory(term);
     } catch (e) { console.error("search failed:", e); }
     // Only the current search may end the spinner — an old response would otherwise clear the one
     // of the search already running.
-    finally { show(); }
+    finally {
+      if (!stale()) {
+        searchFailed = !titlesOk || (!results.length && !peopleOk);
+        if (searchFailed) { results = []; people = []; }
+      }
+      show();
+    }
+  }
+
+  // Another try. Focus waits in the field meanwhile — the button goes with the message, and OK held down there types
+  // nothing; the answer hands it on as one from the history does.
+  function retrySearch() {
+    if (isLoading) return;
+    searchInput?.focus();
+    isLoading = true;
+    focusResults = true;
+    performSearch();
   }
 
 
@@ -212,7 +259,7 @@
              focus:outline-none placeholder-gray-500"
     />
     {#if query.length > 0}
-      <button onclick={reset} aria-label={i18n.t.clearSearch}
+      <button onclick={reset} aria-label={i18n.t.clearSearch} {@attach hint()}
         class="mr-4 shrink-0 w-14 h-14 rounded-full flex items-center justify-center text-gray-400
                hover:bg-gray-700 hover:text-white focus:bg-gray-700 focus:text-white
                focus:outline-none focus:ring-4 focus:ring-white transition-colors">
@@ -261,7 +308,8 @@
           {#each list as it (it.Id)}
             {@const img = getItemImageUrl(it, wide ? 'landscape' : 'portrait')}
             {@const sub = wide ? [it.SeriesName, episodeCode(it)].filter(Boolean).join(' · ') : getItemSubtitle(it)}
-            <button onclick={() => leaveTo(onOpenDetails, it)} data-item-id={it.Id} class="shrink-0 {wide ? 'w-80' : 'w-48'} scroll-m-4 group isolate focus:outline-none text-left">
+            <button onclick={() => leaveTo(onOpenDetails, it)} data-item-id={it.Id}
+              {@attach longPress()} onlongpress={() => onContextMenu?.(it)} class="shrink-0 {wide ? 'w-80' : 'w-48'} scroll-m-4 group isolate focus:outline-none text-left">
               <div class="{wide ? 'aspect-video' : 'aspect-[2/3]'} w-full bg-gray-800 rounded-lg overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">
                 {#if img}<img src={img} {@attach blurUp(itemBlurHash(it))} alt={it.Name} class="w-full h-full object-cover" loading="lazy" />{/if}
                 <CardStatus item={it} />
@@ -281,6 +329,15 @@
   {#if isLoading}
     <div class="flex-1 flex justify-center mt-20">
       <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+    </div>
+
+  {:else if searchFailed && query.trim().length >= 2}
+    <div class="flex-1 flex flex-col items-center justify-center gap-6">
+      <p class="text-3xl text-gray-500 font-bold">{i18n.t.searchFailed}</p>
+      <button bind:this={retryBtn} onclick={retrySearch}
+        class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
+        {i18n.t.retry}
+      </button>
     </div>
 
   {:else if results.length > 0 || people.length > 0}
