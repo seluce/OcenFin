@@ -2151,7 +2151,9 @@
   let contextReturnSpot = null;           // its grid and place in it — see gridSpot()
   let contextPickerMode = $state(null);   // null | 'playlist' | 'collection' — AddToPicker from the context menu
   let contextPickerItem = $state(null);
+  let contextOpens = 0;   // counts every opening: a Play pressed in an earlier one must not start from a later one
   function openContextMenu(item) {
+    contextOpens++;
     contextReturnId  = item?.Id ?? null;
     contextReturnEl  = document.activeElement;
     contextReturnNth = cardOrdinal(contextReturnEl, contextReturnId);
@@ -2255,10 +2257,15 @@
   // A series or season plays its next episode (playableFor, the details page's rule). The way back
   // is the card, set up like a trip into Details from it: after the player comes the title page of
   // what played, and Back from there lands on the card (or, from a title page, on that page).
-  async function playFromCard(item, el, nth = 0) {
+  // Resolves to false when there was nothing to start (no episode found, or the server did not answer) — the card menu
+  // says so (§177); moved on meanwhile, or `wanted()` no longer, it starts nothing and says nothing. `starting` runs
+  // right before playback does (the card menu closes there).
+  async function playFromCard(item, el, nth = 0, wanted = () => true, starting = () => {}) {
     const from = viewState, user = activeUserId;
     const target = await playableFor(item, { serverUrl: session.serverUrl, userId: activeUserId, headers: authHeaders() });
-    if (!target || viewState !== from || activeUserId !== user) return;   // moved on while it resolved
+    if (viewState !== from || activeUserId !== user || !wanted()) return true;   // moved on while it resolved
+    if (!target) return false;
+    starting();
     if (from !== 'details') {
       beginChainIfRoot();
       detailsOrigin       = from;
@@ -2270,12 +2277,20 @@
       if (from === 'search')  searchRef?.rememberSpot(item);    // Search restores itself, as from Details (§174)
     }
     startPlayback({ item: target, audioIndex: -1, subtitleIndex: -1 });
+    return true;
+  }
+  // The card menu's Play and "Play all" keep the menu up while they look up what to play (§177) — a series' next
+  // episode, a playlist's queue. It closed at once: focus was nowhere meanwhile (a key press opened the sidebar), and
+  // stayed nowhere when nothing started. Now the entry dims and focus stays on it; the menu closes when playback starts,
+  // says so in place when nothing can, and Back meanwhile closes it as always (focus to the card) and cancels the start.
+  const contextWanted = (opens) => () => !!contextItem && opens === contextOpens;
+  function contextStarting() {
+    contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;       // playback takes over the focus
+    contextItem = null;
   }
   function contextPlay(item) {
     const el = contextReturnEl, nth = contextReturnNth;   // the card, not the menu's button
-    contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;       // playback takes over the focus
-    contextItem = null;
-    playFromCard(item, el, nth);
+    return playFromCard(item, el, nth, contextWanted(contextOpens), contextStarting);
   }
 
   function contextOpenDetails(item) {
@@ -2299,22 +2314,26 @@
 
   // "Play all" from a playlist's context menu → fetch its items, build the queue, play (returns to the
   // current view afterwards). Series/Season entries are expanded to episodes via buildPlayQueue.
+  // Resolves to false when nothing could start because the list or a series of it did not come (null, §176), to 'empty'
+  // when it came with nothing to play.
   async function contextPlayPlaylist(item) {
-    contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;   // playback takes over the focus
-    contextItem = null;
-    if (!item?.Id) return;
-    const from = viewState, user = activeUserId;
+    if (!item?.Id) return false;
+    const from = viewState, user = activeUserId, wanted = contextWanted(contextOpens);
+    let queue = null;
     try {
-      const res   = await fetch(`${session.serverUrl}/Playlists/${item.Id}/Items?UserId=${activeUserId}&Limit=${LIST_MAX}`, { headers: authHeaders() });
-      if (!res.ok) { console.warn('play playlist: HTTP', res.status); return; }
-      const data  = await res.json();
-      const queue = await buildPlayQueue(data.Items || [], { serverUrl: session.serverUrl, userId: activeUserId, headers: authHeaders() });
-      // Moved on while the queue was built (another view, another profile) → do not start. A series that could not be
-      // listed (null, §176) starts nothing either, as a failed list above does.
-      if (!queue || viewState !== from || activeUserId !== user) return;
-      detailsOrigin = from;
-      if (queue.length) { playQueue = { items: queue, index: 0 }; startPlayback({ item: queue[0], audioIndex: -1, subtitleIndex: -1 }); }
+      const res = await fetch(`${session.serverUrl}/Playlists/${item.Id}/Items?UserId=${activeUserId}&Limit=${LIST_MAX}`, { headers: authHeaders() });
+      if (res.ok) queue = await buildPlayQueue((await res.json()).Items || [], { serverUrl: session.serverUrl, userId: activeUserId, headers: authHeaders() });
+      else console.warn('play playlist: HTTP', res.status);
     } catch (e) { console.error('play playlist:', e); }
+    // Moved on while the queue was built (another view, another profile, the menu closed) → do not start
+    if (viewState !== from || activeUserId !== user || !wanted()) return true;
+    if (!queue) return false;
+    if (!queue.length) return 'empty';
+    contextStarting();
+    detailsOrigin = from;
+    playQueue = { items: queue, index: 0 };
+    startPlayback({ item: queue[0], audioIndex: -1, subtitleIndex: -1 });
+    return true;
   }
 
   // "Play all" (collection/playlist): an ordered playback queue. Lives only while the

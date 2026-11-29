@@ -91,8 +91,19 @@
     } catch (e) { console.warn('mark earlier episodes:', e?.message || e); earlier = null; }
   }
   function openDetails() { if (!armed) return; onOpenDetails?.(item); onClose?.(); }
-  function playAll()     { if (!armed) return; onPlayAll?.(item); onClose?.(); }
-  function play()        { if (!armed) return; onPlay?.(item); }
+  // Play and "Play all" wait for App while it looks up what to play — a series' next episode, a playlist's queue (§177).
+  // The entry dims meanwhile and takes no second press; App closes the menu when playback starts. Nothing could start
+  // (App resolves false) → the entry says so in place, like "mark earlier", and OK tries again; a playlist with nothing
+  // in it ('empty') says that instead.
+  let starting = $state(null);   // null | 'busy' | 'failed' | 'empty'
+  async function startWith(fn) {
+    if (!armed || starting === 'busy') return;
+    starting = 'busy';
+    const r = await fn?.(item);
+    starting = r === false ? 'failed' : r === 'empty' ? 'empty' : null;
+  }
+  const playAll = () => startWith(onPlayAll);
+  const play    = () => startWith(onPlay);
   function addToList()   { if (!armed) return; onAddToList?.(item); onClose?.(); }
   function addToCollection() { if (!armed) return; onAddToCollection?.(item); onClose?.(); }
   // Show collection only if the profile has the right (like in Details/Player). Hide only on an explicit
@@ -152,11 +163,13 @@
     <div class="p-3 flex flex-col gap-1">
       {#if item?.Type === 'Playlist'}
         <!-- Playlist: only container-appropriate actions -->
-        {@render entry(playAll, i18n.t.playAll, ICON.play, { solid: true, focus: takeFocus })}
+        {@render entry(playAll, starting === 'failed' ? i18n.t.actionFailed : starting === 'empty' ? i18n.t.playlistEmpty : i18n.t.playAll, ICON.play,
+          { solid: true, focus: takeFocus, tint: starting === 'failed' ? 'text-red-400' : 'text-gray-400', busy: starting === 'busy' })}
         {@render entry(openDetails, i18n.t.openDetails, ICON.info)}
       {:else}
         {#if canPlay}
-          {@render entry(play, hasResume ? i18n.t.resumePlay : i18n.t.play, ICON.play, { solid: true, focus: takeFocus })}
+          {@render entry(play, starting === 'failed' ? i18n.t.actionFailed : hasResume ? i18n.t.resumePlay : i18n.t.play, ICON.play,
+            { solid: true, focus: takeFocus, tint: starting === 'failed' ? 'text-red-400' : 'text-gray-400', busy: starting === 'busy' })}
         {/if}
         {@render entry(toggleWatched, played ? i18n.t.markUnwatched : i18n.t.markWatched, ICON.watched,
           { tint: played ? 'text-green-400' : 'text-gray-400', focus: !canPlay && takeFocus })}

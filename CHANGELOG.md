@@ -115,6 +115,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   word or nothing happened at all; now nothing starts and a short message says so.
 - **Long playlists complete.** A playlist stopped after 300 entries and a collection after 100; both now go up to
   1000.
+- **Play from the card menu keeps your place.** Playing a series or a playlist from its menu leaves the menu open until
+  playback starts, says so in the menu when nothing can play, and Back meanwhile returns to the card.
 
 ## 2026.11.22
 
