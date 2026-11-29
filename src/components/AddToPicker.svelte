@@ -3,7 +3,7 @@
   // Used by Details, Player and App (card menu). Controlled via the `mode` prop
   // (null = closed). Closing calls onClose.
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, authHeaders, noteListAdd } from '../utils.js';
+  import { focusOnMount, authHeaders, noteListAdd, LIST_MAX } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import { WATCHLIST_NAME } from '../watchlist.svelte.js';
   import { session } from '../session.svelte.js';
@@ -49,8 +49,8 @@
     await Promise.all(items.map(async (target) => {
       try {
         const url = m === 'collection'
-          ? `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${target.Id}&EnableImages=false&EnableUserData=false&Limit=300&EnableTotalRecordCount=false`
-          : `${session.serverUrl}/Playlists/${target.Id}/Items?UserId=${selectedUser.Id}&EnableImages=false&EnableUserData=false&Limit=300`;
+          ? `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${target.Id}&EnableImages=false&EnableUserData=false&Limit=${LIST_MAX}&EnableTotalRecordCount=false`
+          : `${session.serverUrl}/Playlists/${target.Id}/Items?UserId=${selectedUser.Id}&EnableImages=false&EnableUserData=false&Limit=${LIST_MAX}`;
         const r = await fetch(url, { headers: authHeaders() });
         if (r.ok) {
           const kids = (await r.json()).Items || [];

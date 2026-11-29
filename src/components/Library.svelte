@@ -949,9 +949,11 @@
     <div class="flex justify-between items-center gap-6 mb-10 pr-6">
       <!-- min-w-0 + truncate on the name, shrink-0 on the count and the actions: a very long library
            name would otherwise push "Surprise me / Filter / Watch together" out of view and make them unreachable. -->
-      <h1 class="text-4xl font-bold text-white min-w-0 flex items-baseline gap-2">
+      <!-- The count without brackets, as every other heading with one writes it (§176), and not while the first page
+           loads: it still held the library before's number (or 0) beside the new name until the answer came. -->
+      <h1 class="text-4xl font-bold text-white min-w-0 flex items-baseline gap-3">
         <span class="truncate leading-[1.3] -my-[0.0944em]">{currentLibraryName}</span>
-        {#if !loadFailed}<span class="text-xl text-gray-500 font-normal shrink-0">({totalLibraryItems})</span>{/if}
+        {#if !loadFailed && !isLoading}<span class="text-xl text-gray-500 font-normal tabular-nums shrink-0">{totalLibraryItems}</span>{/if}
       </h1>
       <div class="flex items-center gap-3 shrink-0">
         <!-- "Surprise me", not "Shuffle": this opens ONE random title, and the sort row below has a

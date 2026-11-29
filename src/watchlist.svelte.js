@@ -5,7 +5,7 @@
 // Removal needs the PlaylistItemId (EntryId), not the item id → entries maps
 // itemId → playlistItemId. Being a real playlist it also shows up in other clients.
 import { session } from './session.svelte.js';
-import { authHeaders, noteListAdd } from './utils.js';
+import { authHeaders, noteListAdd, LIST_MAX } from './utils.js';
 import { playableFor } from './playback.js';
 
 export const WATCHLIST_NAME = 'Watchlist';   // the playlist's fixed name on the server
@@ -53,7 +53,7 @@ export async function initWatchlist(userId) {
 async function refreshEntries(userId) {
   if (!watchlist.playlistId) return;
   const res = await fetch(
-    `${session.serverUrl}/Playlists/${watchlist.playlistId}/Items?UserId=${userId}&ImageTypeLimit=1&Limit=500`,
+    `${session.serverUrl}/Playlists/${watchlist.playlistId}/Items?UserId=${userId}&ImageTypeLimit=1&Limit=${LIST_MAX}`,
     { headers: authHeaders() }
   );
   // Deleted in another client: forget it, so the next bookmark creates a new one instead of every

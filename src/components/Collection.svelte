@@ -11,7 +11,7 @@
 <script>
   import { tick, onDestroy, untrack } from 'svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount } from '../utils.js';
+  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount, LIST_MAX } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { buildPlayQueue } from '../playback.js';
   import { watchlist, WATCHLIST_NAME } from '../watchlist.svelte.js';
@@ -105,19 +105,30 @@
   // Movies/episodes play directly. If the pick lands on a series/season (normal in BoxSets),
   // a random episode is drawn from it (specials/season 0 excluded), because a
   // series itself isn't playable. Uniformly distributed, incl. already watched (comfort rewatch).
-  // Both starts below wait on the server; Back meanwhile must not have the Player pop up afterwards.
+  // Both starts below wait on the server; Back meanwhile (or another list) must not have the Player pop up afterwards.
+  // While they wait the button spins and a second press does nothing; a series that could not be listed starts nothing
+  // and says so beside the buttons (§176) — Shuffle did not spin, and either just stopped.
   let alive = true;
   onDestroy(() => { alive = false; });
+  const stillOn = (id) => alive && id === loadedId;
+  let busy       = $state(null);    // 'all' | 'random' | null — the button that spins
+  let playFailed = $state(false);
   async function playRandom() {
-    if (!visible.length) return;
+    if (!visible.length || busy) return;
+    playFailed = false;
     const pick = visible[Math.floor(Math.random() * visible.length)];
     if (pick.Type === 'Series' || pick.Type === 'Season') {
       // Same expansion as playAll: buildPlayQueue resolves series/seasons to episodes with the
       // shared specials rule; the random draw ignores its ordering. Was an inline copy of that
       // query — the third one in the codebase.
-      const pool = await buildPlayQueue([pick], { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() });
-      if (!pool.length || !alive) return;   // left meanwhile — no Player popping up over another view
-      onPlayVideo?.({ item: pool[Math.floor(Math.random() * pool.length)], audioIndex: -1, subtitleIndex: -1 });
+      const on = loadedId;
+      busy = 'random';
+      let pool = null;
+      try { pool = await buildPlayQueue([pick], { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() }); }
+      finally { busy = null; }
+      if (!stillOn(on)) return;   // left meanwhile — no Player popping up over another view
+      if (!pool) { playFailed = true; return; }
+      if (pool.length) onPlayVideo?.({ item: pool[Math.floor(Math.random() * pool.length)], audioIndex: -1, subtitleIndex: -1 });
     } else {
       onPlayVideo?.({ item: pick, audioIndex: -1, subtitleIndex: -1 });
     }
@@ -127,14 +138,17 @@
   // Series/seasons are expanded into their episodes (without specials, in season/episode
   // order) — the same resolution as the random button, just ordered instead of drawn.
   // Playback with advancing is handled by App (playQueue) + Player (queueNext). Both play what is shown (§171).
-  let buildingQueue = $state(false);   // spinner in the button while series are being resolved
   async function playAll() {
-    if (!visible.length || buildingQueue) return;
-    buildingQueue = true;
-    let queue = [];
+    if (!visible.length || busy) return;
+    playFailed = false;
+    const on = loadedId;
+    busy = 'all';
+    let queue = null;
     try { queue = await buildPlayQueue(visible, { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() }); }
-    finally { buildingQueue = false; }
-    if (queue.length && alive) onPlayQueue?.(queue);
+    finally { busy = null; }
+    if (!stillOn(on)) return;
+    if (!queue) { playFailed = true; return; }
+    if (queue.length) onPlayQueue?.(queue);
   }
 
   // What this profile may do with the playlist. Jellyfin: renaming and editing the entries is for
@@ -177,7 +191,7 @@
     isLoading = !hit;
     failed    = false;
     steps.reset();
-    playlistEditMode = false; confirmDeletePlaylist = false; renamingPlaylist = false; editFailed = false;
+    playlistEditMode = false; confirmDeletePlaylist = false; renamingPlaylist = false; editFailed = false; playFailed = false;
     if (collection.Type === 'Playlist') loadPlaylistRights(myId);
     if (hit) land();
     // Playlists via their own endpoint (reliable + in list order),
@@ -185,8 +199,8 @@
     // unless the admin set another), and any SortBy replaces it. SortName put part 3 of a trilogy
     // before part 2, and "Play all" played it that way (CODE-HEALTH §92).
     const url = collection.Type === 'Playlist'
-      ? `${session.serverUrl}/Playlists/${collection.Id}/Items?UserId=${selectedUser.Id}&ImageTypeLimit=1&Limit=300`
-      : `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${collection.Id}&ImageTypeLimit=1&Limit=100&EnableTotalRecordCount=false`;
+      ? `${session.serverUrl}/Playlists/${collection.Id}/Items?UserId=${selectedUser.Id}&ImageTypeLimit=1&Limit=${LIST_MAX}`
+      : `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${collection.Id}&ImageTypeLimit=1&Limit=${LIST_MAX}&EnableTotalRecordCount=false`;
     let loaded = null;
     try {
       const res = await fetch(url, { headers: authHeaders() });
@@ -353,6 +367,15 @@
     playlistEditMode = false;
     tick().then(() => editBtn?.focus());
   }
+  // Up to LIST_MAX entries (§176) — the edit list goes up in steps too, as the grid does: three buttons and a picture per
+  // row, all at once for a long playlist. Its indexes stay those of `present`, it is cut from the start.
+  const editSteps = cardSteps();
+  let editRows = $derived(playlistEditMode ? (editSteps.slice([{ items: present }])[0]?.items ?? []) : []);
+  function toggleEditMode() {
+    playlistEditMode = !playlistEditMode; confirmDeletePlaylist = false; renamingPlaylist = false;
+    editSteps.reset();
+    if (playlistEditMode) editSteps.grow(() => present.length);
+  }
 
   // Back key: first unwind the edit states, then (false) → App navigates back.
   export function handleBackKey() {
@@ -407,7 +430,7 @@
       <button onclick={playAll}
         class="ml-4 shrink-0 bg-blue-600 text-white font-bold px-6 py-3 rounded-xl
                focus:outline-none focus:ring-4 focus:ring-white transition-colors flex items-center gap-2">
-        {#if buildingQueue}
+        {#if busy === 'all'}
           <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
         {:else}
           <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -417,23 +440,32 @@
       <button onclick={playRandom}
         class="shrink-0 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white font-bold px-6 py-3 rounded-xl
                focus:outline-none focus:ring-4 focus:ring-blue-500 transition-colors flex items-center gap-2">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-          <polyline points="16 3 21 3 21 8"/>
-          <line x1="4" y1="20" x2="21" y2="3"/>
-          <polyline points="21 16 21 21 16 21"/>
-          <line x1="15" y1="15" x2="21" y2="21"/>
-          <line x1="4" y1="4" x2="9" y2="9"/>
-        </svg>
+        {#if busy === 'random'}
+          <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+        {:else}
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+            <polyline points="16 3 21 3 21 8"/>
+            <line x1="4" y1="20" x2="21" y2="3"/>
+            <polyline points="21 16 21 21 16 21"/>
+            <line x1="15" y1="15" x2="21" y2="21"/>
+            <line x1="4" y1="4" x2="9" y2="9"/>
+          </svg>
+        {/if}
         {i18n.t.shuffle}
       </button>
     {/if}
     {#if collection?.Type === 'Playlist' && canEdit}
       <button bind:this={editBtn}
-        onclick={() => { playlistEditMode = !playlistEditMode; confirmDeletePlaylist = false; renamingPlaylist = false; }}
+        onclick={toggleEditMode}
         class="shrink-0 px-6 py-3 rounded-xl font-bold focus:outline-none focus:ring-4 focus:ring-white transition-colors
                {playlistEditMode ? 'bg-blue-600 text-white' : 'bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white'}">
         {playlistEditMode ? i18n.t.done : i18n.t.edit}
       </button>
+    {/if}
+    <!-- At the row's end, beside the buttons (§176): lower than they are, so nothing moves — the name truncates
+         instead -->
+    {#if playFailed && !playlistEditMode}
+      <p class="shrink-0 text-red-400 text-sm font-semibold">{i18n.t.actionFailed}</p>
     {/if}
   </div>
 
@@ -446,7 +478,7 @@
   {:else if playlistEditMode}
     <div bind:this={editList} class="flex flex-col gap-2 pr-4 max-w-4xl">
       {#if present.length > 0}
-        {#each present as item, i (item.PlaylistItemId)}
+        {#each editRows as item, i (item.PlaylistItemId)}
           <div class="flex items-center gap-4 bg-gray-800/60 rounded-xl p-3">
             <div class="w-14 h-20 shrink-0 bg-gray-900 rounded-lg overflow-hidden">
               {#if getItemImageUrl(item)}<img src={getItemImageUrl(item)} {@attach blurUp(itemBlurHash(item))} alt={item.Name} class="w-full h-full object-cover" loading="lazy" decoding="async"/>{/if}

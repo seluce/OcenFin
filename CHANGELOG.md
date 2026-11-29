@@ -53,6 +53,12 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   background picture of the series for each episode; with long series that took up memory for nothing.
 - **No new search for a space.** Typing a space between two words no longer starts the same search again while you
   look for the next letter.
+- **"Play all" starts sooner.** With several series in a playlist, a collection or your watchlist, their episodes are
+  now fetched a few at a time instead of one after another.
+- **Shuffle shows it is working.** In a collection and on a series' page the button spins while it picks an episode,
+  like "Play all" does.
+- **Library counts without brackets.** The number beside a library's name is written like the counts on the other
+  pages, and it no longer shows the previous library's number while the next one loads.
 
 ### Fixed
 
@@ -105,6 +111,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   for started playing behind it; until the profile is unlocked, such a title is now turned away.
 - **Marked watched in a filtered library.** In a library that shows only unwatched titles, marking one watched in its
   menu now moves the focus to the next title instead of the first.
+- **"Play all" and Shuffle say when they fail.** If a series' episodes could not be loaded, it was left out without a
+  word or nothing happened at all; now nothing starts and a short message says so.
+- **Long playlists complete.** A playlist stopped after 300 entries and a collection after 100; both now go up to
+  1000.
 
 ## 2026.11.22
 

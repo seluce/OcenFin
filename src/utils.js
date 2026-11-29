@@ -706,6 +706,11 @@ export const setPlayed   = (id, userId, on) => markItem('UserPlayedItems', id, u
 const listAdds = new Map();
 export const noteListAdd  = (id) => { listAdds.set(id, (listAdds.get(id) || 0) + 1); };
 export const listAddCount = (id) => listAdds.get(id) || 0;
+// How many entries a playlist or collection is read with — its page, "Play all" from the card menu, the watchlist's
+// mirror, the picker's "already in" check (§176). It was 300 for a playlist and 100 for a collection (the mirror 500),
+// and a longer list ended there without a word: the count, "Play all" and Shuffle saw only those. ONE request, as the
+// person page's 1000 episodes (§164); a shorter list gets the very same answer.
+export const LIST_MAX = 1000;
 
 // --- Diagnostic logging (opt-in, device-wide) ----------------------------------------------
 // A central switch gates all diagnostic output. dlog() replaces console.log at the

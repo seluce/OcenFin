@@ -1,4 +1,5 @@
-// A long grid of poster cards is put up in steps (CODE-HEALTH §165): the person page and the collection/playlist view.
+// A long grid of poster cards is put up in steps (CODE-HEALTH §165): the person page, the favourites and the
+// collection/playlist view, and a playlist's edit list (§176).
 // The first FIRST cards at once, the rest STEP per frame from the frame AFTER the first one — measured on a CPU slowed
 // to the B4's (4×), 233 cards were ONE block of 132 ms before focus landed, and Back to a kept page built all of them
 // again before the card had focus. The same cards in the same order in the end; only what is built when.

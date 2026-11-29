@@ -831,14 +831,25 @@
   // Random episode — for long series "just play something". Series → from ALL episodes (recursively across all
   // seasons, specials/season 0 excluded); season → only from this season. Uniformly distributed, incl. already
   // watched ones (deliberately: comfort rewatch). Ends up in the Player via onPlayVideo like handlePlay.
+  // The button spins while the episodes are asked and takes no second press; when they could not be, it says so at the
+  // end of the buttons' row (§176) — it did nothing at all. Both by the title's id: a step along the chain leaves them
+  // behind.
+  let shuffleBusy   = $state(null);   // the title's id while its episodes are asked
+  let shuffleFailed = $state(null);   // the title's id when they could not be
   async function playRandomEpisode() {
     // Shared expansion (playback.js): all episodes across seasons for a series, this season only
     // for a season, specials excluded — the identical pool the old inline query built; the random
     // draw ignores buildPlayQueue's ordering.
     const startedOn = fullItem.Id;
-    const pool = await buildPlayQueue([fullItem], { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() });
-    if (!pool.length || !stillHere(startedOn)) return;
-    onPlayVideo?.({ item: pool[Math.floor(Math.random() * pool.length)], audioIndex: -1, subtitleIndex: -1 });
+    if (shuffleBusy === startedOn) return;
+    shuffleFailed = null;
+    shuffleBusy = startedOn;
+    let pool = null;
+    try { pool = await buildPlayQueue([fullItem], { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() }); }
+    finally { if (shuffleBusy === startedOn) shuffleBusy = null; }
+    if (!stillHere(startedOn)) return;
+    if (!pool) { shuffleFailed = startedOn; return; }
+    if (pool.length) onPlayVideo?.({ item: pool[Math.floor(Math.random() * pool.length)], audioIndex: -1, subtitleIndex: -1 });
   }
 
   // Both toggles act on what is ON SCREEN and additionally write the change into the ENTRY object,
@@ -1249,13 +1260,17 @@
               <button onclick={playRandomEpisode}
                 class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white font-bold text-lg px-8 py-4 rounded-xl
                        focus:outline-none focus:ring-4 focus:ring-blue-500 shadow-lg flex items-center gap-2">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <polyline points="16 3 21 3 21 8"/>
-                  <line x1="4" y1="20" x2="21" y2="3"/>
-                  <polyline points="21 16 21 21 16 21"/>
-                  <line x1="15" y1="15" x2="21" y2="21"/>
-                  <line x1="4" y1="4" x2="9" y2="9"/>
-                </svg>
+                {#if shuffleBusy === fullItem.Id}
+                  <div class="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                {:else}
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <polyline points="16 3 21 3 21 8"/>
+                    <line x1="4" y1="20" x2="21" y2="3"/>
+                    <polyline points="21 16 21 21 16 21"/>
+                    <line x1="15" y1="15" x2="21" y2="21"/>
+                    <line x1="4" y1="4" x2="9" y2="9"/>
+                  </svg>
+                {/if}
                 {i18n.t.shuffle}
               </button>
             {/if}
@@ -1351,6 +1366,10 @@
                   </div>
                 {/if}
               </div>
+            {/if}
+            <!-- At the row's end (§176), lower than the buttons: nothing moves -->
+            {#if shuffleFailed === fullItem.Id}
+              <p class="whitespace-nowrap text-red-400 text-sm font-semibold [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]">{i18n.t.actionFailed}</p>
             {/if}
           </div>
 
