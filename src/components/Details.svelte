@@ -805,18 +805,29 @@
   onDestroy(() => { alive = false; });
   const stillHere = (id) => alive && fullItem?.Id === id;
 
+  // A series' or season's Play spins while it looks up what to play (only when the page has not found it already) and
+  // takes no second press; when nothing can start it says so where Shuffle does (§178) — it did nothing at all.
+  let playBusy = $state(null);   // the title's id while its next episode is asked
   async function handlePlay() {
     if (fullItem.Type === 'Series' || fullItem.Type === 'Season') {
       const startedOn = fullItem.Id;
+      if (playBusy === startedOn) return;
+      startFailed = null;
       // Series: Next Up, and once everything is watched the first episode again. Season: its first
       // unwatched episode, else its first. Neither lands on a special or a placeholder episode
       // (playback.js). The season used to ask for "IsNotPlayed", a filter Jellyfin does not have —
       // it was dropped silently, so a season always started at its episode 1.
-      try {
-        // The one the button names, if it is known already; otherwise resolve it now.
-        const ep = nextToPlay || await playableFor(fullItem, { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() });
-        if (ep && stillHere(startedOn)) onPlayVideo?.({ item: ep, audioIndex: -1, subtitleIndex: -1 });
-      } catch (e) { console.error(e); }
+      // The one the button names, if it is known already; otherwise resolve it now.
+      let ep = nextToPlay;
+      if (!ep) {
+        playBusy = startedOn;
+        try { ep = await playableFor(fullItem, { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() }); }
+        catch (e) { console.error(e); }
+        finally { if (playBusy === startedOn) playBusy = null; }
+      }
+      if (!stillHere(startedOn)) return;
+      if (ep) onPlayVideo?.({ item: ep, audioIndex: -1, subtitleIndex: -1 });
+      else startFailed = startedOn;
     } else {
       onPlayVideo?.({ item: fullItem, audioIndex: selectedAudioIndex, subtitleIndex: selectedSubtitleIndex, mediaSourceId: selectedMediaSourceId, tracksChosen: true });
     }
@@ -834,21 +845,21 @@
   // The button spins while the episodes are asked and takes no second press; when they could not be, it says so at the
   // end of the buttons' row (§176) — it did nothing at all. Both by the title's id: a step along the chain leaves them
   // behind.
-  let shuffleBusy   = $state(null);   // the title's id while its episodes are asked
-  let shuffleFailed = $state(null);   // the title's id when they could not be
+  let shuffleBusy = $state(null);   // the title's id while its episodes are asked
+  let startFailed = $state(null);   // the title's id when Play or Shuffle could not start (one message, the row's end)
   async function playRandomEpisode() {
     // Shared expansion (playback.js): all episodes across seasons for a series, this season only
     // for a season, specials excluded — the identical pool the old inline query built; the random
     // draw ignores buildPlayQueue's ordering.
     const startedOn = fullItem.Id;
     if (shuffleBusy === startedOn) return;
-    shuffleFailed = null;
+    startFailed = null;
     shuffleBusy = startedOn;
     let pool = null;
     try { pool = await buildPlayQueue([fullItem], { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() }); }
     finally { if (shuffleBusy === startedOn) shuffleBusy = null; }
     if (!stillHere(startedOn)) return;
-    if (!pool) { shuffleFailed = startedOn; return; }
+    if (!pool) { startFailed = startedOn; return; }
     if (pool.length) onPlayVideo?.({ item: pool[Math.floor(Math.random() * pool.length)], audioIndex: -1, subtitleIndex: -1 });
   }
 
@@ -1249,7 +1260,11 @@
             <button onclick={handlePlay} {@attach focusUnlessRestoring} data-primary-action
               class="bg-white hover:bg-gray-200 focus:bg-gray-200 text-black font-bold text-2xl px-12 py-4 rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-blue-500 flex items-center gap-3 shadow-lg">
-              <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 20 20"><path d="M4 4l12 6-12 6z"/></svg>
+              {#if playBusy === fullItem.Id}
+                <div class="w-8 h-8 p-1"><div class="w-full h-full border-[3px] border-black border-t-transparent rounded-full animate-spin"></div></div>
+              {:else}
+                <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 20 20"><path d="M4 4l12 6-12 6z"/></svg>
+              {/if}
               {#if nextToPlay && nextToPlay.Type === 'Episode'}
                 {nextToPlay.UserData?.PlaybackPositionTicks > 0 ? i18n.t.resumePlay : i18n.t.play}
                 <span class="text-xl font-semibold text-gray-600">{episodeCode(nextToPlay)}</span>
@@ -1367,8 +1382,8 @@
                 {/if}
               </div>
             {/if}
-            <!-- At the row's end (§176), lower than the buttons: nothing moves -->
-            {#if shuffleFailed === fullItem.Id}
+            <!-- At the row's end (§176), lower than the buttons: nothing moves. Play's failure too (§178) -->
+            {#if startFailed === fullItem.Id}
               <p class="whitespace-nowrap text-red-400 text-sm font-semibold [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]">{i18n.t.actionFailed}</p>
             {/if}
           </div>

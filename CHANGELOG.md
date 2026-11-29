@@ -117,6 +117,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   1000.
 - **Play from the card menu keeps your place.** Playing a series or a playlist from its menu leaves the menu open until
   playback starts, says so in the menu when nothing can play, and Back meanwhile returns to the card.
+- **Play on a series page says when it fails.** If the next episode could not be found, Play did nothing; it now shows
+  that it is working and says so beside the buttons, like Shuffle.
 
 ## 2026.11.22
 
