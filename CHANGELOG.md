@@ -3,28 +3,25 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
-## Unreleased
+## 2026.11.29
 
 ### Added
 
 - **Parental PIN.** A child's profile needs a four-digit PIN to open a profile with a higher age limit or its own
   settings; set it, and up to which age limit a profile counts as a child's, under Profile & Account.
 - **The PIN after switching on.** When the TV was off or unused for ten minutes, a grown-up profile asks for the PIN
-  before it shows anything, so a child cannot land in it.
+  before it shows anything, so a child cannot land in it; nothing sent from a phone plays behind it.
 - **More about a person.** The person page shows the photo, birthday, age, place of birth and, where known, the day of
   death, plus the biography; a long one opens in full with OK.
 - **Share a person.** Like a title, a person can be shared as a QR code that opens their IMDb or TMDb page on a phone.
 - **Guest roles lead to the episode.** A guest appearance in one episode opens that episode; with several, a short list
   shows them, with a way to the series.
-- **Sort a person's titles.** By year, rating or name, like a library; pressing the active one again reverses it.
-- **Only what you have not seen.** One press beside the sort buttons hides the titles of a person you have already
-  watched.
-- **How many titles.** The films and series on a person page, and each section of the favourites, show their number
-  beside the heading.
-- **Sort and filter favourites.** Like a person page, the favourites sort by year, rating or name, and "Unplayed" hides
-  what you have already seen.
-- **"Unplayed" in collections and playlists.** Beside Back, it hides what you have already seen in a collection,
-  playlist or your watchlist; "Play all" and "Shuffle" then play what is left.
+- **Sort a person's titles and your favourites.** By year, rating or name, like a library; pressing the active one
+  again reverses it.
+- **Only what you have not seen.** "Unplayed" hides what you have already watched on a person page, in your favourites,
+  a collection, a playlist or your watchlist; "Play all" and "Shuffle" then play what is left.
+- **How many titles.** A person page, the favourites, collections and playlists show the number of titles beside each
+  heading.
 - **The card menu in the search.** Holding OK on a search result opens the same menu as everywhere else, to mark it
   watched, make it a favourite or add it to a list.
 - **"Go to the show" in the card menu.** An episode's or a season's menu, in Continue watching for example, opens its
@@ -36,18 +33,16 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 ### Changed
 
 - **Back to a person, a collection or your favourites at once.** Coming back from a title, the person page,
-  collection, playlist or favourites is there straight away and updates itself in the background, also when you went on
-  from one person or collection to the next.
+  collection, playlist or favourites is there straight away, with what you changed meanwhile, and updates itself in the
+  background, also when you went on from one person or collection to the next.
 - **Big pages open faster.** A person with hundreds of titles, a large collection or playlist, or a long list of
   favourites shows the first titles straight away and builds the rest right after.
 - **Favourite seasons and episodes by series.** They stand together with their series and in order, instead of every
   series' first season side by side.
-- **Names for the person page's buttons.** The heart and Share say what they do when selected, like the icon buttons
-  on a title's page.
-- **Names for more buttons without text.** The playlist editing buttons, the accent colours, the menu's icon buttons,
-  the password eye, the search's clear button and a few more now say what they do when selected.
-- **Collections and playlists like the other pages.** Their headings are the size of the person page's and show how
-  many titles each section holds.
+- **Names for buttons without text.** The person page's heart and Share, the playlist editing buttons, the accent
+  colours, the menu's icon buttons, the password eye, the search's clear button and a few more now say what they do
+  when selected, like the icon buttons on a title's page.
+- **Collections and playlists like the other pages.** Their headings are now the size of the person page's.
 - **A screen that fails shows a message.** Instead of a half-built page it offers Retry and Back, and the error is
   written to the log.
 - **Screen saver settings in profiles with an age limit.** The screen saver belongs to each profile now, so these
@@ -80,26 +75,16 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   for a film composer in a big library.
 - **Guest roles show what you watched.** A series someone only guest-starred in has the tick once you have seen their
   episodes, and a single started one shows how far you got; its menu then marks that episode, not the whole series.
-- **The person page no longer shifts when it opens.** The head is a little lower, so the first row of titles fits below
-  it at the standard size.
-- **Watched at once after Back.** A title marked watched and left again shows its tick on the person page or collection
-  straight away, not a moment later.
 - **The right message on an empty or failed page.** A person with nothing in the library, an empty collection or
   playlist no longer says "No items found in this library", and a page that could not load offers Retry.
 - **No progress bar on a watched title.** A started title marked watched in its menu or on its page lost its bar only
   after the page was loaded again.
 - **Removing a favourite keeps your place.** A title taken out of the favourites, in its menu or on its page, leaves the
-  focus on the one beside it instead of sending you back to the top.
+  focus on the one beside it, also when it was the last of its section, instead of sending you back to the top.
 - **Favourites that fail to load say so.** When the titles could not be loaded, the page showed only the people or "No
   favorites yet"; it now offers Retry.
-- **A person taken out of the favourites is gone at once.** Removing a person on their page and going back no
-  longer shows them for a moment before they disappear.
-- **New favourites are there straight away.** A title made a favourite somewhere else is on the favourites page as
-  soon as it opens, instead of appearing a moment later.
 - **Taken off the watchlist at once.** A title removed from the watchlist in its menu or on its page is gone from the
-  watchlist straight away, and the focus goes to the one beside it.
-- **New entries are there straight away.** A title added to a playlist, a collection or the watchlist somewhere else
-  is there as soon as that list opens, instead of appearing a moment later.
+  watchlist straight away, and the focus goes to the one beside it, also when it was the last of its section.
 - **A failed search says so.** When a search could not be done, the titles of the previous term stayed under the new
   one; it now says the search failed and offers Retry.
 - **Episodes no longer crowd out films in the search.** A term that matched many episodes could leave the films and
@@ -112,8 +97,6 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   while the server was fine; it now offers Retry.
 - **The home screen says when rows are missing.** If some rows could not be loaded, it now says so above the rest and
   offers Retry, instead of leaving them out without a word.
-- **Nothing plays behind the PIN.** A title sent from a phone or a watch-together group while the PIN was being asked
-  for started playing behind it; until the profile is unlocked, such a title is now turned away.
 - **Marked watched in a filtered library.** In a library that shows only unwatched titles, marking one watched in its
   menu now moves the focus to the next title instead of the first.
 - **"Play all" and Shuffle say when they fail.** If a series' episodes could not be loaded, it was left out without a
@@ -124,10 +107,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   playback starts, says so in the menu when nothing can play, and Back meanwhile returns to the card.
 - **Play on a series page says when it fails.** If the next episode could not be found, Play did nothing; it now shows
   that it is working and says so beside the buttons, like Shuffle.
-- **Removed from the watchlist means removed.** A title taken out in the watchlist's edit mode could still count as
-  bookmarked for a while and flash up in the home screen's watchlist row.
-- **Back lands next door when a section empties.** Taking the last title of a section out of your favourites or your
-  watchlist on its page, Back now goes to the neighbouring card instead of the very first one.
+- **Removed from the watchlist stays removed.** A title taken off the watchlist, with its bookmark or in the
+  watchlist's edit mode, could come back as bookmarked a moment later and flash up in the home screen's watchlist row.
 
 ## 2026.11.22
 
