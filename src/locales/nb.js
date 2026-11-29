@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Ingen spillelister ennå.",
     noCollectionsYet: "Ingen samlinger ennå.",
     loadFailed: "Denne siden kunne ikke lastes inn.",
+    homeRowsFailed: "Noen rader kunne ikke lastes inn.",
     goToShow: "Gå til serien",
     status: "Status",
     mediaInfo: "Medieinfo",

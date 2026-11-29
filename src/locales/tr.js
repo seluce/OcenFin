@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Henüz oynatma listesi yok.",
     noCollectionsYet: "Henüz koleksiyon yok.",
     loadFailed: "Bu sayfa yüklenemedi.",
+    homeRowsFailed: "Bazı satırlar yüklenemedi.",
     goToShow: "Diziye git",
     status: "Durum",
     mediaInfo: "Medya bilgisi",

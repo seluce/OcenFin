@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Плейлистів ще немає.",
     noCollectionsYet: "Колекцій ще немає.",
     loadFailed: "Не вдалося завантажити цю сторінку.",
+    homeRowsFailed: "Не вдалося завантажити деякі ряди.",
     goToShow: "До серіалу",
     status: "Стан",
     mediaInfo: "Інформація про медіа",

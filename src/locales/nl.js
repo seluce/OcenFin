@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Nog geen afspeellijsten.",
     noCollectionsYet: "Nog geen verzamelingen.",
     loadFailed: "Deze pagina kon niet worden geladen.",
+    homeRowsFailed: "Sommige rijen konden niet worden geladen.",
     goToShow: "Naar de serie",
     status: "Status",
     mediaInfo: "Media-info",

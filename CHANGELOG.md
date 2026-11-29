@@ -89,6 +89,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   one; it now says the search failed and offers Retry.
 - **A library that fails to load says so.** It said the library was empty and could bring up "Server not reachable"
   while the server was fine; it now offers Retry.
+- **The home screen says when rows are missing.** If some rows could not be loaded, it now says so above the rest and
+  offers Retry, instead of leaving them out without a word.
+- **Nothing plays behind the PIN.** A title sent from a phone or a watch-together group while the PIN was being asked
+  for started playing behind it; until the profile is unlocked, such a title is now turned away.
 - **Marked watched in a filtered library.** In a library that shows only unwatched titles, marking one watched in its
   menu now moves the focus to the next title instead of the first.
 

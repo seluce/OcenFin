@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Плейлистов пока нет.",
     noCollectionsYet: "Коллекций пока нет.",
     loadFailed: "Не удалось загрузить эту страницу.",
+    homeRowsFailed: "Не удалось загрузить некоторые ряды.",
     goToShow: "К сериалу",
     status: "Статус",
     mediaInfo: "Информация о медиа",

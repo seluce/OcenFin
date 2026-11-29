@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Inga spellistor än.",
     noCollectionsYet: "Inga samlingar än.",
     loadFailed: "Den här sidan kunde inte läsas in.",
+    homeRowsFailed: "Vissa rader kunde inte läsas in.",
     goToShow: "Gå till serien",
     status: "Status",
     mediaInfo: "Medieinfo",

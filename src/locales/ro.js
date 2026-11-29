@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Încă nu există playlisturi.",
     noCollectionsYet: "Încă nu există colecții.",
     loadFailed: "Această pagină nu a putut fi încărcată.",
+    homeRowsFailed: "Unele rânduri nu au putut fi încărcate.",
     goToShow: "Mergi la serial",
     status: "Stare",
     mediaInfo: "Informații media",

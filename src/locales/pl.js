@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Nie ma jeszcze playlist.",
     noCollectionsYet: "Nie ma jeszcze kolekcji.",
     loadFailed: "Nie udało się wczytać tej strony.",
+    homeRowsFailed: "Nie udało się wczytać niektórych rzędów.",
     goToShow: "Przejdź do serialu",
     status: "Status",
     mediaInfo: "Informacje o multimediach",

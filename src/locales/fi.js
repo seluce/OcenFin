@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Ei vielä soittolistoja.",
     noCollectionsYet: "Ei vielä kokoelmia.",
     loadFailed: "Tätä sivua ei voitu ladata.",
+    homeRowsFailed: "Joitakin rivejä ei voitu ladata.",
     goToShow: "Siirry sarjaan",
     status: "Tila",
     mediaInfo: "Mediatiedot",

@@ -730,6 +730,9 @@
   // Auto-load: open the item the group is playing programmatically in the Player (jumps to the group position via Ready→Unpause).
   async function openItemInPlayer(itemId) {
     if (!itemId) return;
+    // Not under the parental PIN's lock (§173): the player opened behind it, sound and all, with nobody known in front
+    // of the TV — "play on this device" from a phone, a group's next title. Also checked after the request below.
+    if (pinAsk?.lock) { dlog('[pin] held — the profile is locked:', itemId); return; }
     const norm = (s) => (s || '').replace(/-/g, '');
     if (viewState === 'player' && norm(currentDetailItem?.Id) === norm(itemId)) return;  // already running
     if (_syncOpeningId === norm(itemId)) return;                                          // currently opening
@@ -737,8 +740,9 @@
     try {
       const res = await fetch(`${session.serverUrl}/Items/${itemId}?UserId=${selectedUser.Id}`, { headers: authHeaders() });
       if (res.ok) {
-        playFromOutside(await res.json());
-        dlog('[SyncPlay] auto-load →', currentDetailItem?.Name);
+        const item = await res.json();
+        if (pinAsk?.lock) dlog('[pin] held — the profile is locked:', itemId);
+        else { playFromOutside(item); dlog('[SyncPlay] auto-load →', currentDetailItem?.Name); }
       }
     } catch {}
     _syncOpeningId = null;
@@ -833,7 +837,7 @@
         dlog('[SyncPlay] PlayQueue', syncQueue);
         // New group item → open automatically (only once per item; not again after manually leaving).
         const qid = syncQueue?.itemId || null;
-        if (syncMyGroup && qid && qid !== _lastSyncQueueItem) {
+        if (syncMyGroup && qid && qid !== _lastSyncQueueItem && !pinAsk?.lock) {   // under the lock: not taken (§173)
           _lastSyncQueueItem = qid;
           openItemInPlayer(qid);
         }
@@ -2706,6 +2710,7 @@
             onOpenContext={(item) => openContextMenu(item)}
             onPlay={(item, el) => playFromCard(item, el, cardOrdinal(el, item.Id))}
             navIcons={displaySettings.navIcons}
+            onRetry={() => { apiCache.dashboard = null; dashboardReloadKey++; refocusView(); }}
           />
           </ViewBoundary>
           {/key}

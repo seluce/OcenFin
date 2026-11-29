@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Még nincs lejátszási lista.",
     noCollectionsYet: "Még nincs gyűjtemény.",
     loadFailed: "Ezt az oldalt nem sikerült betölteni.",
+    homeRowsFailed: "Néhány sort nem sikerült betölteni.",
     goToShow: "Ugrás a sorozatra",
     status: "Állapot",
     mediaInfo: "Médiainformáció",

@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Aún no hay listas de reproducción.",
     noCollectionsYet: "Aún no hay colecciones.",
     loadFailed: "No se ha podido cargar esta página.",
+    homeRowsFailed: "No se han podido cargar algunas filas.",
     goToShow: "Ir a la serie",
     status: "Estado",
     mediaInfo: "Información del medio",

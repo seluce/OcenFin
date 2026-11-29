@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Zatím žádné playlisty.",
     noCollectionsYet: "Zatím žádné kolekce.",
     loadFailed: "Tuto stránku se nepodařilo načíst.",
+    homeRowsFailed: "Některé řady se nepodařilo načíst.",
     goToShow: "Přejít na seriál",
     status: "Stav",
     mediaInfo: "Informace o médiu",

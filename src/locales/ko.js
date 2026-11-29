@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "아직 재생목록이 없습니다.",
     noCollectionsYet: "아직 컬렉션이 없습니다.",
     loadFailed: "이 페이지를 불러올 수 없습니다.",
+    homeRowsFailed: "일부 줄을 불러오지 못했습니다.",
     goToShow: "시리즈로 이동",
     status: "상태",
     mediaInfo: "미디어 정보",

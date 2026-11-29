@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "No playlists yet.",
     noCollectionsYet: "No collections yet.",
     loadFailed: "This page could not be loaded.",
+    homeRowsFailed: "Some rows could not be loaded.",
     goToShow: "Go to the show",
     status: "Status",
     mediaInfo: "Media info",

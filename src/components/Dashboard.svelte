@@ -31,9 +31,15 @@
     onLibrariesLoaded, onOpenCollection, onOpenContext, onOpenDetails, onOpenLibrary,   // callback props
     onPlay,                     // (item, el) => void — the banner's Play: App plays it straight away
     navIcons = {},              // the profile's sidebar icon picks — a library tile without a picture shows the same
+    onRetry,                    // () => void — the note's Retry: App builds the home screen anew, as its boundary's does (§173)
   } = $props();
 
   let isLoading        = $state(false);
+  // Libraries and Continue watching did not come (§173) — an error answer, the 30 s bound, a proxy's page. What goes out
+  // beside them still comes (the banner, the recommendations, the watchlist), so a note with Retry stands where the rows
+  // begin: the first thing focus finds below the banner. Before, the missing rows were simply not there, unexplained.
+  // Retry builds the page anew (App), as the view's boundary does.
+  let loadFailed       = $state(false);
   let libraries        = $state([]);
   // Report to App as soon as the libraries are there (cache hit or fetch) — feeds the
   // sidebar/navigation reactively without App having to fetch separately (prevents a race).
@@ -582,6 +588,7 @@
       // next visit loads again. A revoked token is App's to handle (session.authLost).
       if (!resViews.ok || !resResume.ok) {
         console.warn('dashboard: HTTP', resViews.status, resResume.status);
+        loadFailed = true;
         isLoading = false; heroLoading = false; resumeKnown();
         answer(...HOME_ROWS);   // nothing else is coming — no placeholder rows
         return;
@@ -591,6 +598,7 @@
       continueWatching = (await resResume.json()).Items || [];
       resumeKnown();
       answer('libraries', 'resume');
+      loadFailed       = false;
       isLoading        = false;
       session.connectionLost = false;   // server reachable
 
@@ -668,6 +676,7 @@
 
     } catch (err) {
       console.error("Dashboard load failed:", err);
+      if (isLoading) loadFailed = true;   // still before the rows were released: nothing is on screen
       isLoading   = false;
       heroLoading = false;
       resumeKnown();
@@ -952,6 +961,17 @@
       </div>
     {:else if showHero && heroLoading}
       {@render heroSkeleton()}
+    {/if}
+
+    <!-- Libraries and Continue watching did not come (loadFailed, §173): the note where the rows begin -->
+    {#if loadFailed}
+      <div class="flex items-center gap-6 px-2 py-2">
+        <p class="text-xl text-gray-400 font-bold">{i18n.t.homeRowsFailed}</p>
+        <button onclick={() => onRetry?.()}
+          class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
+          {i18n.t.retry}
+        </button>
+      </div>
     {/if}
 
     <!-- ROWS in the profile's order, as far down as they have their answers (shownRows, §106). Each

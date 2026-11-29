@@ -62,6 +62,7 @@ export default {
     noPlaylistsYet: "Ingen playlister endnu.",
     noCollectionsYet: "Ingen samlinger endnu.",
     loadFailed: "Denne side kunne ikke indlæses.",
+    homeRowsFailed: "Nogle rækker kunne ikke indlæses.",
     goToShow: "Gå til serien",
     status: "Status",
     mediaInfo: "Medieinfo",
