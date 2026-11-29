@@ -39,7 +39,7 @@
   // a debounce that may still be pending, which would otherwise fire into a discarded state.
   export function reset() {
     clearTimeout(searchTimeout);
-    query = ''; results = []; people = []; isLoading = false; searchFailed = false;
+    query = ''; askedTerm = ''; results = []; people = []; isLoading = false; searchFailed = false;
     savedScroll = 0; lastFocusedId = null; focusResults = false;
     personHasTitles.clear();
     searchToken++;                 // any response still in flight is discarded
@@ -117,15 +117,23 @@
   // asked again even after the library gained some.
   const personHasTitles = new Map();
 
+  // The term the last search was started or scheduled for, trimmed (§175). A space between two words on the TV keyboard
+  // changed the query but not the term, and started the whole search again — spinner, the same titles, a request round —
+  // while the next letter was still being looked for. The term goes out trimmed as well.
+  let askedTerm = '';
   function onSearchInput() {
-    clearTimeout(searchTimeout);
     focusResults = false;          // typing: focus stays in the field, whatever came before
-    if (query.trim().length < 2) { searchToken++; results = []; people = []; isLoading = false; searchFailed = false; return; }
+    const term = query.trim();
+    if (term === askedTerm) return;   // only spaces changed: the search for this term is pending, running or shown
+    clearTimeout(searchTimeout);
+    if (term.length < 2) { askedTerm = ''; searchToken++; results = []; people = []; isLoading = false; searchFailed = false; return; }
+    askedTerm = term;
     isLoading = true;
     searchTimeout = setTimeout(performSearch, 600);
   }
 
   async function performSearch() {
+    const term = askedTerm = query.trim();
     const myToken = ++searchToken;
     const stale = () => myToken !== searchToken;   // a new search meanwhile → discard this response
     // Off at the start, not only at the end: titles that come before the people would otherwise land under the last
@@ -151,11 +159,11 @@
       // Titles + people in parallel. The titles in TWO lists, as on the person page (§174): films and series, and the
       // episodes — under one shared limit a term that hits many episodes crowded the films and series out. No Fields:
       // the cards read none (Overview came along and was shown nowhere).
-      const base = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&searchTerm=${encodeURIComponent(query)}&Recursive=true` +
+      const base = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&searchTerm=${encodeURIComponent(term)}&Recursive=true` +
         `&Limit=24&ImageTypeLimit=1&SortBy=SortName&EnableTotalRecordCount=false`;
       const pTitles   = fetch(`${base}&IncludeItemTypes=Movie,Series`, { headers: authHeaders() });
       const pEpisodes = fetch(`${base}&IncludeItemTypes=Episode`, { headers: authHeaders() });
-      const pPeople = fetch(`${session.serverUrl}/Persons?searchTerm=${encodeURIComponent(query)}&Limit=10&userId=${selectedUser.Id}`,
+      const pPeople = fetch(`${session.serverUrl}/Persons?searchTerm=${encodeURIComponent(term)}&Limit=10&userId=${selectedUser.Id}`,
         { headers: authHeaders() });
       pPeople.catch(() => {});   // awaited below — only so a failure before that is not reported as unhandled
       const [titlesRes, episodesRes] = await Promise.all([pTitles, pEpisodes]);
@@ -190,7 +198,8 @@
               `${session.serverUrl}/Items?UserId=${selectedUser.Id}&PersonIds=${p.Id}&Recursive=true&IncludeItemTypes=Movie,Series,Episode&Limit=0`,
               { headers: authHeaders() }
             );
-            const has = c.ok ? ((await c.json()).TotalRecordCount || 0) > 0 : false;
+            if (!c.ok) return null;   // an error answer is no "no titles" (§175): not kept, asked again by the next term
+            const has = ((await c.json()).TotalRecordCount || 0) > 0;
             personHasTitles.set(p.Id, has);
             return has ? p : null;
           } catch { return null; }
@@ -200,7 +209,7 @@
         peopleOk = true;
       }
 
-      if (titlesOk && query.trim().length >= 2 && (results.length > 0 || people.length > 0)) saveToHistory(query);
+      if (titlesOk && term.length >= 2 && (results.length > 0 || people.length > 0)) saveToHistory(term);
     } catch (e) { console.error("search failed:", e); }
     // Only the current search may end the spinner — an old response would otherwise clear the one
     // of the search already running.

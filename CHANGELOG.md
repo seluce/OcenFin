@@ -51,6 +51,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   Out beside it instead of two large tiles.
 - **Lighter episode lists.** Starting an episode, a season or "Play all" no longer fetches the details of every
   background picture of the series for each episode; with long series that took up memory for nothing.
+- **No new search for a space.** Typing a space between two words no longer starts the same search again while you
+  look for the next letter.
 
 ### Fixed
 
@@ -93,6 +95,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   series out of the results; they are now looked up on their own.
 - **Guest stars in the search.** Someone who is in your library only as a guest in a series was left out of the people
   found; they now show up.
+- **People come back after a server error.** If the server failed while the search checked a person, they stayed out
+  of the results until the search was opened again; the next search now checks again.
 - **A library that fails to load says so.** It said the library was empty and could bring up "Server not reachable"
   while the server was fine; it now offers Retry.
 - **The home screen says when rows are missing.** If some rows could not be loaded, it now says so above the rest and
