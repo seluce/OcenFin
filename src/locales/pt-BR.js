@@ -252,4 +252,8 @@ export default {
     // Show/hide password
     showPassword: "Mostrar senha",
     hidePassword: "Ocultar senha",
+
+    // Playlist editing: remove watched
+    removeWatched: "Remover os assistidos",
+    removeWatchedConfirm: { one: "Remover {n} título assistido desta lista?", other: "Remover {n} títulos assistidos desta lista?" },
 };

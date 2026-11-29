@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "Gi spillelisten nytt navn",
     deletePlaylist: "Slett spilleliste",
     deletePlaylistConfirm: "Vil du slette denne spillelisten for godt?",
+    removeWatched: "Fjern sette",
+    removeWatchedConfirm: { one: "Vil du fjerne {n} sett tittel fra listen?", other: "Vil du fjerne {n} sette titler fra listen?" },
 
     playbackInfo: "Avspillingsinfo",
     playbackInfoDesc: "Legger til en knapp i avspilleren som viser hvordan tittelen spilles av (direkte eller konvertert, kodek, bithastighet).",

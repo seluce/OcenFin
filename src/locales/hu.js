@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "Lejátszási lista átnevezése",
     deletePlaylist: "Lejátszási lista törlése",
     deletePlaylistConfirm: "Véglegesen törlöd ezt a lejátszási listát?",
+    removeWatched: "Megnézettek eltávolítása",
+    removeWatchedConfirm: { one: "{n} megnézett cím eltávolítása a listáról?", other: "{n} megnézett cím eltávolítása a listáról?" },
 
     playbackInfo: "Lejátszási információ",
     playbackInfoDesc: "Gombot ad a lejátszóhoz, amely megmutatja, hogyan megy a cím (közvetlenül vagy átkódolva, kodek, bitráta).",

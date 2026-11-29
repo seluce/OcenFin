@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "재생목록 이름 변경",
     deletePlaylist: "재생목록 삭제",
     deletePlaylistConfirm: "이 재생목록을 영구적으로 삭제할까요?",
+    removeWatched: "본 작품 제거",
+    removeWatchedConfirm: { other: "본 작품 {n}개를 목록에서 제거할까요?" },
 
     playbackInfo: "재생 정보",
     playbackInfoDesc: "작품이 어떻게 재생되는지(직접 또는 변환, 코덱, 비트레이트) 보여 주는 버튼을 플레이어에 추가합니다.",

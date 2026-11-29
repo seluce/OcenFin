@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "Redenumește playlistul",
     deletePlaylist: "Șterge playlistul",
     deletePlaylistConfirm: "Ștergi definitiv acest playlist?",
+    removeWatched: "Elimină vizionatele",
+    removeWatchedConfirm: { one: "Elimini {n} titlu vizionat din listă?", few: "Elimini {n} titluri vizionate din listă?", other: "Elimini {n} de titluri vizionate din listă?" },
 
     playbackInfo: "Informații despre redare",
     playbackInfoDesc: "Adaugă în player un buton care arată cum este redat titlul (direct sau convertit, codec, bitrate).",

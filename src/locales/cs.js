@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "Přejmenovat playlist",
     deletePlaylist: "Smazat playlist",
     deletePlaylistConfirm: "Trvale smazat tento playlist?",
+    removeWatched: "Odebrat zhlédnuté",
+    removeWatchedConfirm: { one: "Odebrat {n} zhlédnutý titul ze seznamu?", few: "Odebrat {n} zhlédnuté tituly ze seznamu?", other: "Odebrat {n} zhlédnutých titulů ze seznamu?" },
 
     playbackInfo: "Informace o přehrávání",
     playbackInfoDesc: "Přidá do přehrávače tlačítko, které ukáže, jak se titul přehrává (přímo nebo převedený, kodek, datový tok).",

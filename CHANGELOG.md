@@ -27,6 +27,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   playlist or your watchlist; "Play all" and "Shuffle" then play what is left.
 - **The card menu in the search.** Holding OK on a search result opens the same menu as everywhere else, to mark it
   watched, make it a favourite or add it to a list.
+- **"Go to the show" in the card menu.** An episode's or a season's menu, in Continue watching for example, opens its
+  series' page directly; Back returns to the card.
+- **Clear out what you have watched.** In a playlist's or your watchlist's edit mode, one button removes every title
+  you have already seen, after asking.
+- **A heart for collections.** A collection's page marks it as a favourite, like a person's page does.
 
 ### Changed
 

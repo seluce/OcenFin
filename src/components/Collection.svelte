@@ -10,8 +10,8 @@
 
 <script>
   import { tick, onDestroy, untrack } from 'svelte';
-  import { i18n } from '../i18n.svelte.js';
-  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount, LIST_MAX } from '../utils.js';
+  import { i18n, plural } from '../i18n.svelte.js';
+  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount, setFavorite, LIST_MAX } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { buildPlayQueue } from '../playback.js';
   import { watchlist, WATCHLIST_NAME } from '../watchlist.svelte.js';
@@ -174,6 +174,33 @@
     } catch { /* stays permissive — a refusal is still reported */ }
   }
 
+  // A collection's heart (§179), as the person page has one: favourite collections have their own row in the favourites,
+  // and only the card menu could set it. Shown at once from the card that opened the page, then as the server has it —
+  // a card the home screen kept can be older (the same request playlists ask for their rights). Into that card too, as
+  // the person page does (§170): opened from the favourites, a collection taken out here is gone from the page Back shows.
+  // Not for playlists: nothing in the app lists favourite playlists.
+  let isBoxSet = $derived(collection?.Type === 'BoxSet');
+  let fav = $state(false);
+  let favEdits = 0;
+  async function loadFavorite(id) {
+    const edits = favEdits;
+    try {
+      const r = await fetch(`${session.serverUrl}/Items/${id}?UserId=${selectedUser.Id}`, { headers: authHeaders() });
+      const d = r.ok ? await r.json() : null;
+      if (d && id === loadedId && favEdits === edits) fav = !!d.UserData?.IsFavorite;
+    } catch { /* the card's state stays */ }
+  }
+  function markFav(col, on) {
+    if (col === collection) fav = on;
+    if (col.UserData) col.UserData.IsFavorite = on; else col.UserData = { IsFavorite: on };
+  }
+  async function toggleFavorite() {
+    favEdits++;
+    const col = collection, next = !fav;
+    markFav(col, next);
+    if (!(await setFavorite(col.Id, selectedUser.Id, next))) markFav(col, !next);
+  }
+
   async function loadCollection() {
     // Guard against a superseded load: opening a second collection while the first is still
     // fetching would otherwise show the slower response's items under the newer title.
@@ -192,7 +219,10 @@
     failed    = false;
     steps.reset();
     playlistEditMode = false; confirmDeletePlaylist = false; renamingPlaylist = false; editFailed = false; playFailed = false;
+    confirmRemoveWatched = false; watchedFailed = false;
     if (collection.Type === 'Playlist') loadPlaylistRights(myId);
+    fav = !!collection.UserData?.IsFavorite;
+    if (collection.Type === 'BoxSet') loadFavorite(myId);
     if (hit) land();
     // Playlists via their own endpoint (reliable + in list order),
     // collections/BoxSets via ParentId — WITHOUT SortBy: a BoxSet lists in its own order (release date
@@ -317,6 +347,45 @@
     } catch (e) { console.warn('[OcenFin] remove error', e); editRollback(before); }
   }
 
+  // "Remove watched" (§179): the watchlist is the big pot and keeps what was watched (FAQ) — "Unplayed" only hides it,
+  // and clearing it out took one press per entry, three buttons across each. Asked first, in place, as deleting the
+  // playlist is; then gone at once, and back if the server refused (what it took stays gone). Watched as everywhere in
+  // the app: the entry's own mark — a series kept in the watchlist is its one episode there (watchlist.svelte.js), the
+  // home screen's row lets it go then too. Asked 100 at a time: 1000 entry ids are 33 kB of address, past what a
+  // server or proxy reads (Kestrel: 8 kB).
+  let watchedEntries = $derived(present.filter(i => i.UserData?.Played && i.PlaylistItemId));
+  let confirmRemoveWatched = $state(false);
+  let watchedFailed = $state(false);
+  async function removeWatched() {
+    const gone = watchedEntries.map(i => i.PlaylistItemId), id = collection.Id, had = present.length;
+    if (!gone.length) return;
+    const before = items, taken = new Set(), going = new Set(gone);
+    editFailed = false; watchedFailed = false; confirmRemoveWatched = false;
+    items = items.filter(i => !going.has(i.PlaylistItemId));
+    keepEdit();
+    tick().then(() => editBtn?.focus());   // the confirmation and the button go — Done, at the top, takes it
+    let ok = true;
+    for (let at = 0; at < gone.length && ok; at += 100) {
+      const part = gone.slice(at, at + 100);
+      try {
+        const res = await fetch(`${session.serverUrl}/Playlists/${id}/Items?EntryIds=${part.join(',')}`,
+          { method: 'DELETE', headers: authHeaders() });
+        if (res.ok) part.forEach(e => taken.add(e));
+        else { console.warn('[OcenFin] remove watched failed', res.status); ok = false; }
+      } catch (e) { console.warn('[OcenFin] remove watched error', e); ok = false; }
+    }
+    if (!ok && id === loadedId) {
+      items = before.filter(i => !taken.has(i.PlaylistItemId));
+      keepEdit();
+      watchedFailed = true;
+    }
+    onChildCountChanged?.(id, had - taken.size);   // after the requests: the watchlist's mirror asks the server again
+  }
+  function endRemoveWatched() {
+    confirmRemoveWatched = false;
+    tick().then(() => editList?.querySelector('[data-remove-watched]')?.focus());
+  }
+
   // Delete the whole playlist (inline confirmation in edit mode).
   async function deletePlaylist() {
     if (collection.Type !== 'Playlist') return;
@@ -373,12 +442,14 @@
   let editRows = $derived(playlistEditMode ? (editSteps.slice([{ items: present }])[0]?.items ?? []) : []);
   function toggleEditMode() {
     playlistEditMode = !playlistEditMode; confirmDeletePlaylist = false; renamingPlaylist = false;
+    confirmRemoveWatched = false; watchedFailed = false;
     editSteps.reset();
     if (playlistEditMode) editSteps.grow(() => present.length);
   }
 
   // Back key: first unwind the edit states, then (false) → App navigates back.
   export function handleBackKey() {
+    if (confirmRemoveWatched)  { endRemoveWatched(); return true; }
     if (renamingPlaylist)      { endRename();        return true; }
     if (confirmDeletePlaylist) { endDeleteConfirm(); return true; }
     if (playlistEditMode)      { endEditMode();      return true; }
@@ -416,6 +487,13 @@
       class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-2 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
       {i18n.t.back}
     </button>
+    {#if isBoxSet}
+      <button onclick={toggleFavorite} {@attach hint()} aria-label={fav ? i18n.t.removeFavorite : i18n.t.addFavorite}
+        class="w-10 h-10 rounded-lg focus:outline-none focus:ring-4 focus:ring-white transition-colors flex items-center justify-center
+               {fav ? 'bg-red-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700 focus:bg-gray-700'}">
+        <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M11.645 20.91l-.007-.003-.022-.012a15.247 15.247 0 01-.383-.218 25.18 25.18 0 01-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0112 5.052 5.5 5.5 0 0116.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 01-4.244 3.17 15.247 15.247 0 01-.383.219l-.022.012-.007.004-.003.001a.752.752 0 01-.704 0z"/></svg>
+      </button>
+    {/if}
     {#if !isLoading && !playlistEditMode && (present.length > 1 || hidden)}
       <SortChips unseen={!!hidden} onUnseen={toggleUnseen} />
     {/if}
@@ -477,6 +555,31 @@
     </div>
   {:else if playlistEditMode}
     <div bind:this={editList} class="flex flex-col gap-2 pr-4 max-w-4xl">
+      <!-- "Remove watched" above the entries, where it is reached at once — rename and delete wait below all of them -->
+      {#if watchedEntries.length || watchedFailed}
+        <div class="flex items-center gap-4 flex-wrap mb-2">
+          {#if confirmRemoveWatched}
+            <span class="text-gray-200 font-semibold">{plural('removeWatchedConfirm', watchedEntries.length)}</span>
+            <button onclick={removeWatched}
+              class="px-6 py-3 rounded-lg font-bold bg-red-700 hover:bg-red-600 focus:bg-red-600 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              {i18n.t.remove}
+            </button>
+            <button onclick={endRemoveWatched} {@attach focusOnMount()}
+              class="px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              {i18n.t.cancel}
+            </button>
+          {:else if watchedEntries.length}
+            <button onclick={() => { watchedFailed = false; confirmRemoveWatched = true; }} data-remove-watched
+              class="flex items-center gap-3 px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              <svg class="w-5 h-5 text-green-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              {i18n.t.removeWatched}
+            </button>
+          {/if}
+          {#if watchedFailed && !confirmRemoveWatched}
+            <p class="text-red-400 text-sm font-semibold">{i18n.t.actionFailed}</p>
+          {/if}
+        </div>
+      {/if}
       {#if present.length > 0}
         {#each editRows as item, i (item.PlaylistItemId)}
           <div class="flex items-center gap-4 bg-gray-800/60 rounded-xl p-3">

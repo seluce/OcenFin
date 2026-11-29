@@ -1971,7 +1971,11 @@
     // Same split as returnFromDetails: Library restores itself, the self-focusing views (Details
     // among them, back onto the "Included in" card) take the id, and the dashboard is focused directly.
     if (collectionReturnView === 'search') searchRef?.restoreView();
-    else if (collectionReturnView === 'library') libraryRef?.restoreView();
+    else if (collectionReturnView === 'library') {
+      libraryRef?.restoreView();
+      // The collection's heart (§179), as returnFromDetails does for a title's: out of a favourites-filtered grid
+      if (currentCollection && libraryRef && !libraryRef.matchesStatusFilters(currentCollection)) libraryRef.removeItem(currentCollection.Id);
+    }
     else if (collectionReturnView === 'favorites' || collectionReturnView === 'collection'
              || collectionReturnView === 'details') {
       pendingCardFocusId = id; pendingCardScrollTop = sc;
@@ -2293,7 +2297,7 @@
     return playFromCard(item, el, nth, contextWanted(contextOpens), contextStarting);
   }
 
-  function contextOpenDetails(item) {
+  function contextOpenDetails(item, card = item) {
     // The card the menu was opened on is the way back — not the menu's own button, which
     // showItemDetails() would find focused (occurrence 0: Back landed on the FIRST copy of the title,
     // in Continue watching rather than the watchlist row it came from). The Library keeps its own
@@ -2301,11 +2305,19 @@
     const el = contextReturnEl, nth = contextReturnNth;
     contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;   // Details takes over the focus
     contextItem = null;
-    if (viewState === 'library') libraryRef?.rememberSpot(item, el);
-    if (viewState === 'search')  searchRef?.rememberSpot(item);
+    if (viewState === 'library') libraryRef?.rememberSpot(card, el);
+    if (viewState === 'search')  searchRef?.rememberSpot(card);
     showItemDetails(item);   // a playlist or collection opens as one instead — same correction there
     if (el && viewState === 'details')    { detailsReturnEl = el; detailsReturnNth = nth; detailsReturnScroll = scrollTopOf(el); }
     if (el && viewState === 'collection') { collectionReturnEl = el; collectionReturnNth = nth; collectionReturnScroll = scrollTopOf(el); }
+  }
+  // "Go to the show" on an episode's or a season's card (§179): the series' page, the way back still the CARD — its id,
+  // not the series': on the home screen the series can stand in another row too, and Back landed there. The title page
+  // loads the series from its id; with the Type its seasons go out together with it (Details' cardOf).
+  function contextOpenShow(item) {
+    if (!item?.SeriesId) return;
+    contextOpenDetails({ Id: item.SeriesId, Type: 'Series', Name: item.SeriesName || '' }, item);
+    if (viewState === 'details') detailsReturnId = item.Id;
   }
   // "Add to playlist" from the context menu → open AddToPicker (the focus-return ID stays
   // and only takes effect once the picker is also closed).
@@ -2428,7 +2440,9 @@
       // (favorite/watched toggles). If the item no longer matches the active status filter
       // (e.g. favorites filter on + favorite removed in Details), it's removed specifically from
       // the loaded list — instead of a full reload, so scroll position and focus are preserved.
-      if (currentDetailItem && libraryRef && !libraryRef.matchesStatusFilters(currentDetailItem)) {
+      // Only when the page was the card's own title — "go to the show" (§179) opened another one.
+      if (currentDetailItem && (!backId || currentDetailItem.Id === backId) && libraryRef
+          && !libraryRef.matchesStatusFilters(currentDetailItem)) {
         libraryRef.removeItem(currentDetailItem.Id);
       }
     } else if (detailsOrigin === 'favorites') {
@@ -2923,6 +2937,7 @@
       onChanged={onContextChanged}
       onProgressChanged={() => resumeStale = true}
       onOpenDetails={contextOpenDetails}
+      onOpenShow={contextOpenShow}
       onPlay={contextPlay}
       onAddToList={contextAddToList}
       onAddToCollection={contextAddToCollection}

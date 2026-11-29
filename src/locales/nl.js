@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "Afspeellijst hernoemen",
     deletePlaylist: "Afspeellijst verwijderen",
     deletePlaylistConfirm: "Deze afspeellijst definitief verwijderen?",
+    removeWatched: "Bekeken verwijderen",
+    removeWatchedConfirm: { one: "{n} bekeken titel uit deze lijst verwijderen?", other: "{n} bekeken titels uit deze lijst verwijderen?" },
 
     playbackInfo: "Afspeelinfo",
     playbackInfoDesc: "Voegt in de speler een knop toe die laat zien hoe de titel wordt afgespeeld (direct of omgezet, codec, bitrate).",

@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "Nimeä soittolista uudelleen",
     deletePlaylist: "Poista soittolista",
     deletePlaylistConfirm: "Poistetaanko tämä soittolista pysyvästi?",
+    removeWatched: "Poista katsotut",
+    removeWatchedConfirm: { one: "Poistetaanko {n} katsottu nimike listalta?", other: "Poistetaanko {n} katsottua nimikettä listalta?" },
 
     playbackInfo: "Toistotiedot",
     playbackInfoDesc: "Lisää soittimeen painikkeen, joka näyttää, miten nimike toistetaan (suoraan vai muunnettuna, koodekki, bittinopeus).",

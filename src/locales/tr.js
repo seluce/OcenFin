@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "Oynatma listesini yeniden adlandır",
     deletePlaylist: "Oynatma listesini sil",
     deletePlaylistConfirm: "Bu oynatma listesi kalıcı olarak silinsin mi?",
+    removeWatched: "İzlenenleri kaldır",
+    removeWatchedConfirm: { one: "İzlenen {n} içerik listeden kaldırılsın mı?", other: "İzlenen {n} içerik listeden kaldırılsın mı?" },
 
     playbackInfo: "Oynatma bilgisi",
     playbackInfoDesc: "Oynatıcıya, içeriğin nasıl oynatıldığını (doğrudan veya dönüştürülmüş, codec, bit hızı) gösteren bir düğme ekler.",

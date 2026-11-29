@@ -7,7 +7,7 @@
   import { hasEarlierEpisodes, markEarlierPlayed } from '../playback.js';
   import { onMount, onDestroy, untrack } from 'svelte';
 
-  let { item, userId, selectedUser, onChanged, onProgressChanged, onOpenDetails, onPlay, onAddToList, onAddToCollection, onPlayAll, onClose } = $props();
+  let { item, userId, selectedUser, onChanged, onProgressChanged, onOpenDetails, onPlay, onAddToList, onAddToCollection, onPlayAll, onOpenShow, onClose } = $props();
 
   // Play is the menu's first entry for anything that can be watched — the most common thing to do
   // with a card, and it was only reachable through the details page. A series or season plays its
@@ -91,6 +91,10 @@
     } catch (e) { console.warn('mark earlier episodes:', e?.message || e); earlier = null; }
   }
   function openDetails() { if (!armed) return; onOpenDetails?.(item); onClose?.(); }
+  // An episode's or a season's series (§179): from Continue watching or Up next it took the episode's page and then its
+  // series button. App keeps the card as the way back, as for "Details".
+  const canOpenShow = ['Episode', 'Season'].includes(untrack(() => item?.Type)) && !!untrack(() => item?.SeriesId);
+  function openShow() { if (!armed) return; onOpenShow?.(item); }
   // Play and "Play all" wait for App while it looks up what to play — a series' next episode, a playlist's queue (§177).
   // The entry dims meanwhile and takes no second press; App closes the menu when playback starts. Nothing could start
   // (App resolves false) → the entry says so in place, like "mark earlier", and OK tries again; a playlist with nothing
@@ -128,6 +132,7 @@
     reset: 'M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99',
     list: 'M3.75 6.75h10.5M3.75 12h10.5M3.75 17.25h6M18 14.25v6M15 17.25h6',
     folder: 'M12 10.5v6m3-3H9m4.06-7.19l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z',
+    show: 'M6 20.25h12m-7.5-3v3m3-3v3m-10.125-3h17.25c.621 0 1.125-.504 1.125-1.125V4.875c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125z',
   };
   const takeFocus = focusOnMount();   // the first entry takes focus — see the snippet
 </script>
@@ -149,10 +154,13 @@
   </button>
 {/snippet}
 
-<!-- A click on the darkening closes it too (pointer only); Back is handled on the window, above. -->
+<!-- A click on the darkening closes it too (pointer only); Back is handled on the window, above. At most as high as the
+     screen, scrolling in itself beyond (§179): an episode's menu has ten entries, and at UI size 120 a label that wraps
+     (eight languages wrap "mark earlier episodes") made it 1105 px — cut off at both ends, the focused first entry too.
+     Where it fits it looks as before: the frame's padding may still be used, only the screen's edge may not. -->
 <Dialog z="z-[90]" onBackdrop={onClose}>
 
-  <div class="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden ring-1 ring-white/10">
+  <div class="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100vh-0.5rem)] overflow-y-auto hide-scrollbar ring-1 ring-white/10">
     <!-- Header -->
     <div class="px-6 pt-6 pb-4 border-b border-white/10">
       <p class="text-xs uppercase tracking-wider text-gray-400 font-bold mb-1">{i18n.t.options}</p>
@@ -190,6 +198,9 @@
           {@render entry(addToCollection, i18n.t.addToCollection, ICON.folder)}
         {/if}
         {@render entry(openDetails, i18n.t.openDetails, ICON.info)}
+        {#if canOpenShow}
+          {@render entry(openShow, i18n.t.goToShow, ICON.show)}
+        {/if}
       {/if}
     </div>
   </div>

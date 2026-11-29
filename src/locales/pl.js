@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "Zmień nazwę playlisty",
     deletePlaylist: "Usuń playlistę",
     deletePlaylistConfirm: "Usunąć tę playlistę na stałe?",
+    removeWatched: "Usuń obejrzane",
+    removeWatchedConfirm: { one: "Usunąć {n} obejrzany tytuł z listy?", few: "Usunąć {n} obejrzane tytuły z listy?", many: "Usunąć {n} obejrzanych tytułów z listy?", other: "Usunąć {n} obejrzanego tytułu z listy?" },
 
     playbackInfo: "Informacje o odtwarzaniu",
     playbackInfoDesc: "Dodaje w odtwarzaczu przycisk, który pokazuje, jak odtwarzany jest tytuł (bezpośrednio czy po konwersji, kodek, bitrate).",

@@ -495,6 +495,8 @@ export default {
     renamePlaylist: "Renombrar lista de reproducción",
     deletePlaylist: "Eliminar lista de reproducción",
     deletePlaylistConfirm: "¿Eliminar esta lista de reproducción de forma permanente?",
+    removeWatched: "Quitar los vistos",
+    removeWatchedConfirm: { one: "¿Quitar {n} título visto de esta lista?", other: "¿Quitar {n} títulos vistos de esta lista?" },
 
     playbackInfo: "Información de reproducción",
     playbackInfoDesc: "Añade al reproductor un botón que muestra cómo se reproduce el título (directo o convertido, códec, tasa de bits).",
