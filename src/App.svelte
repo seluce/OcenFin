@@ -2267,6 +2267,7 @@
       detailsReturnNth    = nth;
       detailsReturnScroll = scrollTopOf(el);
       if (from === 'library') libraryRef?.rememberSpot(item, el);
+      if (from === 'search')  searchRef?.rememberSpot(item);    // Search restores itself, as from Details (§174)
     }
     startPlayback({ item: target, audioIndex: -1, subtitleIndex: -1 });
   }
@@ -2286,6 +2287,7 @@
     contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;   // Details takes over the focus
     contextItem = null;
     if (viewState === 'library') libraryRef?.rememberSpot(item, el);
+    if (viewState === 'search')  searchRef?.rememberSpot(item);
     showItemDetails(item);   // a playlist or collection opens as one instead — same correction there
     if (el && viewState === 'details')    { detailsReturnEl = el; detailsReturnNth = nth; detailsReturnScroll = scrollTopOf(el); }
     if (el && viewState === 'collection') { collectionReturnEl = el; collectionReturnNth = nth; collectionReturnScroll = scrollTopOf(el); }
@@ -2793,16 +2795,17 @@
         {/if}
 
         <!-- SEARCH stays mounted for the same reason as LIBRARY below: a trip into Details or a
-             person page would otherwise discard the query, up to 24 results, the 10 people AND the
+             person page would otherwise discard the query, up to 48 results, the 10 people AND the
              per-person count cache the component keeps — so coming back meant retyping and paying
-             two requests plus a count probe per person again. Opened FRESH from the menu it is
+             three requests plus a count probe per person again. Opened FRESH from the menu it is
              reset instead, because a search screen showing a two-day-old query reads as stale. -->
         {#if searchMounted}
           <div class="h-full w-full" class:hidden={viewState !== 'search'}>
             <ViewBoundary name="search" onBack={() => backToDashboard('search')} onRetried={refocusView} shown={viewState === 'search'}>
             <Search bind:this={searchRef} {selectedUser}
               onOpenDetails={(item) => showItemDetails(item)}
-              onOpenPerson={(person) => openPerson(person)} />
+              onOpenPerson={(person) => openPerson(person)}
+              onContextMenu={(item) => openContextMenu(item)} />
             </ViewBoundary>
           </div>
         {/if}

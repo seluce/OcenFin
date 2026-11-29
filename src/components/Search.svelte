@@ -1,12 +1,12 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray } from '../utils.js';
+  import { authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import PersonCard from './PersonCard.svelte';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick } from 'svelte';
 
-  let { selectedUser, onOpenDetails, onOpenPerson } = $props();
+  let { selectedUser, onOpenDetails, onOpenPerson, onContextMenu } = $props();
 
   // This view stays mounted for the whole session (see App.svelte), so a trip into Details or a
   // person page comes back to the same query, the same results and the same per-person cache
@@ -16,9 +16,14 @@
   let savedScroll = 0;
   let lastFocusedId = null;
   function leaveTo(fn, item) {
+    rememberSpot(item);
+    fn?.(item);
+  }
+  // Also called from App: the card menu's "Details" and "Play" leave from a card without going through leaveTo (§174),
+  // and Back then landed on the card of an earlier trip, or in the field.
+  export function rememberSpot(item) {
     savedScroll   = scrollEl?.scrollTop || 0;
     lastFocusedId = item?.Id ?? null;
-    fn?.(item);
   }
 
   // Called from App when the view is shown again after Details/a person page.
@@ -143,17 +148,24 @@
       }
     };
     try {
-      // Titles + people in parallel
-      const pItems = fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&searchTerm=${encodeURIComponent(query)}&Recursive=true&IncludeItemTypes=Movie,Series,Episode&Limit=24&Fields=Overview&ImageTypeLimit=1&SortBy=SortName&EnableTotalRecordCount=false`,
-        { headers: authHeaders() });
+      // Titles + people in parallel. The titles in TWO lists, as on the person page (§174): films and series, and the
+      // episodes — under one shared limit a term that hits many episodes crowded the films and series out. No Fields:
+      // the cards read none (Overview came along and was shown nowhere).
+      const base = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&searchTerm=${encodeURIComponent(query)}&Recursive=true` +
+        `&Limit=24&ImageTypeLimit=1&SortBy=SortName&EnableTotalRecordCount=false`;
+      const pTitles   = fetch(`${base}&IncludeItemTypes=Movie,Series`, { headers: authHeaders() });
+      const pEpisodes = fetch(`${base}&IncludeItemTypes=Episode`, { headers: authHeaders() });
       const pPeople = fetch(`${session.serverUrl}/Persons?searchTerm=${encodeURIComponent(query)}&Limit=10&userId=${selectedUser.Id}`,
         { headers: authHeaders() });
       pPeople.catch(() => {});   // awaited below — only so a failure before that is not reported as unhandled
-      const itemsRes = await pItems;
+      const [titlesRes, episodesRes] = await Promise.all([pTitles, pEpisodes]);
       if (stale()) return;
-      if (itemsRes.ok) {
-        const items = (await itemsRes.json()).Items || [];
+      // Both lists or none: films without the episodes would read as everything there is.
+      if (titlesRes.ok && episodesRes.ok) {
+        const [titles, eps] = await Promise.all([titlesRes.json(), episodesRes.json()]);
         if (stale()) return;
+        // Each list keeps its own type, so a title can never come twice — the rows are keyed by Id.
+        const items = [...(titles.Items || []).filter(r => r.Type !== 'Episode'), ...(eps.Items || []).filter(r => r.Type === 'Episode')];
         results = items;
         titlesOk = true;
         if (items.length) { people = []; show(); }   // the previous term's people must not linger below
@@ -161,7 +173,8 @@
 
       // People: keep only those that actually appear in the library.
       // Jellyfin's /Persons also returns names that don't appear in any own title —
-      // hence a quick count query per person (Limit=0 = only TotalRecordCount).
+      // hence a quick count query per person (Limit=0 = only TotalRecordCount). Episodes count too (§174): a guest
+      // role is credited on the episode alone, and the person page shows it — such a person was left out here.
       // Cache the result per person (lifetime = the open search view): while typing,
       // consecutive debounced searches mostly return the same people —
       // without a cache that's a full query burst each time. The title search is independent
@@ -174,7 +187,7 @@
           if (personHasTitles.has(p.Id)) return personHasTitles.get(p.Id) ? p : null;
           try {
             const c = await fetch(
-              `${session.serverUrl}/Items?UserId=${selectedUser.Id}&PersonIds=${p.Id}&Recursive=true&IncludeItemTypes=Movie,Series&Limit=0`,
+              `${session.serverUrl}/Items?UserId=${selectedUser.Id}&PersonIds=${p.Id}&Recursive=true&IncludeItemTypes=Movie,Series,Episode&Limit=0`,
               { headers: authHeaders() }
             );
             const has = c.ok ? ((await c.json()).TotalRecordCount || 0) > 0 : false;
@@ -237,7 +250,7 @@
              focus:outline-none placeholder-gray-500"
     />
     {#if query.length > 0}
-      <button onclick={reset} aria-label={i18n.t.clearSearch}
+      <button onclick={reset} aria-label={i18n.t.clearSearch} {@attach hint()}
         class="mr-4 shrink-0 w-14 h-14 rounded-full flex items-center justify-center text-gray-400
                hover:bg-gray-700 hover:text-white focus:bg-gray-700 focus:text-white
                focus:outline-none focus:ring-4 focus:ring-white transition-colors">
@@ -286,7 +299,8 @@
           {#each list as it (it.Id)}
             {@const img = getItemImageUrl(it, wide ? 'landscape' : 'portrait')}
             {@const sub = wide ? [it.SeriesName, episodeCode(it)].filter(Boolean).join(' · ') : getItemSubtitle(it)}
-            <button onclick={() => leaveTo(onOpenDetails, it)} data-item-id={it.Id} class="shrink-0 {wide ? 'w-80' : 'w-48'} scroll-m-4 group isolate focus:outline-none text-left">
+            <button onclick={() => leaveTo(onOpenDetails, it)} data-item-id={it.Id}
+              {@attach longPress()} onlongpress={() => onContextMenu?.(it)} class="shrink-0 {wide ? 'w-80' : 'w-48'} scroll-m-4 group isolate focus:outline-none text-left">
               <div class="{wide ? 'aspect-video' : 'aspect-[2/3]'} w-full bg-gray-800 rounded-lg overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">
                 {#if img}<img src={img} {@attach blurUp(itemBlurHash(it))} alt={it.Name} class="w-full h-full object-cover" loading="lazy" />{/if}
                 <CardStatus item={it} />

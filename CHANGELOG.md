@@ -25,6 +25,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   what you have already seen.
 - **"Unplayed" in collections and playlists.** Beside Back, it hides what you have already seen in a collection,
   playlist or your watchlist; "Play all" and "Shuffle" then play what is left.
+- **The card menu in the search.** Holding OK on a search result opens the same menu as everywhere else, to mark it
+  watched, make it a favourite or add it to a list.
 
 ### Changed
 
@@ -38,7 +40,7 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Names for the person page's buttons.** The heart and Share say what they do when selected, like the icon buttons
   on a title's page.
 - **Names for more buttons without text.** The playlist editing buttons, the accent colours, the menu's icon buttons,
-  the password eye and a few more now say what they do when selected.
+  the password eye, the search's clear button and a few more now say what they do when selected.
 - **Collections and playlists like the other pages.** Their headings are the size of the person page's and show how
   many titles each section holds.
 - **A screen that fails shows a message.** Instead of a half-built page it offers Retry and Back, and the error is
@@ -87,6 +89,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   is there as soon as that list opens, instead of appearing a moment later.
 - **A failed search says so.** When a search could not be done, the titles of the previous term stayed under the new
   one; it now says the search failed and offers Retry.
+- **Episodes no longer crowd out films in the search.** A term that matched many episodes could leave the films and
+  series out of the results; they are now looked up on their own.
+- **Guest stars in the search.** Someone who is in your library only as a guest in a series was left out of the people
+  found; they now show up.
 - **A library that fails to load says so.** It said the library was empty and could bring up "Server not reachable"
   while the server was fine; it now offers Retry.
 - **The home screen says when rows are missing.** If some rows could not be loaded, it now says so above the rest and
