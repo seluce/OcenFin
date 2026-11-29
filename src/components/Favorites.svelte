@@ -149,7 +149,9 @@
 
   // The card a return lands on: the title or person itself — or, taken out of the favourites on its page meanwhile, the
   // one now standing at its place (the next in its group, the previous at its end), at the offset left. It used to land
-  // on the first card, at the top of the page.
+  // on the first card, at the top of the page. The group's last one taken out (§180): its heading goes too, and the
+  // place is the next group's first card, at the page's end the previous group's last — it fell to the first card.
+  const GROUP_KEYS = [...TITLES.map(t => t.key), 'people'];
   function cardFor(id) {
     if (!id) return null;
     const hit = ordered.find(i => i.Id === id);
@@ -157,8 +159,12 @@
     const gone = items.find(i => i.Id === id);
     if (!gone) return null;
     const t = TITLES.find(t => t.type === gone.Type);   // none: a person (§170)
-    const group = groups.find(g => g.key === (t ? t.key : 'people'));
-    if (!group) return null;
+    const key = t ? t.key : 'people';
+    const group = groups.find(g => g.key === key);
+    if (!group) {
+      const rank = GROUP_KEYS.indexOf(key), rankOf = (g) => GROUP_KEYS.indexOf(g.key);
+      return groups.find(g => rankOf(g) > rank)?.items[0] || groups.findLast(g => rankOf(g) < rank)?.items.at(-1) || null;
+    }
     const list = t ? orderTitles([...group.items, gone], sort, nameOrder(t.type)) : [...group.items, gone].sort(byTitle);
     const at = list.indexOf(gone);
     return list[at + 1] || list[at - 1] || null;

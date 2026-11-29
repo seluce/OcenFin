@@ -252,14 +252,17 @@
   }
 
   // The card a return lands on: the title itself — or, taken out of the watchlist on its page meanwhile (§171), the one
-  // now standing at its place (the next in its group, the previous at its end), at the offset left.
+  // now standing at its place (the next in its group, the previous at its end), at the offset left. Its group's last one
+  // (§180): the next group's first card, at the end the previous group's last — it fell to the first card.
   function cardFor(id) {
     if (!id) return null;
     const hit = ordered.find(i => i.Id === id);
     if (hit) return hit;
     const at = items.findIndex(i => i.Id === id);
-    const group = at < 0 ? null : groups.find(g => GROUPS.find(t => t.key === g.key).has(items[at]));
-    if (!group) return null;
+    if (at < 0) return null;
+    const rank = GROUPS.findIndex(t => t.has(items[at])), rankOf = (g) => GROUPS.findIndex(t => t.key === g.key);
+    const group = groups.find(g => rankOf(g) === rank);
+    if (!group) return groups.find(g => rankOf(g) > rank)?.items[0] || groups.findLast(g => rankOf(g) < rank)?.items.at(-1) || null;
     const after = group.items.find(i => items.indexOf(i) > at);
     return after || group.items.findLast(i => items.indexOf(i) < at) || null;
   }
@@ -328,10 +331,10 @@
     if (!item?.PlaylistItemId) return;
     const before = items;
     editFailed = false;
-    const gap = present.findIndex(i => i.PlaylistItemId === item.PlaylistItemId);
+    const gap = present.findIndex(i => i.PlaylistItemId === item.PlaylistItemId), id = collection.Id;
     items = items.filter(i => i.PlaylistItemId !== item.PlaylistItemId);
     keepEdit();
-    onChildCountChanged?.(collection.Id, present.length);   // carry the overview tile (ChildCount) along
+    const left = present.length;
     // The pressed button dies with its row (measured: activeElement falls to <body>), and clearing
     // out several entries one after another is the normal way to use this list — so land on the row
     // that moved up into the gap, the last one if the last was removed, and on Edit once the list
@@ -341,9 +344,13 @@
       (rows[Math.min(gap, rows.length - 1)] || editBtn)?.focus();
     });
     try {
-      const res = await fetch(`${session.serverUrl}/Playlists/${collection.Id}/Items?EntryIds=${item.PlaylistItemId}`,
+      const res = await fetch(`${session.serverUrl}/Playlists/${id}/Items?EntryIds=${item.PlaylistItemId}`,
         { method: 'DELETE', headers: authHeaders() });
       if (!res.ok) { console.warn('[OcenFin] remove failed', res.status); editRollback(before); }
+      // The overview tile's ChildCount — and for the watchlist its mirror, which asks the server again: only now (§180).
+      // Called before the DELETE, that question could be answered first, with the entry still in: its bookmark stayed
+      // set and the home screen's row kept it until the next home load.
+      else onChildCountChanged?.(id, id === loadedId ? present.length : left);
     } catch (e) { console.warn('[OcenFin] remove error', e); editRollback(before); }
   }
 

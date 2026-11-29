@@ -124,6 +124,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   playback starts, says so in the menu when nothing can play, and Back meanwhile returns to the card.
 - **Play on a series page says when it fails.** If the next episode could not be found, Play did nothing; it now shows
   that it is working and says so beside the buttons, like Shuffle.
+- **Removed from the watchlist means removed.** A title taken out in the watchlist's edit mode could still count as
+  bookmarked for a while and flash up in the home screen's watchlist row.
+- **Back lands next door when a section empties.** Taking the last title of a section out of your favourites or your
+  watchlist on its page, Back now goes to the neighbouring card instead of the very first one.
 
 ## 2026.11.22
 
