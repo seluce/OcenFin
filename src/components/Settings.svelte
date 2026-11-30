@@ -616,7 +616,7 @@
         list.push({
           id,
           name: isEp ? (it.SeriesName || it.Name) : it.Name,
-          imageUrl: `${session.serverUrl}/Items/${id}/Images/Primary?tag=${tag}&fillHeight=300&quality=90&format=webp&ApiKey=${session.token}`,
+          imageUrl: `${session.serverUrl}/Items/${id}/Images/Primary?tag=${tag}&fillHeight=300&quality=90&format=webp`,
         });
         if (list.length >= AVATAR_ICON_KEYS.length) break;
       }

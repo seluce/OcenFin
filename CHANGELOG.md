@@ -17,6 +17,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   pictures further ahead, and a switched-off banner no longer loads pictures in the background.
 - **Quicker placeholders.** The blurred preview shown until a picture arrives is worked out several times faster, which
   leaves the TV more room at start and while scrolling.
+- **No sign-in key in picture addresses.** The screensaver and the profile-picture choice no longer add your sign-in
+  key to the addresses of pictures, so it no longer ends up in the server's logs.
 - **Profile pictures ready when switching.** Opening the profile menu, or Profile & Account in the settings, already
   loads the profile selection and its pictures, so they are there the moment it appears.
 - **Pictures ready before you scroll to them.** On the home screen, title pages, favourites, person pages, collections

@@ -629,7 +629,7 @@ export function initialColor(name) {
 
 // Renders an image (movie/series poster) center-cropped to a square into an avatar (PNG).
 // The image is fetched as a Blob and drawn via an ObjectURL → no canvas CORS taint,
-// so toDataURL works. imageUrl must contain the token (ApiKey parameter).
+// so toDataURL works. No token in imageUrl: Jellyfin serves pictures without sign-in (§187).
 export function renderImageAvatarPng(imageUrl, size = 256) {
   return new Promise((resolve, reject) => {
     fetch(imageUrl)
