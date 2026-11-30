@@ -11,7 +11,7 @@
   import { focusFromPointer } from '../spatialnav.js';
   import { startPlatformDiagnostics } from '../diag.js';
   import { APP_VERSION } from '../version.js';
-  import subPreviewArt from '../assets/subtitle-preview.svg';   // the subtitle preview's scene (§118)
+  import subPreviewArt from '../assets/subtitle-preview.webp';   // the subtitle preview's scene (§118, rastered §188)
   import { tick, onDestroy, onMount } from 'svelte';
 
   let {
@@ -840,11 +840,13 @@
   // The pane: a crop 50 % of the screen wide and 35 % high (the highest position with two lines at the largest
   // size ends at 33.4 %), at this scale. In vw/vh, not rem — it stands for the screen, whatever the interface size.
   const SUB_PANE_SCALE = 0.6;
-  // Behind the line: a scene drawn for it (src/assets/subtitle-preview.svg, CODE-HEALTH §118) — a coast at sunset,
-  // bright sky, glittering sea and surf right beside dark rock and posts, so every edge, background and colour shows
-  // what it does. A random backdrop of the library was often dark exactly where the line sits, and then showed no
-  // difference at all. The scene IS the crop the pane shows (960 × 378 of a 1920 × 1080 screen), drawn on the pane, not
-  // on the scaled screen. Decoded when the category opens, so the card opens with it (§117); `previewImg` keeps it.
+  // Behind the line: a scene drawn for it (CODE-HEALTH §118) — a coast at sunset, bright sky, glittering sea and surf
+  // right beside dark rock and posts, so every edge, background and colour shows what it does. A random backdrop of the
+  // library was often dark exactly where the line sits, and then showed no difference at all. The scene IS the crop the
+  // pane shows (the bottom 35 %, middle 50 % of the screen), drawn on the pane, not on the scaled screen. Shipped as a
+  // picture at the pane's own size, 576 × 227 (§188): as the SVG it is drawn in (.claude/subpreview-art/gen.py, then
+  // raster.mjs), its blur filters and film grain had to be rasterized when the FIRST card showed, and that card came
+  // late. Decoded when the category opens, so the card opens with it (§117); `previewImg` keeps it.
   const SUB_PREVIEW_BG = `url("${subPreviewArt}") center bottom / cover no-repeat #1e293b`;
   let previewImg = null;
   $effect(() => {
