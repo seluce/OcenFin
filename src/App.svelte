@@ -1231,8 +1231,7 @@
   // answers [] — a fresh array each time (see the latch above).
   const profilePics = new Map();   // url → Image
   function preloadProfiles() {
-    // the Login chunk too, should it not be loaded yet (today the start loads it behind the splash, §183); a failure
-    // shows where the picker is drawn, as before
+    // the Login chunk too: an auto-login start no longer loads it (§184); a failure shows where the picker is drawn
     lazyLogin().catch(() => {});
     for (const u of users) {
       const url = userImageUrl(u);
@@ -1636,6 +1635,9 @@
     pinFocus.cancel();
     pinAsk = { lock: true, mode: 'check', user: selectedUser, reason: i18n.t.pinWhyStart,
                onDone: unlockProfile, onCancel: () => lockSwitch(false), onForgot: () => lockSwitch(true) };
+    // both ways out but the PIN lead to the profile picker: its chunk (no longer loaded by the start, §184) and the
+    // pictures of the profiles known by now — after switching on the background list has not come yet
+    preloadProfiles();
     return true;
   }
   function unlockProfile() {
@@ -2669,11 +2671,12 @@
 
   <!-- ============================================================
        PHASE: LOGIN — server selection + profile selection.
-       Lazy-loaded: the auto-login path never touches the chunk.
+       Lazy-loaded, and only once the start has decided (!initializing, §184): appPhase starts as 'servers', so behind
+       the splash this branch used to fetch and run the Login chunk on every start, auto-login included.
        Flow state/logic live entirely in components/Login.svelte;
        App keeps session/selectedServer/users/savedServers/savedTokens.
   ============================================================ -->
-  {#if appPhase === 'servers' || appPhase === 'users'}
+  {#if !initializing && (appPhase === 'servers' || appPhase === 'users')}
     {#await lazyLogin()}
       <div class="h-full flex items-center justify-center"><div class="w-14 h-14 border-4 border-white/25 border-t-white rounded-full animate-spin"></div></div>
     {:then Login}

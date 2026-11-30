@@ -9,6 +9,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the
   focused row, and the ones scrolled past are skipped, so after holding ▼ the screen fills almost at once.
+- **Quicker start.** When OcenFin signs in by itself, it no longer loads the sign-in screens in the background, so the
+  home screen is ready a little sooner.
 - **Profile pictures ready when switching.** Opening the profile menu, or Profile & Account in the settings, already
   loads the profile selection and its pictures, so they are there the moment it appears.
 
