@@ -11,6 +11,12 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   focused row, and the ones scrolled past are skipped, so after holding ▼ the screen fills almost at once.
 - **Quicker start.** When OcenFin signs in by itself, it no longer loads the sign-in screens in the background, so the
   home screen is ready a little sooner.
+- **Fewer requests at start.** Home-screen rows you have switched off are no longer asked for, and the single
+  "Because you watched" row of the default setting asks the server once instead of twice.
+- **Banner and rows first.** On the very first start the home rows and the banner's picture now load before the
+  pictures further ahead, and a switched-off banner no longer loads pictures in the background.
+- **Quicker placeholders.** The blurred preview shown until a picture arrives is worked out several times faster, which
+  leaves the TV more room at start and while scrolling.
 - **Profile pictures ready when switching.** Opening the profile menu, or Profile & Account in the settings, already
   loads the profile selection and its pictures, so they are there the moment it appears.
 - **Pictures ready before you scroll to them.** On the home screen, title pages, favourites, person pages, collections

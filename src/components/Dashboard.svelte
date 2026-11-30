@@ -264,7 +264,8 @@
 
   // Start the rotation for the already-set heroItems (shared by "For You" and the fallback).
   function startHeroRotation() {
-    if (!alive) return;
+    // Switched off, the banner does not rotate unseen: every turn asked for the next 1920 backdrop (§186).
+    if (!alive || !showHero) return;
     heroIndex = (myCache?.heroIndex ?? 0) % Math.max(heroItems.length, 1);
     if (myCache) myCache.heroIndex = 0;   // once — a later visit starts at the beginning again
     prevHeroIndex = -1;
@@ -275,7 +276,11 @@
     // Rotates with "Reduce animations" too, as a plain cut: what costs is the crossfade, and that
     // setting zeroes it with every other transition; the swap alone is one paint per 8 s (§61).
     if (heroItems.length > 1) {
-      preloadHero(1);   // preload the next image
+      // The next slide's picture once the one on screen is in (§186): asked together, the two 1920 backdrops shared the
+      // line, and the banner's first picture came later. Same URL as the banner's <img>: one request, not two.
+      const shown = getHeroBackdrop(heroItems[heroIndex]);
+      if (shown) { const img = new Image(); img.onload = img.onerror = () => { if (alive) preloadHero((heroIndex + 1) % heroItems.length); }; img.src = shown; }
+      else preloadHero((heroIndex + 1) % heroItems.length);
       heroTimer = setInterval(() => {
         if (heroHasFocus || !heroFull) return;   // held while you are on it, and while it is not whole
         prevHeroIndex = heroIndex;
@@ -301,7 +306,7 @@
   // New-additions fallback: newest movies/series with a backdrop, random. Kicks in when "For You"
   // had no/too thin a signal (new profile, empty genres) or the fetch failed.
   function buildHero() {
-    if (heroBuilt || heroForYouPending) return;   // already built OR "For You" is still deciding
+    if (heroBuilt || heroForYouPending || !showHero) return;   // already built OR "For You" is still deciding OR off
     const inProgress = heroInProgressSet();
     const pool = [...latestMovies, ...latestSeries]
       .filter(i => i.BackdropImageTags?.length > 0 && !inProgress.has(i.Id));
@@ -355,7 +360,7 @@
       const opts = { headers: authHeaders() };
       const [rRes, rNext] = await Promise.all([
         fetch(`${session.serverUrl}/UserItems/Resume?UserId=${uId}&MediaTypes=Video&Limit=${ROW_LIMIT}&Fields=${FIELDS}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts),
-        fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${FIELDS}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts),
+        showNextUp ? fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${FIELDS}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts) : noRow(),
       ]);
       // An error answer must not empty the rows — it parsed as "no items" and went into the cache.
       if (!rRes.ok || !rNext.ok) { console.warn('dashboard refresh: HTTP', rRes.status, rNext.status); return; }
@@ -386,24 +391,25 @@
 
   // Recommendations: seeds from recently watched items, then /Items/{id}/Similar.
   // Best practice: shown right in the dashboard, no separate tab.
-  async function loadRecommendations(uId, opts, fields, cache, pPlayed) {
+  async function loadRecommendations(uId, opts, fields, cache, pPlayed, n) {
     try {
       const seeds = await pPlayed;   // the hook: recently played movies/series
       if (!seeds) return;
 
-      // Up to two rows of similar titles (cached). Depending on the
-      // setting, 1 or 2 are rendered — so switching feels instant without a reload.
-      // Both Similar lookups in parallel — they are independent, so there is no reason to pay
-      // two sequential server round trips (the Similar endpoint is one of the slower ones).
-      const picked = seeds.slice(0, 2);
-      const results = await Promise.all(picked.map(seed =>
+      // As many lookups as rows are shown (§186). Both used to go out for the one row of the default setting, so that
+      // switching to two showed at once — one of the server's slower requests on every start, for a row nobody saw;
+      // switching now loads the home screen afresh (cacheCovers). Two rows: both in parallel, they are independent.
+      // One row: the second seed only as a stand-in when the first brings too few titles (rare, one round trip more).
+      const similar = (seed) =>
         fetch(`${session.serverUrl}/Items/${seed.Id}/Similar?userId=${uId}&limit=${ROW_LIMIT}&Fields=${fields}`, opts)
-          .then(r => r.json()).then(d => d.Items || []).catch(() => [])
-      ));
+          .then(r => r.json()).then(d => d.Items || []).catch(() => []);
       const rows = [];
       // seedId is the row's key: two recently watched titles can share a name (a remake, a film and
       // a series called "Fargo"), and a duplicate key makes Svelte abort the whole render.
-      picked.forEach((seed, i) => { if (results[i].length >= 4) rows.push({ seedId: seed.Id, seedTitle: seed.Name, items: results[i] }); });
+      const add = (seed, items) => { if (items.length >= 4) rows.push({ seedId: seed.Id, seedTitle: seed.Name, items }); };
+      const picked = seeds.slice(0, 2);
+      if (n >= 2) { const results = await Promise.all(picked.map(similar)); picked.forEach((seed, i) => add(seed, results[i])); }
+      else for (const seed of picked) { add(seed, await similar(seed)); if (rows.length) break; }
       recommendations = rows;
       cache.recommendations = rows;
     } catch { /* recommendations are optional */ }
@@ -479,13 +485,29 @@
     } catch { /* storage full or off — the next load takes the old chain */ }
   }
 
+  // What a load asks for, by the settings (§186): a row switched off asks nothing — its request used to go out anyway.
+  // What rows share stays: the played list feeds the banner AND the recommendations, "recently added" its rows AND the
+  // banner's fallback. Recommendations: one lookup per shown row. Kept with the cache, so a visit served from it after a
+  // row was switched on (Settings unmounts the home screen) loads afresh instead of showing that row empty.
+  function askedRows() {
+    return { nextUp: showNextUp, latest: showLatest || showHero, history: showHistory, collections: showCollections,
+             hero: showHero, recs: showRecommendations ? (recommendationRows >= 2 ? 2 : 1) : 0 };
+  }
+  // A row switched off answers as an empty list without asking: the code that reads the answers stays one path.
+  const noRow = () => Promise.resolve({ ok: true, json: () => ({}) });
+  function cacheCovers(a) {
+    const w = askedRows();
+    return !!a && (!w.nextUp || a.nextUp) && (!w.latest || a.latest) && (!w.history || a.history)
+      && (!w.collections || a.collections) && (!w.hero || a.hero) && a.recs >= w.recs;
+  }
+
   async function loadDashboardData() {
     // Fire-and-forget re-sync: picks up Played changes made outside the watchlist flows
     // (e.g. marked as watched via the context menu) so the row hides them reliably.
     refreshWatchlist();
     heroBuilt = false;   // rebuild per load
     // Cache hit: load from cache immediately, no network
-    if (apiCache.dashboard) {
+    if (apiCache.dashboard && cacheCovers(apiCache.dashboard.asked)) {
       const cache = myCache = apiCache.dashboard;
       const rowsFromCache = () => {
         ({ libraries, continueWatching, nextUp, latestMovies, latestSeries, recentlyWatched, recommendations } = cache);
@@ -541,20 +563,22 @@
       // watching with a play button that did nothing (§66). Jellyfin's own row asks the same; Video
       // and not Movie,Episode, so a half-watched extra still comes back.
       const pResume       = fetch(`${session.serverUrl}/UserItems/Resume?UserId=${uId}&MediaTypes=Video&Limit=${ROW_LIMIT}&Fields=${fields}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts);
-      heroForYouPending = true;
+      const asked = askedRows();   // rows switched off ask nothing (§186)
+      const none = noRow();
+      heroForYouPending = asked.hero;
       // The hero leaves out what Continue watching shows, so it is built only once that row is known. With the pool
       // now often back first (kept genres) it would have taken a half-watched title along; before, the seeds' round
       // trip merely happened to outlast Resume. Costs nothing on screen: the banner shows with the rows anyway.
-      const pPlayed     = loadRecentlyPlayed(uId, opts);   // shared by the hero and the recommendations
-      const pHeroForYou = loadHeroForYou(uId, opts, pPlayed)
+      const pPlayed     = asked.hero || asked.recs ? loadRecentlyPlayed(uId, opts) : Promise.resolve(null);   // shared by the hero and the recommendations
+      const pHeroForYou = !asked.hero ? Promise.resolve() : loadHeroForYou(uId, opts, pPlayed)
         .then(pool => pResumeKnown.then(() => pool))
         .then(pool => { heroForYouPending = false; if (!heroBuilt && !applyHeroPool(pool)) buildHero(); })
         .catch(() => { heroForYouPending = false; if (!heroBuilt) buildHero(); });
       // Derive recommendations ("Because you watched X") from recently watched — independent of
       // Views/Resume, so it also goes out before the await.
-      const cache = myCache = { libraries: [], continueWatching: [], nextUp: [], latestMovies: [], latestSeries: [], recentlyWatched: [], recommendations: [], collections: [], heroItems: [], answered: {} };
-      const pRecs = loadRecommendations(uId, opts, fields, cache, pPlayed).then(() => answer('recommendations'));
-      const pNextUp       = fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${fields}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts);
+      const cache = myCache = { libraries: [], continueWatching: [], nextUp: [], latestMovies: [], latestSeries: [], recentlyWatched: [], recommendations: [], collections: [], heroItems: [], answered: {}, asked };
+      const pRecs = (asked.recs ? loadRecommendations(uId, opts, fields, cache, pPlayed, asked.recs) : Promise.resolve()).then(() => answer('recommendations'));
+      const pNextUp       = asked.nextUp ? fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${fields}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts) : none;
       // Both "recently added" rows ask by DateCreated rather than through /Items/Latest. Measured
       // against a real library, that endpoint answers in 504 ms for Movie but 9951 ms for Series —
       // same endpoint, same fields — and neither dropping the fields nor GroupItems=false changes it
@@ -573,13 +597,13 @@
       const latestQuery = (type) =>
         `${session.serverUrl}/Items?UserId=${uId}&IncludeItemTypes=${type}&Recursive=true` +
         `&SortBy=DateCreated&SortOrder=Descending&Limit=${ROW_LIMIT}&Fields=${HERO_FIELDS}&ImageTypeLimit=1&EnableTotalRecordCount=false`;
-      const pLatestMovies = fetch(latestQuery('Movie'), opts);
-      const pLatestSeries = fetch(latestQuery('Series'), opts);
+      const pLatestMovies = asked.latest ? fetch(latestQuery('Movie'), opts) : none;
+      const pLatestSeries = asked.latest ? fetch(latestQuery('Series'), opts) : none;
       // History: recently watched movies/episodes. Fetch more (40), since series are then
       // collapsed to one entry each (buffer for a good mix).
-      const pHistory      = fetch(`${session.serverUrl}/Items?UserId=${uId}&SortBy=DatePlayed&SortOrder=Descending&Filters=IsPlayed&IncludeItemTypes=Movie,Episode&Recursive=true&Limit=40&Fields=${fields}&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts);
+      const pHistory      = asked.history ? fetch(`${session.serverUrl}/Items?UserId=${uId}&SortBy=DatePlayed&SortOrder=Descending&Filters=IsPlayed&IncludeItemTypes=Movie,Episode&Recursive=true&Limit=40&Fields=${fields}&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts) : none;
       // Collections (BoxSets)
-      const pCollections  = fetch(`${session.serverUrl}/Items?UserId=${uId}&IncludeItemTypes=BoxSet&Recursive=true&SortBy=SortName&Fields=ChildCount&ImageTypeLimit=1&Limit=50&EnableTotalRecordCount=false`, opts);
+      const pCollections  = asked.collections ? fetch(`${session.serverUrl}/Items?UserId=${uId}&IncludeItemTypes=BoxSet&Recursive=true&SortBy=SortName&Fields=ChildCount&ImageTypeLimit=1&Limit=50&EnableTotalRecordCount=false`, opts) : none;
 
       // Priority: Views + Resume → release the UI immediately
       const [resViews, resResume] = await Promise.all([pViews, pResume]);

@@ -1217,7 +1217,28 @@ export function probeBrowserCodecs() {
 const B83 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~';
 function b83(str) { let v = 0; for (const c of str) v = v * 83 + B83.indexOf(c); return v; }
 function sRGBtoLin(v) { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }
-function linToSRGB(v) { const x = Math.max(0, Math.min(1, v)); return x <= 0.0031308 ? Math.round(x * 12.92 * 255 + 0.5) : Math.round((1.055 * x ** (1 / 2.4) - 0.055) * 255 + 0.5); }
+// Linear light → sRGB level by table, not by formula (2026-11-30, CODE-HEALTH §186): every pixel channel ran a power
+// (`x ** (1/2.4)`), 3072 per placeholder, the start's busiest JavaScript line. SRGB_UP[k] is the smallest value that
+// still gives level k under the formula (`level` below, kept as it was — including its rounding, which makes 0 level 1),
+// found from the formula's inverse and settled to the exact double; SRGB_AT[b] is the level at b/4096, at most one
+// threshold away. Same bytes as the formula — checked on 26 million values, ±1000 doubles around every threshold.
+let SRGB_UP = null, SRGB_AT = null;
+function srgbTables() {
+  const level = (x) => x <= 0.0031308 ? Math.round(x * 12.92 * 255 + 0.5) : Math.round((1.055 * x ** (1 / 2.4) - 0.055) * 255 + 0.5);
+  const f = new Float64Array(1), bits = new BigInt64Array(f.buffer);
+  const nudge = (x, d) => { f[0] = x; bits[0] += d; return f[0]; };   // the neighbouring double
+  SRGB_UP = new Float64Array(257); SRGB_UP[0] = -Infinity; SRGB_UP[256] = Infinity;
+  for (let k = 1; k < 256; k++) {
+    const lin = (k - 1) / (12.92 * 255);
+    let x = Math.min(1, lin <= 0.0031308 ? lin : (((k - 1) / 255 + 0.055) / 1.055) ** 2.4);
+    while (x > 0 && level(nudge(x, -1n)) >= k) x = nudge(x, -1n);
+    while (level(x) < k) x = nudge(x, 1n);
+    SRGB_UP[k] = x;
+  }
+  SRGB_AT = new Uint8Array(4097);
+  for (let b = 0, k = 0; b <= 4096; b++) { while (SRGB_UP[k + 1] <= b / 4096) k++; SRGB_AT[b] = k; }
+}
+function linToSRGB(v) { const x = v > 0 ? (v < 1 ? v : 1) : 0; let k = SRGB_AT[(x * 4096) | 0]; while (SRGB_UP[k + 1] <= x) k++; return k; }
 
 // Cosine basis tables for decodeBlurHash. The basis depends only on the pixel position and the
 // component index — never on the hash itself — so it is identical for every card and gets computed
@@ -1239,6 +1260,7 @@ function cosTable(size, n) {
 
 export function decodeBlurHash(hash, width = 32, height = 32, punch = 1) {
   if (!hash || hash.length < 6) return null;
+  if (!SRGB_AT) srgbTables();
   try {
     const sizeFlag = b83(hash[0]);
     const numY = Math.floor(sizeFlag / 9) + 1, numX = (sizeFlag % 9) + 1;

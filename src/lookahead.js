@@ -15,10 +15,19 @@
 // (`data-focus-grid="row"`, CLAUDE.md) is measured only where it is near: its lazy pictures stand together in document
 // order, left to right, so a binary search finds the first within reach and the walk stops at the first past it — a
 // title page's row of 150 episodes cost every press ~2 ms of measuring otherwise.
+// What is on screen goes first (§186): while a view says it is still building (`aria-busy="true"`, the home screen
+// holding its rows) or a picture marked `fetchpriority="high"` (the banner) is still loading, nothing is switched — at
+// most HOLD_MAX, should that picture never come; then the pass goes on until the page is quiet once. At the start the
+// pictures a screen ahead were asked for in the middle of the home screen's requests: on webOS 25's engine the rows
+// were complete ~30 ms later, the banner ~35 ms. Asked only when there is something to switch, so a press in the
+// library (no lazy pictures near) pays no document-wide query for it.
+const HOLD_MAX = 3000;
 export function lookahead() {
   return (box) => {
-    let frame = 0, later = 0;
+    let frame = 0, later = 0, held = 0;
     let list = null;   // the box's lazy pictures in document order; null = read again (its content changed)
+    const busy = () => box.querySelector('[aria-busy="true"]')
+      || [...box.querySelectorAll('img[fetchpriority="high"]')].some((img) => !img.complete);
     const pump = () => {
       later = 0;
       if (!list) list = [...box.querySelectorAll('img[loading="lazy"]')];
@@ -41,13 +50,22 @@ export function lookahead() {
         i = end;
       }
       if (!near.length) return;
+      if (busy()) {
+        if (!held) held = performance.now();
+        if (held > 0 && performance.now() - held < HOLD_MAX) {
+          box.addEventListener('load', ask, true);   // the banner's picture in: go on (load does not bubble — capture)
+          return;
+        }
+        held = -1;                                    // waited long enough: no more holding until the page is quiet
+      } else held = 0;
+      box.removeEventListener('load', ask, true);
       near.sort((x, y) => x[0] - y[0]);
       for (const [, img] of near) img.loading = 'eager';
       list = list.filter((img) => img.loading === 'lazy');
     };
     const ask = () => { if (!frame && !later) frame = requestAnimationFrame(() => { frame = 0; later = setTimeout(pump, 0); }); };
     const grown = new MutationObserver(() => { list = null; ask(); });
-    grown.observe(box, { childList: true, subtree: true });
+    grown.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
     box.addEventListener('scroll', ask, { capture: true, passive: true });
     box.addEventListener('focusin', ask);
     ask();
@@ -57,6 +75,7 @@ export function lookahead() {
       grown.disconnect();
       box.removeEventListener('scroll', ask, { capture: true });
       box.removeEventListener('focusin', ask);
+      box.removeEventListener('load', ask, true);
     };
   };
 }
