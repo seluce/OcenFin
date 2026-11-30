@@ -1,8 +1,7 @@
 <script>
   import { tick } from 'svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { isBackKey, focusOnMount, buildNavEntries, applyNavConfig } from '../utils.js';
-  import { session } from '../session.svelte.js';
+  import { isBackKey, focusOnMount, buildNavEntries, applyNavConfig, userImageUrl } from '../utils.js';
   import AppMark from './AppMark.svelte';
 
   let {
@@ -15,6 +14,7 @@
     navIcons = {},             // per-entry chosen icons {entryId: paletteKey}
     showLogo = true,           // logo at the top of the sidebar (setting, opt-out)
     onNavigate, onNavigateLibrary, onSwitchUser, onLogOutServer,   // callback props
+    onProfileMenu,             // the menu opened: App preloads the profile picker (preloadProfiles)
   } = $props();
 
   let isExpanded      = $state(false);
@@ -38,12 +38,6 @@
   function activate(entry) {
     if (entry.kind === 'library') onNavigateLibrary?.(entry.lib);
     else                          onNavigate?.(entry.target);
-  }
-
-  function getAvatarUrl(user) {
-    if (user?.PrimaryImageTag)
-      return `${session.serverUrl}/UserImage?UserId=${user.Id}&tag=${user.PrimaryImageTag}&format=webp`;
-    return null;
   }
 
   function handleFocusOut(e) {
@@ -113,13 +107,13 @@
   <!-- PROFILE BUTTON -->
   <button
     bind:this={profileButton}
-    onclick={(e) => { e.stopPropagation(); showProfileMenu = !showProfileMenu; }}
+    onclick={(e) => { e.stopPropagation(); showProfileMenu = !showProfileMenu; if (showProfileMenu) onProfileMenu?.(); }}
     class="group w-full px-5 mb-6 focus:outline-none flex items-center gap-4 relative"
   >
     <div class="w-14 h-14 shrink-0 rounded-full overflow-hidden border-4 border-transparent
                 group-focus:border-blue-500 shadow-md">
-      {#if getAvatarUrl(selectedUser)}
-        <img src={getAvatarUrl(selectedUser)} alt={i18n.t.profile} class="w-full h-full object-cover" />
+      {#if userImageUrl(selectedUser)}
+        <img src={userImageUrl(selectedUser)} alt={i18n.t.profile} class="w-full h-full object-cover" />
       {:else}
         <div class="w-full h-full bg-gray-700 flex items-center justify-center">
           <span class="text-xl font-bold">{selectedUser.Name?.[0] ?? '?'}</span>

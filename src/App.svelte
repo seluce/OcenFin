@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX } from './utils.js';
+  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -1223,6 +1223,26 @@
     } catch (e) { console.warn('[Server] could not load user list:', e); }
   }
 
+  // The profile picker, made ready while the way there is open — the profile menu, Settings' Profile & Account (§183):
+  // the profiles' pictures, which the picker asked for only once it was on screen, so they appeared a moment after it
+  // (measured: 3 of 4 tiles bare in its first frame). The Image objects stay, so the pictures stay in the browser's
+  // memory cache until the picker takes them (same URL, userImageUrl()); a few per server, emptied with it.
+  // Reads `users` but never fetches it: Settings calls this from an effect, and a server that hides its profiles
+  // answers [] — a fresh array each time (see the latch above).
+  const profilePics = new Map();   // url → Image
+  function preloadProfiles() {
+    // the Login chunk too, should it not be loaded yet (today the start loads it behind the splash, §183); a failure
+    // shows where the picker is drawn, as before
+    lazyLogin().catch(() => {});
+    for (const u of users) {
+      const url = userImageUrl(u);
+      if (!url || profilePics.has(url)) continue;
+      const img = new Image();
+      img.src = url;
+      profilePics.set(url, img);
+    }
+  }
+
   // ── Watch together: members & data basis ──────────────────────────────────
   function toggleSharedEnabled() {
     sharedProfile = { ...sharedProfile, enabled: !sharedProfile.enabled };
@@ -1744,6 +1764,7 @@
     handleSwitchUser();
     selectedServer    = null;
     users             = [];
+    profilePics.clear();
     appPhase          = 'servers';
   }
 
@@ -2712,6 +2733,7 @@
         onNavigateLibrary={(lib) => navigateToLibrary(lib, true)}
         onSwitchUser={handleSwitchUser}
         onLogOutServer={handleLogout}
+        onProfileMenu={preloadProfiles}
       />
 
       <div data-focus-group="main" data-enter-first-fresh class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative [scroll-padding-top:5rem]">
@@ -2769,6 +2791,7 @@
             onToggleSave={toggleCurrentUserSave}
             onSwitchUser={handleSwitchUser}
             onLogout={handleLogout}
+            onPreloadProfiles={preloadProfiles}
             onScreensaverChange={onScreensaverSettingsChange}
             onPreviewScreensaver={previewScreensaver}
             onReduceAnimationsChange={onReduceAnimationsChange}

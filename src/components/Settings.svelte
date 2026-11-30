@@ -3,7 +3,7 @@
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { isBackKey, focusOnMount, hint, tvKeyboard, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
-           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle } from '../utils.js';
+           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
   import { parental, ageLimit, isKidProfile, setPinOptions } from '../parentalpin.svelte.js';
@@ -34,7 +34,7 @@
                                                  //   → 'ok'|'needPassword'|'sameUser'|'offline'|'error'
     onSharedRemoveMember = () => {},
     // Callback props
-    onToggleSave, onSwitchUser, onLogout, onScreensaverChange, onPreviewScreensaver, onReduceAnimationsChange,
+    onToggleSave, onSwitchUser, onLogout, onPreloadProfiles, onScreensaverChange, onPreviewScreensaver, onReduceAnimationsChange,
     onDisplayChange, onReorderingChange, onProfileImageChanged, onPlaybackPrefsChange, onClearCache, onResetPrefs,
   } = $props();
 
@@ -744,6 +744,10 @@
 
   // Two-column navigation: pick the category on the left, content on the right (no long scrolling)
   let activeCategory = $state('appearance');
+  // Profile & Account ends in "Switch user" (not on an age-restricted profile): App makes the profile picker ready while
+  // it is open, as the sidebar's profile menu does. Tracks App's profile list through the call — one arriving later is
+  // preloaded too.
+  $effect(() => { if (activeCategory === 'security' && !restrictedProfile) onPreloadProfiles?.(); });
 
   // The style rows of Settings → Subtitles, one list: the template draws them from it and the preview card takes the
   // labels of "before" and "after" from it. `value` is the stored setting as the Player reads it.
@@ -1662,7 +1666,7 @@
             {#if hasEditedAvatar && avatarTab === 'recent' && avatarPoster}
               <img src={avatarPoster.imageUrl} alt={avatarPoster.name} class="w-full h-full object-cover" />
             {:else if !hasEditedAvatar && selectedUser?.PrimaryImageTag}
-              <img src="{session.serverUrl}/UserImage?UserId={selectedUser.Id}&tag={selectedUser.PrimaryImageTag}&format=webp" alt={i18n.t.profilePicture} class="w-full h-full object-cover" />
+              <img src={userImageUrl(selectedUser)} alt={i18n.t.profilePicture} class="w-full h-full object-cover" />
             {:else}
               <svg class="w-11 h-11 text-white" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d={AVATAR_ICONS[effectiveIcon]}/></svg>
             {/if}

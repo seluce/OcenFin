@@ -264,6 +264,13 @@ export function longPress(duration = 500) {
   };
 }
 
+// A profile's picture, null without one. ONE spelling for every place that shows it (sidebar, profile picker, PIN pad,
+// Settings): App preloads the picker's pictures while the way there is open (preloadProfiles()), and the browser finds
+// a picture in its cache only under the identical URL.
+export function userImageUrl(user) {
+  return user?.PrimaryImageTag ? `${session.serverUrl}/UserImage?UserId=${user.Id}&tag=${user.PrimaryImageTag}&format=webp` : null;
+}
+
 // Person image URL. The search (/Persons) returns ImageTags.Primary,
 // the cast (item.People) returns PrimaryImageTag — both fields are checked.
 export function personImageUrl(serverUrl, person) {
