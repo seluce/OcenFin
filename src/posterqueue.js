@@ -1,0 +1,89 @@
+// Posters of a long grid, asked for near the screen and nearest first (2026-11-30, CODE-HEALTH §182).
+// With loading="lazy" every poster a held ▼ passed was asked for, and the browser sends them in the order asked: after a
+// fast scroll the posters on screen waited behind a hundred others (measured with a slow server: 3.1 s before the first
+// of them went out, painted 30 ms after it arrived — the queue, not the decoding). Here a poster is asked for only near
+// the screen, at most FLY at a time — what Chromium sends at once to one HTTP/1.1 server — those on screen first, then
+// the ones ahead in the scrolling direction; one passed before its turn is not asked for until it comes back.
+// The grid's cards must be its DIRECT children in row order (like data-focus-grid), one poster each at most.
+// No IntersectionObserver: inside the library's scroll container it once failed to fire on the B4 (§39, item 3) — the
+// scroll event, which the library's paging fallback already relies on there, and the focus drive this instead.
+const FLY = 6;
+const STUCK_MS = 15000;   // a poster that never answers gives its place back (the request itself goes on)
+// What a poster shows until its turn: a transparent pixel, so its BlurHash (the <img>'s own background) shows through.
+// Without a src Chromium draws the broken-image icon and the alt text over it, with alt="" a silver 1 px frame.
+const WAITING = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+export function posterQueue(scrollerOf, gridOf) {
+  const urls = new WeakMap();   // img → its poster
+  const waiting = new Set();    // not asked for yet
+  const flying = new Map();     // asked for, not answered → its stuck timer
+  let next = [];                // the last pump's near posters not started yet, nearest first
+  let frame = 0, lastTop = 0, dir = 1;
+
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(pump); };
+  // the pixel's own late load event is not the poster's
+  const onEnd = (e) => { if (e.type === 'error' || !e.currentTarget.currentSrc.startsWith('data:')) land(e.currentTarget); };
+  function land(img) {
+    const t = flying.get(img);
+    if (t === undefined) return;
+    clearTimeout(t); flying.delete(img);
+    img.removeEventListener('load', onEnd); img.removeEventListener('error', onEnd);
+    // the next one at once, as the browser's own queue would — waiting for a frame cost the library's first screen
+    // 20–55 ms (12 posters, two rounds); a scroll since then has made a new list already
+    while (flying.size < FLY && next.length) { const n = next.shift(); if (waiting.has(n)) start(n); }
+    if (!next.length) schedule();
+  }
+  function start(img) {
+    waiting.delete(img);
+    flying.set(img, setTimeout(() => land(img), STUCK_MS));
+    img.addEventListener('load', onEnd); img.addEventListener('error', onEnd);
+    img.src = urls.get(img);
+  }
+  function pump() {
+    frame = 0;
+    if (!waiting.size) { next = []; return; }
+    const sc = scrollerOf(), grid = gridOf();
+    if (!sc || !grid || !sc.clientHeight) return;   // hidden (display:none): nothing is near the screen
+    const top = sc.scrollTop;
+    if (top !== lastTop) { dir = top > lastTop ? 1 : -1; lastTop = top; }
+    const R = sc.getBoundingClientRect(), H = R.height;
+    // a screen ahead in the scrolling direction, a quarter behind
+    const lo = R.top - H * (dir < 0 ? 1 : 0.25), hi = R.bottom + H * (dir > 0 ? 1 : 0.25);
+    const kids = grid.children;
+    // on screen, the focused row first and outward from it (the half-cut row at the top is not what is looked at);
+    // without focus in the grid (the pointer's wheel) the middle of the screen
+    const f = grid.contains(document.activeElement) ? document.activeElement.getBoundingClientRect() : null;
+    const mid = f ? (f.top + f.bottom) / 2 : (R.top + R.bottom) / 2;
+    // the first card reaching below lo: in rows, the cards' bottom edges never decrease
+    let a = 0, b = kids.length;
+    while (a < b) { const m = (a + b) >> 1; if (kids[m].getBoundingClientRect().bottom <= lo) a = m + 1; else b = m; }
+    const near = [];
+    for (let i = a; i < kids.length; i++) {
+      const r = kids[i].getBoundingClientRect();
+      if (r.top >= hi) break;
+      const img = kids[i].querySelector('img');
+      if (img && waiting.has(img)) near.push([r.bottom <= R.top ? R.top - r.bottom : r.top >= R.bottom ? r.top - R.bottom : 0, Math.abs((r.top + r.bottom) / 2 - mid), i, img]);
+    }
+    near.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
+    next = near.map(x => x[3]);
+    while (flying.size < FLY && next.length) start(next.shift());
+  }
+
+  return {
+    // {@attach posters.poster(url)} on the card's <img> (no src, no loading="lazy")
+    poster: (url) => (img) => {
+      if (!img.getAttribute('src')) img.src = WAITING;   // a new URL for a shown poster keeps the old one meanwhile
+      urls.set(img, url); waiting.add(img); schedule();
+      return () => {
+        waiting.delete(img);
+        if (flying.has(img)) { clearTimeout(flying.get(img)); flying.delete(img); img.removeEventListener('load', onEnd); img.removeEventListener('error', onEnd); schedule(); }
+      };
+    },
+    schedule,   // after a scroll, a focus change, or when the grid is shown again
+    destroy() {
+      cancelAnimationFrame(frame); frame = 0;
+      for (const t of flying.values()) clearTimeout(t);
+      flying.clear(); waiting.clear(); next = [];
+    },
+  };
+}

@@ -12,6 +12,7 @@
   import { getItemSubtitle, getItemImageUrl, backdropPreview, blurUp, itemBlurHash, longPress,
            focusOnMount, isBackKey, makeFocusReturn, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
   import Dialog from './Dialog.svelte';
+  import { posterQueue } from '../posterqueue.js';
   const FUNNEL_ICON = 'M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z';
 
   let {
@@ -746,6 +747,11 @@
     } catch { }
   }
 
+  // Posters near the screen and nearest first, at most what the browser sends at once (§182): with loading="lazy" a
+  // held ▼ queued every poster it passed, and the ones on screen came last.
+  const posters = posterQueue(() => libraryScrollContainer, () => libraryGrid);
+  $effect(() => () => posters.destroy());
+
   // ── Infinite-scroll attachments ─────────────────────────────
   function infiniteScroll(node) {
     const obs = new IntersectionObserver(
@@ -767,6 +773,7 @@
   // Keep the A-Z display in sync while scrolling (the topmost visible card determines the active letter).
   let scrollTimer;
   function handleLibraryScroll() {
+    posters.schedule();
     // Fallback for older Chromium (webOS 25 / Chromium 120): an IntersectionObserver inside an
     // inner scroll container can fail to fire there, so also trigger loading straight from the
     // scroll position. Both load functions guard against concurrent calls, so this never double-loads.
@@ -834,6 +841,7 @@
   export async function restoreView() {
     await tick();
     if (libraryScrollContainer) libraryScrollContainer.scrollTop = savedScroll;
+    posters.schedule();   // shown again: no scroll event if the offset is the same
     if (lastFocusedId && libraryGrid) {
       const cards = libraryGrid.querySelectorAll('[data-item-id]');
       let btn = libraryGrid.querySelector(`[data-item-id="${lastFocusedId}"]`);
@@ -943,7 +951,7 @@
     </div>
   {/if}
 
-  <div bind:this={libraryScrollContainer} onscroll={handleLibraryScroll}
+  <div bind:this={libraryScrollContainer} onscroll={handleLibraryScroll} onfocusin={posters.schedule}
     class="flex-1 p-10 pt-16 overflow-y-auto hide-scrollbar relative z-10 [scroll-padding-top:4rem]">
 
     <div class="flex justify-between items-center gap-6 mb-10 pr-6">
@@ -1050,7 +1058,7 @@
                   <svg class="w-16 h-16" fill="currentColor" viewBox="0 0 24 24"><path d="M4 6h16v2H4zm2-4h12v2H6zm-4 8h20v10a2 2 0 01-2 2H4a2 2 0 01-2-2V10z"/></svg>
                 </div>
               {:else if getItemImageUrl(item)}
-                <img src={getItemImageUrl(item)} {@attach blurUp(itemBlurHash(item))} alt={item.Name} class="w-full h-full object-cover" loading="lazy" decoding="async"/>
+                <img {@attach posters.poster(getItemImageUrl(item))} {@attach blurUp(itemBlurHash(item))} alt={item.Name} class="w-full h-full object-cover" decoding="async"/>
               {/if}
               <CardStatus {item} unplayed={displaySettings.episodeCount} />
             </div>

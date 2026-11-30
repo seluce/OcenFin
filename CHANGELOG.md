@@ -3,6 +3,13 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## Unreleased
+
+### Changed
+
+- **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the
+  focused row, and the ones scrolled past are skipped, so after holding ▼ the screen fills almost at once.
+
 ## 2026.11.29
 
 ### Added
