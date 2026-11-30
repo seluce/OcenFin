@@ -13,6 +13,12 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   home screen is ready a little sooner.
 - **Profile pictures ready when switching.** Opening the profile menu, or Profile & Account in the settings, already
   loads the profile selection and its pictures, so they are there the moment it appears.
+- **Pictures ready before you scroll to them.** On the home screen, title pages, favourites, person pages, collections
+  and in the search, the pictures one screen ahead now load in advance, so a row no longer appears blurred first.
+- **Title pages open with their pictures.** The poster from the card you opened, or the backdrop from the banner, is
+  reused on the title page instead of being loaded again, so it is there the moment the page opens.
+- **Seek previews without empty frames.** The preview pictures for seeking load ahead, so the first press of ◄ or ► and
+  a held button show a picture straight away; the next episode's picture is ready before its card appears.
 
 ## 2026.11.29
 

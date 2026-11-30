@@ -1056,7 +1056,9 @@
 
 
 
-  // Backdrop and logo — the title's own, else its series' (an episode, a season); null → no picture / the text title
+  // Backdrop and logo — the title's own, else its series' (an episode, a season); null → no picture / the text title.
+  // Not asked for from the card at OK (tried, §185): with six connections to an HTTP/1.1 server a picture not yet in the
+  // page waits behind the title's own requests, and the backdrop was painted ~25 ms LATER than when the page asks.
   const getItemBackdropUrl = (targetItem) => backdropUrl(targetItem, 1920, 80);
   const getItemLogoUrl = (targetItem) => logoUrl(targetItem, 200);
 

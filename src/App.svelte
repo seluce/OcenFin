@@ -9,6 +9,7 @@
   import { initWatchlist, handlePlaylistDeleted, handlePlaylistItemsChanged } from './watchlist.svelte.js';
   import { APP_VERSION } from './version.js';
   import { createFocusManager } from './spatialnav.js';
+  import { lookahead } from './lookahead.js';
   import { i18n, setLang, detectUiLang } from './i18n.svelte.js';
   import Clock       from './components/Clock.svelte';
   import Screensaver from './components/Screensaver.svelte';
@@ -2739,7 +2740,9 @@
         onProfileMenu={preloadProfiles}
       />
 
-      <div data-focus-group="main" data-enter-first-fresh class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative [scroll-padding-top:5rem]">
+      <!-- lookahead(): the views' lazy pictures a screen ahead — webOS 25 starts one inside a scrolling box only once it is
+           on screen (§185). -->
+      <div data-focus-group="main" data-enter-first-fresh {@attach lookahead()} class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative [scroll-padding-top:5rem]">
 
         <!-- Every view sits in a ViewBoundary (§155): one that throws while it builds gives way to a message with
              Retry/Back instead of a half-drawn screen. Inside each branch, so the next view starts with a fresh one. -->

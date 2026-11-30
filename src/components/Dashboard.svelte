@@ -723,8 +723,9 @@
   }
 
   // Hero backdrop in high resolution, and the logo (transparent title lettering) in place of the text title if there is
-  // one — the banner's titles are films and series, so both are their own (backdropUrl / logoUrl, utils.js)
-  const getHeroBackdrop = (item) => backdropUrl(item, 1920, 85);
+  // one — the banner's titles are films and series, so both are their own (backdropUrl / logoUrl, utils.js). The
+  // backdrop is the title page's very URL (1920, quality 80, §185 — it was 85): OK on the banner finds it in the cache.
+  const getHeroBackdrop = (item) => backdropUrl(item, 1920, 80);
   const getHeroLogo = (item) => logoUrl(item, 130);</script>
 
 <!-- aria-busy while rows are held back: App's start focus must not settle for the banner then (§106). -->

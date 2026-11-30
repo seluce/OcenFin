@@ -519,20 +519,44 @@
     trickplayMsId = msId;
   }
   let trickplayTile = $derived((isSeeking && playbackPrefs.trickplay !== false && trickplayInfo && duration > 0) ? computeTrickplayTile(seekTime) : null);
+  const trickplayUsable = (tp) => !!(tp?.Interval && tp.TileWidth && tp.TileHeight && tp.Width && tp.Height);
+  const thumbAt = (t) => Math.min(Math.max(0, Math.floor((t * 1000) / trickplayInfo.Interval)), (trickplayInfo.ThumbnailCount || 1) - 1);
+  const sheetUrl = (sheet) => `${session.serverUrl}/Videos/${item.Id}/Trickplay/${trickplayInfo.width}/${sheet}.jpg?ApiKey=${session.token}&MediaSourceId=${trickplayMsId}`;
   function computeTrickplayTile(t) {
-    const { Interval, TileWidth, TileHeight, Width, Height, width, ThumbnailCount } = trickplayInfo;
-    if (!Interval || !TileWidth || !TileHeight || !Width || !Height) return null;
-    const idx     = Math.min(Math.max(0, Math.floor((t * 1000) / Interval)), (ThumbnailCount || 1) - 1);
+    if (!trickplayUsable(trickplayInfo)) return null;
+    const { TileWidth, TileHeight, Width, Height } = trickplayInfo;
+    const idx     = thumbAt(t);
     const perTile = TileWidth * TileHeight;
-    const sheet   = Math.floor(idx / perTile);
     const local   = idx % perTile;
     return {
-      url: `${session.serverUrl}/Videos/${item.Id}/Trickplay/${width}/${sheet}.jpg?ApiKey=${session.token}&MediaSourceId=${trickplayMsId}`,
+      url: sheetUrl(Math.floor(idx / perTile)),
       x: (local % TileWidth) * Width,
       y: Math.floor(local / TileWidth) * Height,
       w: Width, h: Height,
     };
   }
+  // The sheets are asked for before the preview needs them (§185): the first press of ◄► showed an empty frame until the
+  // sheet of that spot had come, and so did every new sheet a held key reached (one per ~17 min of film at Jellyfin's
+  // defaults, every second or two at full scrub speed). While playing the sheet of the spot, while seeking the preview's
+  // and the ones either side of it. Kept (url → Image, the last four) so the browser's memory cache holds them.
+  const sheetImgs = new Map();
+  function preloadSheet(sheet) {
+    const last = Math.floor(((trickplayInfo.ThumbnailCount || 1) - 1) / (trickplayInfo.TileWidth * trickplayInfo.TileHeight));
+    if (sheet < 0 || sheet > last) return;
+    const url = sheetUrl(sheet);
+    if (sheetImgs.has(url)) return;
+    const img = new Image();
+    img.src = url;
+    sheetImgs.set(url, img);
+    if (sheetImgs.size > 4) sheetImgs.delete(sheetImgs.keys().next().value);
+  }
+  $effect(() => {
+    if (playbackPrefs.trickplay === false || !trickplayUsable(trickplayInfo) || !(duration > 0)) return;
+    if (!isSeeking && (!isPlaying || isBuffering)) return;   // not while the start or a jump is still loading video
+    const sheet = Math.floor(thumbAt(isSeeking ? seekTime : currentTime) / (trickplayInfo.TileWidth * trickplayInfo.TileHeight));
+    const around = isSeeking;
+    untrack(() => { preloadSheet(sheet); if (around) { preloadSheet(sheet + 1); preloadSheet(sheet - 1); } });
+  });
 
   // ============================================================
   // PLAYBACK SETUP — PlaybackInfo decides Direct Play vs. transcode
@@ -1382,6 +1406,12 @@
   // ◄|/►| name their neighbour, or the title on screen when there is none (disabled button).
   const isFilm = (x) => x?.Type === 'Movie';
   let nextEpisodeImage = $derived(upNext ? getItemImageUrl(upNext, 'landscape') : null);   // still for the compact "up next" thumbnail
+  // ...asked for once the next title is known (§185): the card fades in at the end, and its still came only then.
+  let nextStill = null;
+  $effect(() => {
+    const url = nextEpisodeImage;
+    if (url && isPlaying) untrack(() => { if (nextStill?.src !== url) { nextStill = new Image(); nextStill.src = url; } });
+  });
 
   // "Only this episode" — one-shot sleep switch (opt-in via playbackPrefs.sleepButton).
   // Blocks ONLY the automatic transitions (outro countdown, video end, auto-skip credits);
@@ -2740,7 +2770,7 @@
       <div class="bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl p-6 w-[30rem] flex flex-col gap-3">
         <div class="flex items-center gap-3">
           {#if nextEpisodeImage}
-            <img src={nextEpisodeImage} alt="" loading="lazy" decoding="async"
+            <img src={nextEpisodeImage} alt="" decoding="async"
               class="w-32 aspect-video object-cover rounded-lg shrink-0 bg-gray-800" />
           {/if}
           <div class="min-w-0 flex-1 flex flex-col gap-1">
@@ -2782,7 +2812,7 @@
       <div class="bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl p-6 w-[30rem] flex flex-col gap-3">
         <div class="flex items-center gap-3">
           {#if nextEpisodeImage}
-            <img src={nextEpisodeImage} alt="" loading="lazy" decoding="async"
+            <img src={nextEpisodeImage} alt="" decoding="async"
               class="w-32 aspect-video object-cover rounded-lg shrink-0 bg-gray-800" />
           {/if}
           <div class="min-w-0 flex-1 flex flex-col gap-1">

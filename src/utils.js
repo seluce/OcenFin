@@ -318,6 +318,9 @@ export function getItemImageUrl(item, format = 'portrait', preferThumb = false) 
 // above: episodes prefer their own Primary in landscape, anything falls back to the backdrop,
 // portrait falls back to the series poster. Deliberately separate from getItemImageUrl (different
 // sizing and fallback semantics); both components carried identical private copies of this.
+// A poster of its own is the very URL of getItemImageUrl (§185): the title page draws it, and opened from a card of the
+// home screen, the library, the favourites, it is then already in the cache. Not an episode's still (16:9, its own
+// height only, as before).
 export function getItemImageUrlWithFallbacks(item, format = 'portrait') {
   if (format === 'landscape') {
     if (item.Type === 'Episode' && item.ImageTags?.Primary)
@@ -325,6 +328,7 @@ export function getItemImageUrlWithFallbacks(item, format = 'portrait') {
     if (item.BackdropImageTags?.length > 0)
       return `${session.serverUrl}/Items/${item.Id}/Images/Backdrop?tag=${item.BackdropImageTags[0]}&maxWidth=600&quality=80&format=webp`;
   }
+  if (item.ImageTags?.Primary && item.Type !== 'Episode') return getItemImageUrl(item);
   if (item.ImageTags?.Primary)
     return `${session.serverUrl}/Items/${item.Id}/Images/Primary?tag=${item.ImageTags.Primary}&fillHeight=400&quality=80&format=webp`;
   if (item.SeriesPrimaryImageTag)
@@ -334,7 +338,7 @@ export function getItemImageUrlWithFallbacks(item, format = 'portrait') {
 
 // A title's full-size backdrop — its own, else its series' (an episode, a season) — and its logo the same way (§142:
 // the banner, the title page and the focus preview each built these by hand). Size and quality stay with the caller:
-// the focus preview 1280/70, the banner 1920/85, the title page 1920/80. null when there is none.
+// the focus preview 1280/70, the banner and the title page 1920/80 (one URL, §185). null when there is none.
 export function backdropUrl(item, maxWidth, quality) {
   const own = item?.BackdropImageTags?.[0], parent = item?.ParentBackdropImageTags?.[0];
   const id = own ? item.Id : parent ? item.ParentBackdropItemId : null;
