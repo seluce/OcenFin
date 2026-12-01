@@ -90,6 +90,29 @@ export const PLAY_METHODS = {
   DirectStream: { label: 'Direct Stream', color: 'text-sky-400' },
   Transcode:    { label: 'Transcode',     color: 'text-amber-400' },
 };
+// What a transcode sends instead of the file's picture and sound — read from the server's answer, never assumed (the
+// target differs between TV and PC, §192): the reasons, and the TranscodingUrl's codecs and channel limit, whose FIRST
+// codec is the server's target. A track the URL names alone (or within the list, copy allowed, within the limit) is
+// passed on: null. `video`/`audio` = the source's streams, `plan` = playbackPlan()'s answer (copy, burn-in).
+// Details' media info and the Player's info overlay.
+export function transcodeTargets(ms, video, audio, plan = {}) {
+  const raw = ms?.TranscodeReasons;
+  const reasons = (Array.isArray(raw) ? raw : String(raw || '').split(',')).map(r => r.trim()).filter(Boolean);
+  if (playMethodOf(ms) !== 'Transcode') return { reasons, video: null, audio: null };
+  const q = new URLSearchParams((ms.TranscodingUrl || '').split('?')[1] || '');
+  const param = (k) => { for (const [n, v] of q) if (n.toLowerCase() === k) return v.toLowerCase(); return ''; };
+  const vc = param('videocodec'), ac = param('audiocodec');
+  const maxCh = Number(param('transcodingmaxaudiochannels') || param('maxaudiochannels')) || 0;
+  const videoNew = !!plan.subBurns || reasons.some(r => /^(Video|RefFrames|Anamorphic|Interlaced|UnknownVideo|ContainerBitrate)/.test(r))
+    || (!!vc && !!video?.Codec && !vc.split(',').includes(video.Codec.toLowerCase()));
+  const audioNew = !!audio && (plan.allowAudioStreamCopy === false || reasons.some(r => /^(Audio|UnknownAudio|SecondaryAudio)/.test(r))
+    || (!!ac && !ac.split(',').includes((audio.Codec || '').toLowerCase())) || (maxCh > 0 && audio.Channels > maxCh));
+  return {
+    reasons,
+    video: videoNew ? { Codec: vc.split(',')[0] || 'h264' } : null,
+    audio: audioNew ? { Codec: ac.split(',')[0] || 'aac', Channels: Math.min(audio.Channels || 2, maxCh || 2) } : null,
+  };
+}
 // Does the TV get an HDR picture (§189)? The source's video is HDR — HDR10, HDR10+, HLG, Dolby Vision — and is not
 // re-encoded: the transcode target is H.264 (the profile above), which the server tone-maps to SDR.
 export function hdrPicture(ms, method = playMethodOf(ms)) {

@@ -8,7 +8,7 @@
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel } from '../tracklabel.js';
   import { playThemeFor, stopTheme } from '../thememusic.js';
-  import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, defaultAudioIndex, audioTranscodes, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
+  import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, transcodeTargets, defaultAudioIndex, audioTranscodes, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
@@ -354,12 +354,14 @@
     [/^Container/, 'miWhyContainer'],
   ];
   // Why it transcodes — OcenFin's own reasons first, then the server's — and what that does to picture and sound,
-  // the latter only where the answer makes it certain: the target is H.264, the sound what the URL names (playback.js).
+  // the latter only where the answer makes it certain (transcodeTargets(), playback.js — the Player's info reads it too).
   function describePlan(ms, plan, src) {
     const method = playMethodOf(ms);
     if (method !== 'Transcode') return { method, notes: ['miUnchanged'] };
-    const raw = ms.TranscodeReasons;
-    const reasons = (Array.isArray(raw) ? raw : String(raw || '').split(',')).map(r => r.trim()).filter(Boolean);
+    const streams = src.MediaStreams || [];
+    const audioIdx = selectedAudioIndex !== -1 ? selectedAudioIndex : defaultAudioIndex(streams);
+    const { reasons, video, audio } = transcodeTargets(ms, streams.find(s => s.Type === 'Video'),
+      streams.find(s => s.Type === 'Audio' && s.Index === audioIdx), plan);
     const why = new Set();
     if (plan.explicitAudio) why.add('miWhyAudioTrack');
     if (plan.subBurns) why.add('miWhySubBurn');
@@ -371,22 +373,8 @@
       why.add(key);
     }
     if (!why.size) why.add('miWhyOther');
-    // The target the server writes into the URL (case as the server spells it)
-    const q = new URLSearchParams((ms.TranscodingUrl || '').split('?')[1] || '');
-    const param = (k) => { for (const [n, v] of q) if (n.toLowerCase() === k) return v.toLowerCase(); return ''; };
-    const streams = src.MediaStreams || [];
-    const video = streams.find(s => s.Type === 'Video');
-    const audioIdx = selectedAudioIndex !== -1 ? selectedAudioIndex : defaultAudioIndex(streams);
-    const audio = streams.find(s => s.Type === 'Audio' && s.Index === audioIdx);
-    const vc = param('videocodec'), ac = param('audiocodec');
-    const maxCh = Number(param('transcodingmaxaudiochannels') || param('maxaudiochannels')) || 0;
-    const videoNew = plan.subBurns || reasons.some(r => /^(Video|RefFrames|Anamorphic|Interlaced|UnknownVideo|ContainerBitrate)/.test(r))
-      || (!!vc && !!video?.Codec && !vc.split(',').includes(video.Codec.toLowerCase()));
-    const audioNew = !!audio && (!plan.allowAudioStreamCopy || reasons.some(r => /^(Audio|UnknownAudio|SecondaryAudio)/.test(r))
-      || (!!ac && !ac.split(',').includes((audio.Codec || '').toLowerCase())) || (maxCh > 0 && audio.Channels > maxCh));
-    // What it becomes: the first codec of the URL's list (the server's target), with the track's channels up to the limit
-    const sound = audioNew ? soundLabel(ac.split(',')[0] || 'aac', Math.min(audio.Channels || 2, maxCh || 2)) : '';
-    return { method, sound, notes: [...why, ...(videoNew ? ['miVideoReencode'] : []), ...(audioNew ? ['miAudioReencode'] : [])] };
+    return { method, sound: audio ? soundLabel(audio) : '',
+      notes: [...why, ...(video ? ['miVideoReencode'] : []), ...(audio ? ['miAudioReencode'] : [])] };
   }
   // The list markers: which track turns the playback into a transcode before it is picked (the same rule) — an audio
   // track only where the TV cannot switch to it itself (§191)

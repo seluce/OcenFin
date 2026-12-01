@@ -2,9 +2,9 @@
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
   import { isBackKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
-  import { trackLabels } from '../tracklabel.js';
+  import { trackLabels, soundLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
-  import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, DIRECT_MAX_BITRATE, PLAY_METHODS } from '../playback.js';
+  import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, DIRECT_MAX_BITRATE, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -436,6 +436,7 @@
   let resumeApplied = false;   // execute the resume jump only once
   let playSessionId = crypto.randomUUID();  // replaced by PlaybackInfo
   let playMethod    = $state('DirectPlay');         // DirectPlay | DirectStream | Transcode
+  let sendTargets   = $state({ video: null, audio: null });   // what a transcode sends instead (info overlay, §192)
   let triedTranscodeFallback = false;       // one-time auto fallback when Direct Play fails on the device
   let hls           = null;                 // hls.js instance (only for transcode/HLS)
 
@@ -740,6 +741,10 @@
       currentMediaSource = ms;   // remember for the on-the-fly subtitle switch
       const resolved = resolveStream({ serverUrl: session.serverUrl, token: session.token, itemId: item.Id, mediaSource: ms, audioStreamIndex: audioIndex, subtitleStreamIndex: subtitleIndex });
       playMethod = resolved.method;
+      // What the server sends instead of the file's picture and sound — the rule Details' media info reads too
+      const sent = ms?.MediaStreams?.length ? ms.MediaStreams : titleStreams;
+      const sentAudio = audioIndex !== -1 ? audioIndex : defaultAudioIndex(sent);
+      sendTargets = transcodeTargets(ms, sent.find(s => s.Type === 'Video'), sent.find(s => s.Type === 'Audio' && s.Index === sentAudio), plan);
       // The file as it is → the TV switches to the chosen audio track once its list is there (applyTvAudio)
       tvAudioWant = resolved.method !== 'Transcode' && tvSwitchesAudio ? audioIndex : -1;
       hdrOn = hdrPicture(ms, resolved.method);
@@ -768,7 +773,7 @@
         return;
       }
       console.error('PlaybackInfo failed, falling back to Direct Play:', e);
-      playMethod = 'DirectPlay';
+      playMethod = 'DirectPlay'; sendTargets = { video: null, audio: null };
       hdrOn = hdrPicture({ MediaStreams: chosenVersionStreams(item?.MediaSources) || item?.MediaStreams }, 'DirectPlay');
       const url = `${session.serverUrl}/Videos/${item.Id}/stream?static=true&ApiKey=${session.token}` +
                   (audioIndex !== -1 ? `&AudioStreamIndex=${audioIndex}` : '');
@@ -2519,7 +2524,7 @@
           <div class="flex justify-between gap-8">
             <span class="text-gray-500">{i18n.t.infoVideo}</span>
             <span class="text-white font-mono text-right">{[
-              infoVideoStream.Codec ? infoVideoStream.Codec.toUpperCase() : null,
+              infoVideoStream.Codec ? infoVideoStream.Codec.toUpperCase() + (sendTargets.video ? ' → ' + sendTargets.video.Codec.toUpperCase() : '') : null,
               (liveStats.width && liveStats.height) ? `${liveStats.width}×${liveStats.height}` : (infoVideoStream.Width ? `${infoVideoStream.Width}×${infoVideoStream.Height}` : null),
               frameRateLabel(infoVideoStream) || null,
               fmtBitrate(infoVideoStream.BitRate)
@@ -2530,8 +2535,7 @@
           <div class="flex justify-between gap-8">
             <span class="text-gray-500">{i18n.t.audio}</span>
             <span class="text-white font-mono text-right">{[
-              infoAudioStream.Codec ? infoAudioStream.Codec.toUpperCase() : null,
-              infoAudioStream.ChannelLayout,
+              soundLabel(infoAudioStream) + (sendTargets.audio ? ' → ' + soundLabel(sendTargets.audio) : ''),
               infoAudioStream.Language
             ].filter(Boolean).join(' · ')}</span>
           </div>
