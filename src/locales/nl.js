@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "Bestandsformaat niet ondersteund",
     miWhyOther: "Zo besloten door de server",
     miVideoReencode: "Het beeld wordt opnieuw gecodeerd",
-    miAudioReencode: "Het geluid wordt AAC stereo",
+    miAudioReencode: "Het geluid wordt {sound}",
     miPlanFailed: "Kon niet worden bepaald",
     miTagTranscode: "omgezet",
     miTagBurned: "ingebrand",

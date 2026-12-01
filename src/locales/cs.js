@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "Formát souboru není podporován",
     miWhyOther: "Rozhodl tak server",
     miVideoReencode: "Obraz se znovu kóduje",
-    miAudioReencode: "Zvuk se převede na AAC stereo",
+    miAudioReencode: "Zvuk se převede na {sound}",
     miPlanFailed: "Nepodařilo se zjistit",
     miTagTranscode: "převedená",
     miTagBurned: "vypálené",

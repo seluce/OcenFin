@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "A fájlformátum nem támogatott",
     miWhyOther: "A szerver így döntött",
     miVideoReencode: "A képet újrakódolják",
-    miAudioReencode: "A hang AAC sztereó lesz",
+    miAudioReencode: "A hang {sound} lesz",
     miPlanFailed: "Nem sikerült megállapítani",
     miTagTranscode: "átalakítva",
     miTagBurned: "beégetve",

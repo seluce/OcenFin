@@ -104,7 +104,8 @@ export function hdrPicture(ms, method = playMethodOf(ms)) {
 //    (Practically no hardware can decode 10-bit H.264, not even high-end TVs.)
 //  • DTS / TrueHD / MP2 in Direct Play only on real webOS: a desktop browser would play the
 //    video without sound, so there the server transcodes the audio (light, audio only).
-//  • Transcode target: HLS (TS/H.264/AAC) — the B4 plays it with its own HLS player, a PC through hls.js.
+//  • Transcode target: HLS (TS/H.264) — the B4 plays it with its own HLS player, a PC through hls.js. Sound: on the
+//    TV Dolby Digital up to 5.1 (DD/DD+ copied), on a PC AAC stereo.
 //  • Subtitles: text tracks delivered externally (VTT overlay; ASS via libass/JASSUB), PGS/VobSub
 //    rendered client-side via libbitsub where possible — burned in only when the prefs force it
 //    (see textSub/graphicSub below).
@@ -149,12 +150,14 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
 
     TranscodingProfiles: [
       {
-        // Fallback when Direct Play doesn't work. IMPORTANT: audio ONLY AAC — Chromium/MSE
-        // (hls.js) often can't decode AC3/EAC3 in HLS → this was the likely cause
-        // of failing / silent HEVC playback. AAC is universally MSE-compatible.
-        Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac',
+        // Fallback when Direct Play doesn't work. On a PC audio ONLY AAC stereo — Chromium/MSE (hls.js) often can't
+        // decode AC3/EAC3 in HLS → this was the likely cause of failing / silent HEVC playback there. The TV plays a
+        // transcode with its OWN HLS player (§191), and LG lists Dolby Digital (+) in .ts: there the server copies
+        // DD/DD+ (Atmos in DD+ included) and turns everything else into Dolby Digital up to 5.1 — the first codec of
+        // the list is its target, and Dolby Digital passes through any ARC soundbar (§192).
+        Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: isWebOS ? 'ac3,eac3,aac' : 'aac',
         Protocol: 'hls', Context: 'Streaming',
-        MaxAudioChannels: '2', MinSegments: 1,   // a number in the schema (MaxAudioChannels is a string there)
+        MaxAudioChannels: isWebOS ? '6' : '2', MinSegments: 1,   // a number in the schema (MaxAudioChannels is a string there)
       },
       { Container: 'aac', Type: 'Audio', AudioCodec: 'aac', Protocol: 'http', Context: 'Streaming', MaxAudioChannels: '2' },
     ],

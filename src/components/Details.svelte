@@ -6,7 +6,7 @@
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
-  import { trackLabels } from '../tracklabel.js';
+  import { trackLabels, soundLabel } from '../tracklabel.js';
   import { playThemeFor, stopTheme } from '../thememusic.js';
   import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, defaultAudioIndex, audioTranscodes, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
   import { session } from '../session.svelte.js';
@@ -325,7 +325,7 @@
   // Asked when the dialog opens, with exactly the request "Play" makes — playbackPlan() is the Player's rule — and
   // through the prefetch cache, so a Play within its 25 s takes this answer instead of asking again. The server
   // decides with the device profile, which is the same on every webOS 25 TV; its own limits are in the answer too.
-  let playPlan = $state(null);   // null while asked | { method, notes: [i18n keys] } | { error: i18n key }
+  let playPlan = $state(null);   // null while asked | { method, notes: [i18n keys], sound } | { error: i18n key }
   let planAsk = 0;
   async function askPlayPlan() {
     const src = selectedSource, id = fullItem?.Id;
@@ -354,7 +354,7 @@
     [/^Container/, 'miWhyContainer'],
   ];
   // Why it transcodes — OcenFin's own reasons first, then the server's — and what that does to picture and sound,
-  // the latter only where the answer makes it certain: the transcode target is H.264 + AAC stereo (playback.js).
+  // the latter only where the answer makes it certain: the target is H.264, the sound what the URL names (playback.js).
   function describePlan(ms, plan, src) {
     const method = playMethodOf(ms);
     if (method !== 'Transcode') return { method, notes: ['miUnchanged'] };
@@ -384,7 +384,9 @@
       || (!!vc && !!video?.Codec && !vc.split(',').includes(video.Codec.toLowerCase()));
     const audioNew = !!audio && (!plan.allowAudioStreamCopy || reasons.some(r => /^(Audio|UnknownAudio|SecondaryAudio)/.test(r))
       || (!!ac && !ac.split(',').includes((audio.Codec || '').toLowerCase())) || (maxCh > 0 && audio.Channels > maxCh));
-    return { method, notes: [...why, ...(videoNew ? ['miVideoReencode'] : []), ...(audioNew ? ['miAudioReencode'] : [])] };
+    // What it becomes: the first codec of the URL's list (the server's target), with the track's channels up to the limit
+    const sound = audioNew ? soundLabel(ac.split(',')[0] || 'aac', Math.min(audio.Channels || 2, maxCh || 2)) : '';
+    return { method, sound, notes: [...why, ...(videoNew ? ['miVideoReencode'] : []), ...(audioNew ? ['miAudioReencode'] : [])] };
   }
   // The list markers: which track turns the playback into a transcode before it is picked (the same rule) — an audio
   // track only where the TV cannot switch to it itself (§191)
@@ -1730,7 +1732,7 @@
                 <div class="text-gray-300">{i18n.t[playPlan.error]}</div>
               {:else}
                 <div lang="en" class="font-semibold {PLAY_METHODS[playPlan.method].color}">{PLAY_METHODS[playPlan.method].label}</div>
-                {#each playPlan.notes as note (note)}<div class="text-sm text-gray-300">{i18n.t[note]}</div>{/each}
+                {#each playPlan.notes as note (note)}<div class="text-sm text-gray-300">{i18n.t[note].replace('{sound}', playPlan.sound)}</div>{/each}
               {/if}
             </div>
             {#if src.Container}

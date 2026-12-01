@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "Formato de ficheiro não suportado",
     miWhyOther: "Decidido pelo servidor",
     miVideoReencode: "A imagem é recodificada",
-    miAudioReencode: "O som passa a AAC estéreo",
+    miAudioReencode: "O som passa a {sound}",
     miPlanFailed: "Não foi possível determinar",
     miTagTranscode: "convertida",
     miTagBurned: "gravada",

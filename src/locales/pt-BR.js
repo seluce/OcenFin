@@ -47,7 +47,7 @@ export default {
     miWhyAudioTrack: "Outra faixa de áudio que não a padrão do arquivo",
     miWhySubBurn: "As legendas são incorporadas na imagem",
     miWhyContainer: "Formato de arquivo não suportado",
-    miAudioReencode: "O áudio passa a ser AAC estéreo",
+    miAudioReencode: "O áudio passa a ser {sound}",
     miTagBurned: "incorporada",
     subtitleSizeDesc: "Vale para legendas de texto e de imagem. Legendas ASS com estilo mantêm o próprio tamanho.",
     filterUnplayed: "Não assistidos",

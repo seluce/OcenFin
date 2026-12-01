@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "Формат файлу не підтримується",
     miWhyOther: "Так вирішив сервер",
     miVideoReencode: "Зображення перекодовується",
-    miAudioReencode: "Звук перетворюється на AAC стерео",
+    miAudioReencode: "Звук перетворюється на {sound}",
     miPlanFailed: "Не вдалося визначити",
     miTagTranscode: "перекодована",
     miTagBurned: "вшиті",

@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "지원되지 않는 파일 형식",
     miWhyOther: "서버가 결정함",
     miVideoReencode: "영상이 다시 인코딩됩니다",
-    miAudioReencode: "오디오가 AAC 스테레오로 바뀝니다",
+    miAudioReencode: "오디오가 {sound}(으)로 바뀝니다",
     miPlanFailed: "확인할 수 없음",
     miTagTranscode: "변환됨",
     miTagBurned: "입혀짐",

@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "Filformatet stöds inte",
     miWhyOther: "Servern har bestämt så",
     miVideoReencode: "Bilden kodas om",
-    miAudioReencode: "Ljudet blir AAC stereo",
+    miAudioReencode: "Ljudet blir {sound}",
     miPlanFailed: "Kunde inte fastställas",
     miTagTranscode: "konverteras",
     miTagBurned: "inbränd",

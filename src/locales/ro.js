@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "Format de fișier neacceptat",
     miWhyOther: "Decis de server",
     miVideoReencode: "Imaginea este recodată",
-    miAudioReencode: "Sunetul devine AAC stereo",
+    miAudioReencode: "Sunetul devine {sound}",
     miPlanFailed: "Nu s-a putut determina",
     miTagTranscode: "convertită",
     miTagBurned: "imprimată",

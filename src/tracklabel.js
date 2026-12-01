@@ -59,6 +59,8 @@ function audioCodec(s) {
   return atmos ? `${name} Atmos` : name;
 }
 const CHANNELS = { 1: '1.0', 2: '2.0', 3: '2.1', 4: '4.0', 5: '5.0', 6: '5.1', 7: '6.1', 8: '7.1' };
+// A sound as the track names write it — "Dolby Digital 5.1", "AAC 2.0" (what a transcode turns a track into, §192)
+export const soundLabel = (codec, n) => [audioCodec({ Codec: codec }), CHANNELS[n] || ''].filter(Boolean).join(' ');
 function channels(s) {
   const l = (s.ChannelLayout || '').toLowerCase();
   const m = l.match(/^(\d\.\d)/);

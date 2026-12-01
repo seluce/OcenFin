@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "Tiedostomuotoa ei tueta",
     miWhyOther: "Palvelin päätti näin",
     miVideoReencode: "Kuva koodataan uudelleen",
-    miAudioReencode: "Ääni muuttuu AAC-stereoksi",
+    miAudioReencode: "Ääni muuttuu muotoon {sound}",
     miPlanFailed: "Ei voitu selvittää",
     miTagTranscode: "muunnetaan",
     miTagBurned: "poltettu",

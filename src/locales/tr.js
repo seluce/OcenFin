@@ -109,7 +109,7 @@ export default {
     miWhyContainer: "Dosya biçimi desteklenmiyor",
     miWhyOther: "Sunucu böyle karar verdi",
     miVideoReencode: "Görüntü yeniden kodlanır",
-    miAudioReencode: "Ses AAC stereoya dönüştürülür",
+    miAudioReencode: "Ses {sound} biçimine dönüştürülür",
     miPlanFailed: "Belirlenemedi",
     miTagTranscode: "dönüştürülür",
     miTagBurned: "gömülü",
