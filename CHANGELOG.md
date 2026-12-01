@@ -14,6 +14,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **Other audio tracks stay as they are.** Picking an audio track other than the file's default no longer makes the
   server convert the film; the TV switches the track itself, so 4K, HDR and Dolby Atmos are kept.
+- **Surround sound when the server converts.** When a film has to be converted, for example for burned-in subtitles,
+  the TV now gets Dolby Digital 5.1 instead of stereo, and Dolby Digital and Dolby Digital+ are passed on unchanged.
 - **Less work in the background.** During a film the player no longer keeps its hidden time and progress bar up to
   date, and the home-screen banner stops changing and loading pictures while the screen saver is on.
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the
