@@ -61,7 +61,14 @@
   let seekTime   = $state(0);
   let seekCommitTimer = null;   // batched seeking: jump ONCE only after a short pause
   let displayTime = $derived(isSeeking ? seekTime : currentTime);
-  let seekPct = $derived(duration > 0 ? (displayTime / duration) * 100 : 0);
+  // What the HUD shows of the time (§190). The HUD is only opacity-hidden (it fades), so its readouts stayed live for
+  // the whole film: the time, the bar's value and gradient, "remaining" — a style pass per timeupdate (~4/s) and a
+  // layout per second behind a HUD nobody saw. While it is hidden they stand still; the moment it shows (or a seek
+  // starts) they take the time again. Only the HUD reads this — subtitles, skip prompts and the countdown keep
+  // following currentTime.
+  let hudLive = $derived(showControls || isSeeking);
+  let hudTime = $derived(hudLive ? displayTime : untrack(() => displayTime));
+  let seekPct = $derived(duration > 0 ? (hudTime / duration) * 100 : 0);
 
   // Right time display: tappable, cycles total duration → remaining → end time (subtle, no new element)
   let timeMode = $state('total');
@@ -77,7 +84,7 @@
   let remainingMin = $derived(duration ? Math.floor(Math.max(0, duration - currentTime) / 60) : 0);
   let rightTimeLabel = $derived.by(() => {
     if (!duration) return formatTime(0);
-    if (timeMode === 'remaining') return '-' + formatTime(Math.max(0, duration - displayTime));
+    if (timeMode === 'remaining') return '-' + formatTime(Math.max(0, duration - hudTime));
     if (timeMode === 'end') return timeOfDay(new Date(Date.now() + remainingMin * 60000), use24h);
     return formatTime(duration);
   });
@@ -86,9 +93,9 @@
   let clockNow = $state('');
   let clockTimer;
   function updateClock() {
-    clockNow = timeOfDay(new Date(), use24h);
+    if (showControls) clockNow = timeOfDay(new Date(), use24h);   // hidden HUD: stands still (§190), set again on show
   }
-  $effect(() => { i18n.lang; use24h; updateClock(); });
+  $effect(() => { i18n.lang; use24h; showControls; updateClock(); });
 
   // Loading animation + error state
   let isBuffering = $state(true);
@@ -2478,13 +2485,13 @@
 
       <!-- PROGRESS BAR — clean scrubbing, chapter markers only when enabled -->
       <div class="flex items-center gap-4 w-full">
-        <span class="text-xl font-mono w-24 tabular-nums">{formatTime(displayTime)}</span>
+        <span class="text-xl font-mono w-24 tabular-nums">{formatTime(hudTime)}</span>
         <div class="relative flex-1 flex items-center">
           <input
             type="range"
             min="0"
             max={duration || 0}
-            value={isSeeking ? seekTime : currentTime}
+            value={hudTime}
             bind:this={seekBarEl}
             onpointerdown={onSeekStart}
             oninput={onSeekInput}

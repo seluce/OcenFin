@@ -2754,6 +2754,7 @@
             {resumeStale}
             onResumeRefreshed={() => resumeStale = false}
             showHero={displaySettings.hero}
+            paused={showScreensaver}
             dashboardBackdrop={displaySettings.dashboardBackdrop}
             showLibraries={displaySettings.libraries}
             showHistory={displaySettings.history}

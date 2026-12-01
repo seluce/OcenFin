@@ -12,6 +12,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ### Changed
 
+- **Less work in the background.** During a film the player no longer keeps its hidden time and progress bar up to
+  date, and the home-screen banner stops changing and loading pictures while the screen saver is on.
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the
   focused row, and the ones scrolled past are skipped, so after holding ▼ the screen fills almost at once.
 - **Quicker start.** When OcenFin signs in by itself, it no longer loads the sign-in screens in the background, so the

@@ -13,6 +13,7 @@
     apiCache,
     reduceAnimations = false,   // only the loading skeleton's pulse — the banner rotates either way (CODE-HEALTH §61)
     showHero         = true,    // show the hero banner (setting)
+    paused           = false,   // App's screensaver is up: the banner holds (§190) — it rotated and loaded pictures unseen
     dashboardBackdrop = true,   // backdrop of the focused title behind the dashboard (opt-out)
     showLibraries    = true,    // show the "My Libraries" row
     showHistory      = true,    // show the "Recently Watched" row
@@ -282,7 +283,7 @@
       if (shown) { const img = new Image(); img.onload = img.onerror = () => { if (alive) preloadHero((heroIndex + 1) % heroItems.length); }; img.src = shown; }
       else preloadHero((heroIndex + 1) % heroItems.length);
       heroTimer = setInterval(() => {
-        if (heroHasFocus || !heroFull) return;   // held while you are on it, and while it is not whole
+        if (heroHasFocus || !heroFull || paused) return;   // held while you are on it, while it is not whole, under the screensaver
         prevHeroIndex = heroIndex;
         heroIndex = (heroIndex + 1) % heroItems.length;
         preloadHero((heroIndex + 1) % heroItems.length);
