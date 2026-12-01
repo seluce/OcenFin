@@ -4,7 +4,7 @@
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
-  import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, DIRECT_MAX_BITRATE, PLAY_METHODS } from '../playback.js';
+  import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -1358,13 +1358,21 @@
   // Lightly prefetch the next episode (only PlaybackInfo/stream URL, no video pre-buffering)
   // so the switch saves the round-trip. Applies only when the parameters match at switch time.
   // Shared helper for BOTH switch paths: countdown AND auto-skip credits.
+  // Asked with the flags the next start will ask with: the same rule (playbackPlan) over THIS episode's tracks, as a
+  // series' episodes are built alike — with the default flags, another audio track or a burned-in subtitle never
+  // matched, and the start asked again (§193). A next episode built otherwise just misses the key and asks, as before.
+  // `tv` as a fresh Player starts: the fallback of this one (tvAudioFailed) is not carried over.
   function prefetchNextEpisode() {
     if (!nextEpisode?.Id) return;
+    const plan = playbackPlan(currentMediaSource?.MediaStreams || mediaStreams, selectedAudioIndex, selectedSubtitleIndex,
+                              playbackPrefs, false, { container: currentMediaSource?.Container });
     prefetchPlaybackInfo({
       serverUrl: session.serverUrl, userId: selectedUser.Id, token: session.token, itemId: nextEpisode.Id,
       audioStreamIndex: selectedAudioIndex, subtitleStreamIndex: selectedSubtitleIndex,
-      maxBitrate: DIRECT_MAX_BITRATE, burnSubtitles: playbackPrefs.burnSubtitles, mediaSourceId: null,
-      clientGraphicSubs: clientGraphicRender,
+      maxBitrate: plan.maxBitrate, burnSubtitles: plan.burnSubtitles, mediaSourceId: null,
+      clientGraphicSubs: plan.clientGraphicSubs,
+      enableDirectPlay: plan.enableDirectPlay, enableDirectStream: plan.enableDirectStream,
+      allowAudioStreamCopy: plan.allowAudioStreamCopy,
     });
   }
 
