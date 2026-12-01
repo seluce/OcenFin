@@ -787,6 +787,8 @@
     // loadedmetadata then made the server stop that transcode and start a second one there. hls.js takes the position
     // as startPosition, the TV's own HLS player as a media fragment (#t=, as Jellyfin's web client hands it over on
     // webOS); seekToResume() finds the element there and does not jump again — or jumps, should a player ignore it.
+    // The B4 answers "maybe" here and plays HLS itself (tried 2026-12-01): hls.js is the PC's path. Chromium's own
+    // player asks the first segment despite #t= — so on the TV this probably saves only the second seek.
     const startAt = isHls && !resumeApplied && startTicks > 0 ? startTicks / 10000000 : -1;
     if (isHls) dlog('[OcenFin] HLS via', nativeHls ? 'the TV\'s player' : 'hls.js', startAt > 0 ? `from ${Math.round(startAt)} s` : 'from the start');
     if (isHls && !nativeHls) {

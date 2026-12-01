@@ -104,7 +104,7 @@ export function hdrPicture(ms, method = playMethodOf(ms)) {
 //    (Practically no hardware can decode 10-bit H.264, not even high-end TVs.)
 //  • DTS / TrueHD / MP2 in Direct Play only on real webOS: a desktop browser would play the
 //    video without sound, so there the server transcodes the audio (light, audio only).
-//  • Transcode target: HLS (TS/H.264/AAC) — universally playable via hls.js.
+//  • Transcode target: HLS (TS/H.264/AAC) — the B4 plays it with its own HLS player, a PC through hls.js.
 //  • Subtitles: text tracks delivered externally (VTT overlay; ASS via libass/JASSUB), PGS/VobSub
 //    rendered client-side via libbitsub where possible — burned in only when the prefs force it
 //    (see textSub/graphicSub below).
