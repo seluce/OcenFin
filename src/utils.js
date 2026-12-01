@@ -1047,6 +1047,15 @@ export function asSubPosition(v) {
   const n = Number(v);
   return SUB_POSITIONS.includes(n) ? n : 7;
 }
+// Brightness of ALL subtitles while an HDR picture plays (§189), in percent. In HDR the TV draws the app's layer — our
+// subtitles with it — far brighter than the film around them, and white glares on a dark scene. The step scales the
+// colour's sRGB values, as CSS brightness() does for the canvases of PGS/VobSub and ASS (measured: Chromium 120 and
+// the system's alike) — so all three kinds dim alike. Light: 85 → 0.70, 70 → 0.46, 55 → 0.27, 40 → 0.13 of white.
+export const SUB_HDR_DIMS = [100, 85, 70, 55, 40];
+export function asHdrDim(v) {
+  const n = Number(v);
+  return SUB_HDR_DIMS.includes(n) ? n : 100;
+}
 // The look of TEXT subtitles (WebVTT/SRT) — ONE rule for the Player's overlay and the live preview in Settings
 // (CODE-HEALTH §109–§111), so the preview cannot show something the Player does not. PGS/VobSub are bitmaps (only
 // scalable, SUB_STEPS[…][1]), ASS brings its own styling. Every length is in vh, i.e. relative to the SCREEN — the
@@ -1058,8 +1067,11 @@ const SUB_COLORS = { white: '#ffffff', yellow: '#ffe14d', green: '#6dff6d', cyan
 // Font — deliberately ALWAYS set explicitly (even for 'system' → browser default stack), so the UI font choice
 // (html level) doesn't inherit through into the subtitles.
 const SUB_FONTS = { arimo: "font-family:'Arimo',sans-serif;", noto: "font-family:'Noto Sans',sans-serif;", tinos: "font-family:'Tinos',serif;" };
-export function subtitleTextStyle(p) {
-  const color = SUB_COLORS[p.subtitleColor || 'white'] || '#ffffff';
+// `dim`: the HDR step as a factor (1 = as chosen) — the Player passes it while an HDR picture plays, the preview for
+// the HDR row only. Black edge, shadow and background stay black, so this is CSS brightness() on the whole line.
+export function subtitleTextStyle(p, dim = 1) {
+  const hex = SUB_COLORS[p.subtitleColor] || '#ffffff';
+  const color = dim < 1 ? `rgb(${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * dim)).join(',')})` : hex;
   // Outline: a black copy of the line BEHIND it (.subtitle-box::before in app.css, CODE-HEALTH §120) — NOT a stroke on
   // the line itself: `paint-order: stroke fill` works on HTML text only from Chromium 123, webOS 25 (120) drew the
   // stroke OVER the letters and left a thin core of colour inside a black word.

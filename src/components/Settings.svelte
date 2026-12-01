@@ -3,7 +3,7 @@
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { isBackKey, focusOnMount, hint, tvKeyboard, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
-           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, userImageUrl } from '../utils.js';
+           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_DIMS, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
   import { parental, ageLimit, isKidProfile, setPinOptions } from '../parentalpin.svelte.js';
@@ -112,7 +112,7 @@
     onPlaybackPrefsChange?.({ ...playbackPrefs, [key]: !playbackPrefs[key] });
   }
 
-  // The subtitle style rows (size, height, font, colour, edge, background).
+  // The subtitle style rows (size, height, font, colour, edge, background, HDR brightness).
   function setSubtitlePref(key, val) {
     onPlaybackPrefsChange?.({ ...playbackPrefs, [key]: val });
   }
@@ -768,6 +768,10 @@
       options: [['none', i18n.t.styleNone], ['shadow', i18n.t.edgeShadow], ['outline', i18n.t.edgeOutline]] },
     { key: 'subtitleBackground', title: i18n.t.subtitleBackground, value: playbackPrefs.subtitleBackground || 'none',
       options: [['none', i18n.t.styleNone], ['semi', i18n.t.bgSemi], ['solid', i18n.t.bgSolid]] },
+    // Brightness while an HDR film plays (§189) — every kind of subtitle; the preview shows the step (`hdr`), which
+    // the other rows leave out: they show the look of an SDR film.
+    { key: 'subtitleHdrDim', title: i18n.t.subtitleHdrDim, desc: i18n.t.subtitleHdrDimDesc, value: asHdrDim(playbackPrefs.subtitleHdrDim),
+      options: SUB_HDR_DIMS.map(v => [v, percent.format(v / 100)]), hdr: true },
   ]);
 
   // Subtitle preview (CODE-HEALTH §109–§111): a small card beside the row, only for a moment after OK on a style
@@ -778,7 +782,7 @@
   // keep their proportions to the picture.
   const SUB_PREVIEW_MS = 3000;                     // from the last OK until the card goes
   const SUB_MORPH_DELAY = 250, SUB_MORPH_MS = 350; // "before" stands a moment, so the eye has it, then turns
-  let subPreview = $state(null);                   // { from: prefs before | null, fromLabel, label, top, left }
+  let subPreview = $state(null);                   // { from: prefs before | null, fromLabel, label, hdr, top, left }
   let subPreviewEl = $state();
   let subPreviewTimer = null;
   let subMorphId = 0;
@@ -793,7 +797,7 @@
     clearTimeout(subPreviewTimer);
     subPreviewTimer = setTimeout(hideSubPreview, SUB_PREVIEW_MS);
     const id = ++subMorphId;
-    subPreview = { from, fromLabel, label, top: subPreview?.top ?? null, left: subPreview?.left ?? 0 };
+    subPreview = { from, fromLabel, label, hdr: !!row.hdr, top: subPreview?.top ?? null, left: subPreview?.left ?? 0 };
     await tick();                                  // both lines rendered, the new prefs included
     if (id !== subMorphId || !subPreviewEl) return;
     placeSubPreview(btn);
@@ -934,7 +938,8 @@
 <!-- One line of the subtitle preview, inside its scaled screen; "from" and "to" lie on top of each other while it turns. -->
 {#snippet subLine(prefs, layer)}
   <div class="absolute inset-x-0 flex justify-center px-[8%]" style="bottom:{asSubPosition(prefs.subtitlePosition)}vh">
-    <span data-sub-layer={layer} class="subtitle-box" data-text={i18n.t.subtitlePreviewText} style={subtitleTextStyle(prefs)}>{i18n.t.subtitlePreviewText}</span>
+    <span data-sub-layer={layer} class="subtitle-box" data-text={i18n.t.subtitlePreviewText}
+      style={subtitleTextStyle(prefs, subPreview?.hdr ? asHdrDim(prefs.subtitleHdrDim) / 100 : 1)}>{i18n.t.subtitlePreviewText}</span>
   </div>
 {/snippet}
 

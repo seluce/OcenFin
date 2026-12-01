@@ -55,6 +55,12 @@ export const PLAY_METHODS = {
   DirectStream: { label: 'Direct Stream', color: 'text-sky-400' },
   Transcode:    { label: 'Transcode',     color: 'text-amber-400' },
 };
+// Does the TV get an HDR picture (§189)? The source's video is HDR — HDR10, HDR10+, HLG, Dolby Vision — and is not
+// re-encoded: the transcode target is H.264 (the profile above), which the server tone-maps to SDR.
+export function hdrPicture(ms, method = playMethodOf(ms)) {
+  const v = ms?.MediaStreams?.find(s => s.Type === 'Video');
+  return method !== 'Transcode' && (v?.VideoRange === 'HDR' || /^(HDR|HLG|DOVI)/.test(v?.VideoRangeType || ''));
+}
 
 // Device profile for the LG B4 (webOS, Chromium-based <video> player).
 // Deliberate choices:

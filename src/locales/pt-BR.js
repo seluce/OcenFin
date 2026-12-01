@@ -237,7 +237,8 @@ export default {
     logQrHint: "Escaneie com o celular para baixar as últimas linhas (ex.: por e-mail).",
 
     // Subtitle styling (text only)
-    subtitleStyleHint: "Só para legendas de texto. As legendas de imagem mantêm a sua aparência e só podem ser redimensionadas.",
+    subtitleStyleHint: "Só para legendas de texto. As legendas de imagem mantêm a sua aparência.",
+    subtitleHdrDimDesc: "Só em filmes HDR, para todas as legendas. Neles a TV mostra as legendas muito mais brilhantes do que em outros filmes.",
     subtitlePreviewText: "Onde você estava ontem?\nNo velho farol.",
     subtitleFontDesc: "Só para legendas de texto, independentemente da fonte do app. As legendas ASS com estilo trazem as suas próprias fontes.",
 

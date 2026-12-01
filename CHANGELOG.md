@@ -5,6 +5,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ## Unreleased
 
+### Added
+
+- **Subtitle brightness in HDR.** A new subtitle setting dims every kind of subtitle while an HDR film plays, where the
+  TV otherwise shows white subtitles far brighter than the film around them.
+
 ### Changed
 
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the

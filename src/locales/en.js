@@ -540,11 +540,13 @@ export default {
     logQrHint: "Scan with your phone to transfer the latest lines (e.g. by email).",
     logBackToText: "Back to text",
 
-    // Subtitle styling (text only)
+    // Subtitle styling (text only; the HDR brightness applies to every kind)
     subtitleColor: "Color",
     subtitleEdge: "Edge",
     subtitleBackground: "Background",
-    subtitleStyleHint: "For text subtitles only. Image subtitles keep their own look and can only be resized.",
+    subtitleHdrDim: "Brightness in HDR",
+    subtitleHdrDimDesc: "Only for HDR films, for every kind of subtitle. There the TV shows subtitles much brighter than in other films.",
+    subtitleStyleHint: "For text subtitles only. Image subtitles keep their own look.",
     subtitlePreviewText: "Where were you last night?\nAt the old lighthouse.",
     subtitleFont: "Font",
     subtitleFontDesc: "For text subtitles only, independent of the app's font. Styled ASS subtitles bring their own fonts.",

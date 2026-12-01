@@ -1,10 +1,10 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle } from '../utils.js';
+  import { isBackKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
-  import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, DIRECT_MAX_BITRATE, PLAY_METHODS } from '../playback.js';
+  import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, hdrPicture, DIRECT_MAX_BITRATE, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -445,6 +445,7 @@
   let mediaStreams   = $state([]);
   let _trackMemApplied = false;   // guard: apply remembered per-series track language only once per mount
   let currentMediaSource = null;   // currently running source – for the instant switch of text subtitles
+  let hdrOn = $state(false);        // the TV gets an HDR picture → subtitles at the profile's HDR brightness (§189)
   // The track list of the version that PLAYS. The item-level MediaStreams are the item's own
   // version's (the server fills them from the source whose id is the item's own; 12.x also sorts
   // that one first in MediaSources) — so with a second version chosen in Details, the menu, the
@@ -645,6 +646,8 @@
       currentMediaSource = ms;   // remember for the on-the-fly subtitle switch
       const resolved = resolveStream({ serverUrl: session.serverUrl, token: session.token, itemId: item.Id, mediaSource: ms, audioStreamIndex: audioIndex, subtitleStreamIndex: subtitleIndex });
       playMethod = resolved.method;
+      hdrOn = hdrPicture(ms, resolved.method);
+      if (hdrOn) dlog('[OcenFin] HDR picture → subtitles at', asHdrDim(playbackPrefs.subtitleHdrDim) + ' %');
       dlog('[OcenFin] resolveStream →', { method: resolved.method, isHls: resolved.isHls, url: resolved.url });
       // Why does the server transcode? TranscodeReasons names it directly (VideoCodecNotSupported,
       // AudioCodecNotSupported, ContainerBitrateExceedsLimit, SubtitleCodecNotSupported …).
@@ -670,6 +673,7 @@
       }
       console.error('PlaybackInfo failed, falling back to Direct Play:', e);
       playMethod = 'DirectPlay';
+      hdrOn = hdrPicture({ MediaStreams: chosenVersionStreams(item?.MediaSources) || item?.MediaStreams }, 'DirectPlay');
       const url = `${session.serverUrl}/Videos/${item.Id}/stream?static=true&ApiKey=${session.token}` +
                   (audioIndex !== -1 ? `&AudioStreamIndex=${audioIndex}` : '');
       await attachSource(url, false);
@@ -763,7 +767,10 @@
   // Height (asSubPosition, CODE-HEALTH §100): the box's bottom edge in % of the screen. With the control bar
   // up it never sits lower than above the bar (11rem), so a higher setting stays where it is.
   let subBottom = $derived(asSubPosition(playbackPrefs.subtitlePosition));
-  let subStyle = $derived(subtitleTextStyle(playbackPrefs));
+  // HDR (§189): the text line takes the step as its colour, PGS/VobSub and ASS as brightness() on their canvases — both
+  // children of the root, next to the <video> (data-sub-dim, the rule at the bottom). One factor, one look for all three.
+  let subDim = $derived(hdrOn ? asHdrDim(playbackPrefs.subtitleHdrDim) / 100 : 1);
+  let subStyle = $derived(subtitleTextStyle(playbackPrefs, subDim));
 
   // Subtitle size → libbitsub scaling (applies to PGS AND VobSub, not just VTT).
   function graphicSubScale() { return subStep[1]; }
@@ -2304,6 +2311,7 @@
   data-pointer-no-focus
   tabindex="0"
   class="w-full h-screen bg-black relative overflow-hidden flex items-center justify-center focus:outline-none {showControls ? '' : 'cursor-none'}"
+  data-sub-dim={subDim < 1 ? subDim : undefined}
   onpointermove={resetControlsTimeout}
   onkeydown={handleKeyDown}
   onkeyup={onArrowUp}
@@ -2884,6 +2892,12 @@
 
   /* JASSUB (ASS subtitles) puts its canvas right after the <video>: above the picture, below spinner and controls. */
   :global(canvas.JASSUB) { z-index: 20; }
+  /* HDR brightness of PGS/VobSub (libbitsub appends its canvas to the video's parent) and ASS (JASSUB's, after the video):
+     the root's only canvases. Four fixed steps — no inherited variable for the whole Player (§189). */
+  [data-sub-dim="0.85"] > :global(canvas) { filter: brightness(0.85); }
+  [data-sub-dim="0.7"] > :global(canvas) { filter: brightness(0.7); }
+  [data-sub-dim="0.55"] > :global(canvas) { filter: brightness(0.55); }
+  [data-sub-dim="0.4"] > :global(canvas) { filter: brightness(0.4); }
 
   /* Auto-play countdown bar. Kept in the stylesheet rather than inline because Svelte scopes the
      @keyframes name together with the class — an inline `animation:` would reference a name that
