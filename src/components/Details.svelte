@@ -8,7 +8,7 @@
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
   import { trackLabels } from '../tracklabel.js';
   import { playThemeFor, stopTheme } from '../thememusic.js';
-  import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, defaultAudioIndex, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
+  import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, defaultAudioIndex, audioTranscodes, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
@@ -332,7 +332,7 @@
     if (!src || !id) return;
     const ask = ++planAsk;
     playPlan = null;
-    const plan = playbackPlan(src.MediaStreams, selectedAudioIndex, selectedSubtitleIndex, playbackPrefs);
+    const plan = playbackPlan(src.MediaStreams, selectedAudioIndex, selectedSubtitleIndex, playbackPrefs, false, { container: src.Container });
     try {
       const info = await peekPlaybackInfo({
         serverUrl: session.serverUrl, userId: selectedUser.Id, token: session.token, itemId: id,
@@ -386,8 +386,9 @@
       || (!!ac && !ac.split(',').includes((audio.Codec || '').toLowerCase())) || (maxCh > 0 && audio.Channels > maxCh));
     return { method, notes: [...why, ...(videoNew ? ['miVideoReencode'] : []), ...(audioNew ? ['miAudioReencode'] : [])] };
   }
-  // The list markers: which track turns the playback into a transcode before it is picked (the same rule)
-  let defaultAudio = $derived(defaultAudioIndex(selectedSource?.MediaStreams));
+  // The list markers: which track turns the playback into a transcode before it is picked (the same rule) — an audio
+  // track only where the TV cannot switch to it itself (§191)
+  const audioConverts = (index) => audioTranscodes(selectedSource?.MediaStreams, index, selectedSource?.Container);
   // The plot stays clamped to four lines (the hero must leave room for the buttons). Where that cuts it, the text is a
   // button and OK shows all of it in a dialog (CODE-HEALTH §136, TextDialog) — on a TV there was no other way to read
   // the rest. Not cut → the button is disabled, which takes it out of the D-pad and the pointer: no extra stop for
@@ -1439,7 +1440,7 @@
                     <button onclick={(e) => toggleDropdown('audio', e)}
                       class="w-full flex items-center justify-between bg-gray-900 text-gray-300 text-sm px-4 py-2 rounded border border-gray-600 focus:outline-none focus:ring-2 focus:ring-white">
                       <span class="truncate mr-auto">{@render trackName(getMediaStreams('Audio').find(s => s.Index === selectedAudioIndex))}</span>
-                      {#if selectedAudioIndex !== -1 && defaultAudio !== -1 && selectedAudioIndex !== defaultAudio}{@render trackTag('miTagTranscode')}{/if}
+                      {#if audioConverts(selectedAudioIndex)}{@render trackTag('miTagTranscode')}{/if}
                       <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'audio' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                     </button>
                     {#if openDropdown === 'audio'}
@@ -1448,7 +1449,7 @@
                           <button onclick={() => { pickTrack('audio', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedAudioIndex || undefined}
                             class="flex items-baseline text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {stream.Index === selectedAudioIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                             <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
-                            {#if defaultAudio !== -1 && stream.Index !== defaultAudio}{@render trackTag('miTagTranscode')}{/if}
+                            {#if audioConverts(stream.Index)}{@render trackTag('miTagTranscode')}{/if}
                           </button>
                         {/each}
                       </div>

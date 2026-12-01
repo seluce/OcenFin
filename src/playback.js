@@ -31,18 +31,53 @@ export function subtitleBurns(stream, prefs) {
   const codec = (stream?.Codec || '').toLowerCase();
   return GRAPHIC_SUB_CODECS.includes(codec) && !(drawsGraphicSubs(prefs) && CLIENT_SUB_CODECS.includes(codec));
 }
-// What to ask the server for. A track other than the file's default turns Direct Play off and audio copy
-// with it, so the server outputs the CHOSEN track instead of copying the default one; a burned-in subtitle
-// turns Direct Play off. Audio counts as chosen only when the default is KNOWN (no streams → Direct Play).
-export function playbackPlan(streams, audioIndex, subtitleIndex, prefs, forceTranscode = false) {
+// ---- Another audio track, switched by the TV itself (§191) ----
+// webOS plays the file's other audio tracks through the element's own list (HTMLMediaElement.audioTracks), as
+// Jellyfin's web client does there — tried on the B4 (2026-12-01): Direct Play stays, a seek keeps the track, the sound
+// drops out for up to a second at the switch. Desktop Chromium has the list only behind a flag (AudioVideoTracks),
+// Firefox not at all: there another track stays a transcode, as before.
+export const tvSwitchesAudio = typeof HTMLMediaElement !== 'undefined' && 'audioTracks' in HTMLMediaElement.prototype;
+// The audio codecs the profile plays directly in this container — the DirectPlayProfiles below, matched as the server
+// matches them (any of the source's names). Container unknown: Matroska's list, which is MP4's too.
+function directAudioCodecs(container) {
+  const names = String(container || 'mkv').toLowerCase().split(',');
+  const video = buildDeviceProfile().DirectPlayProfiles.filter(p => p.Type === 'Video');
+  const hit = video.find(p => p.Container.split(',').some(c => names.includes(c))) || video.find(p => p.Container === 'mkv');
+  return hit.AudioCodec.split(',');
+}
+// The source's audio streams inside the file, and those of them in a codec the profile plays in its container. The
+// TV's audioTracks list holds one of the two, in the file's order (Jellyfin's web client maps by the second) — the
+// Player takes whichever has the list's length.
+export function fileAudioStreams(ms) {
+  const all = (ms?.MediaStreams || []).filter(s => s.Type === 'Audio' && !s.IsExternal);
+  const codecs = directAudioCodecs(ms?.Container);
+  return { all, playable: all.filter(s => codecs.includes(String(s.Codec || '').toLowerCase())) };
+}
+// Does this audio track turn Direct Play off? The file's default never does. Another one does — the server then
+// outputs the chosen track — unless the TV switches to it itself: a track inside the file (an external audio file is
+// not in it), in a codec the profile plays in this container. `tv` false = the TV cannot (the Player's own fallback).
+export function audioTranscodes(streams, index, container, tv = tvSwitchesAudio) {
+  const def = defaultAudioIndex(streams);
+  if (index === -1 || def === -1 || index === def) return false;
+  if (!tv) return true;
+  const s = (streams || []).find(x => x.Index === index && x.Type === 'Audio');
+  return !s || !!s.IsExternal || !directAudioCodecs(container).includes(String(s.Codec || '').toLowerCase());
+}
+
+// What to ask the server for. A track other than the file's default turns audio copy off, so a transcode outputs the
+// CHOSEN track instead of copying the default one — and Direct Play with it, unless the TV switches to that track
+// itself (`tvAudio`, above). A burned-in subtitle turns Direct Play off. Audio counts as chosen only when the default is
+// KNOWN (no streams → Direct Play). `container` = the source's, for the codec check; `tv` as in audioTranscodes().
+export function playbackPlan(streams, audioIndex, subtitleIndex, prefs, forceTranscode = false, { container, tv = tvSwitchesAudio } = {}) {
   const defAudio = defaultAudioIndex(streams);
-  const explicitAudio = audioIndex !== -1 && defAudio !== -1 && audioIndex !== defAudio;
+  const otherAudio = audioIndex !== -1 && defAudio !== -1 && audioIndex !== defAudio;
+  const explicitAudio = otherAudio && audioTranscodes(streams, audioIndex, container, tv);
   const sub = subtitleIndex !== -1 ? (streams || []).find(s => s.Index === subtitleIndex && s.Type === 'Subtitle') : null;
   const subBurns = subtitleIndex !== -1 && subtitleBurns(sub, prefs);
   const direct = !explicitAudio && !subBurns && !forceTranscode;
   return {
-    explicitAudio, subBurns,
-    enableDirectPlay: direct, enableDirectStream: direct, allowAudioStreamCopy: !explicitAudio,
+    explicitAudio, tvAudio: otherAudio && !explicitAudio, subBurns,
+    enableDirectPlay: direct, enableDirectStream: direct, allowAudioStreamCopy: !otherAudio,
     maxBitrate: direct ? DIRECT_MAX_BITRATE : TRANSCODE_MAX_BITRATE,
     burnSubtitles: prefs?.burnSubtitles, clientGraphicSubs: drawsGraphicSubs(prefs),
   };
@@ -335,7 +370,7 @@ export function resolveStream({ serverUrl, token, itemId, mediaSource, audioStre
     return { url, isHls, method: 'Transcode', mediaSource };
   }
   // Direct Play / Direct Stream: complete, byte-seekable file (container unchanged;
-  // server-side audio track selection isn't possible here, so no index parameters).
+  // server-side audio track selection isn't possible here, so no index parameters — the TV switches it, §191).
   const msId = mediaSource?.Id || itemId;
   const url = `${serverUrl}/Videos/${itemId}/stream?static=true&mediaSourceId=${msId}&ApiKey=${token}`;
   return { url, isHls: false, method: playMethodOf(mediaSource), mediaSource };
