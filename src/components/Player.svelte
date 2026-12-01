@@ -768,7 +768,8 @@
   // up it never sits lower than above the bar (11rem), so a higher setting stays where it is.
   let subBottom = $derived(asSubPosition(playbackPrefs.subtitlePosition));
   // HDR (§189): the text line takes the step as its colour, PGS/VobSub and ASS as brightness() on their canvases — both
-  // children of the root, next to the <video> (data-sub-dim, the rule at the bottom). One factor, one look for all three.
+  // children of the root, next to the <video> (data-sub-dim + --sub-dim, the rule at the bottom). One factor, one look
+  // for all three.
   let subDim = $derived(hdrOn ? asHdrDim(playbackPrefs.subtitleHdrDim) / 100 : 1);
   let subStyle = $derived(subtitleTextStyle(playbackPrefs, subDim));
 
@@ -2312,6 +2313,7 @@
   tabindex="0"
   class="w-full h-screen bg-black relative overflow-hidden flex items-center justify-center focus:outline-none {showControls ? '' : 'cursor-none'}"
   data-sub-dim={subDim < 1 ? subDim : undefined}
+  style:--sub-dim={subDim < 1 ? subDim : undefined}
   onpointermove={resetControlsTimeout}
   onkeydown={handleKeyDown}
   onkeyup={onArrowUp}
@@ -2893,11 +2895,8 @@
   /* JASSUB (ASS subtitles) puts its canvas right after the <video>: above the picture, below spinner and controls. */
   :global(canvas.JASSUB) { z-index: 20; }
   /* HDR brightness of PGS/VobSub (libbitsub appends its canvas to the video's parent) and ASS (JASSUB's, after the video):
-     the root's only canvases. Four fixed steps — no inherited variable for the whole Player (§189). */
-  [data-sub-dim="0.85"] > :global(canvas) { filter: brightness(0.85); }
-  [data-sub-dim="0.7"] > :global(canvas) { filter: brightness(0.7); }
-  [data-sub-dim="0.55"] > :global(canvas) { filter: brightness(0.55); }
-  [data-sub-dim="0.4"] > :global(canvas) { filter: brightness(0.4); }
+     the root's only canvases. The step comes as a variable on the root: 17 steps, set once when playback starts (§189). */
+  [data-sub-dim] > :global(canvas) { filter: brightness(var(--sub-dim)); }
 
   /* Auto-play countdown bar. Kept in the stylesheet rather than inline because Svelte scopes the
      @keyframes name together with the class — an inline `animation:` would reference a name that

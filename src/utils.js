@@ -1050,11 +1050,13 @@ export function asSubPosition(v) {
 // Brightness of ALL subtitles while an HDR picture plays (§189), in percent. In HDR the TV draws the app's layer — our
 // subtitles with it — far brighter than the film around them, and white glares on a dark scene. The step scales the
 // colour's sRGB values, as CSS brightness() does for the canvases of PGS/VobSub and ASS (measured: Chromium 120 and
-// the system's alike) — so all three kinds dim alike. Light: 85 → 0.70, 70 → 0.46, 55 → 0.27, 40 → 0.13 of white.
-export const SUB_HDR_DIMS = [100, 85, 70, 55, 40];
+// the system's alike) — so all three kinds dim alike. In steps of 5 down to 20, as the theme music's volume: the right
+// one depends on the TV (an LG C6 matched the picture at 40, a brighter set wants less). Light: 85 → 0.70, 70 → 0.46,
+// 55 → 0.27, 40 → 0.13, 30 → 0.07, 20 → 0.03 of white.
+export const SUB_HDR_MIN = 20, SUB_HDR_STEP = 5;
 export function asHdrDim(v) {
   const n = Number(v);
-  return SUB_HDR_DIMS.includes(n) ? n : 100;
+  return Number.isInteger(n) && n % SUB_HDR_STEP === 0 && n >= SUB_HDR_MIN && n <= 100 ? n : 100;
 }
 // The look of TEXT subtitles (WebVTT/SRT) — ONE rule for the Player's overlay and the live preview in Settings
 // (CODE-HEALTH §109–§111), so the preview cannot show something the Player does not. PGS/VobSub are bitmaps (only

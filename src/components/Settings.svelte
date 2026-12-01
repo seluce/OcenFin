@@ -3,7 +3,7 @@
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { isBackKey, focusOnMount, hint, tvKeyboard, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
-           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_DIMS, asHdrDim, userImageUrl } from '../utils.js';
+           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
   import { parental, ageLimit, isKidProfile, setPinOptions } from '../parentalpin.svelte.js';
@@ -769,9 +769,10 @@
     { key: 'subtitleBackground', title: i18n.t.subtitleBackground, value: playbackPrefs.subtitleBackground || 'none',
       options: [['none', i18n.t.styleNone], ['semi', i18n.t.bgSemi], ['solid', i18n.t.bgSolid]] },
     // Brightness while an HDR film plays (§189) — every kind of subtitle; the preview shows the step (`hdr`), which
-    // the other rows leave out: they show the look of an SDR film.
+    // the other rows leave out: they show the look of an SDR film. A stepper (`step`, − value +, 5 % from 100 to 20),
+    // not buttons: the right step depends on the TV, and five were too coarse.
     { key: 'subtitleHdrDim', title: i18n.t.subtitleHdrDim, desc: i18n.t.subtitleHdrDimDesc, value: asHdrDim(playbackPrefs.subtitleHdrDim),
-      options: SUB_HDR_DIMS.map(v => [v, percent.format(v / 100)]), hdr: true },
+      step: SUB_HDR_STEP, min: SUB_HDR_MIN, max: 100, labelOf: v => percent.format(v / 100), hdr: true },
   ]);
 
   // Subtitle preview (CODE-HEALTH §109–§111): a small card beside the row, only for a moment after OK on a style
@@ -787,11 +788,20 @@
   let subPreviewTimer = null;
   let subMorphId = 0;
   onDestroy(() => clearTimeout(subPreviewTimer));
-  async function pickSubStyle(row, val, label, btn) {
+  function pickSubStyle(row, val, label, btn) {
     if (isRepeatedEnter()) return;                 // a held OK repeats the click — it would cut the morph off
+    showSubChoice(row, val, label, btn, true);
+  }
+  // The stepper's − and +: a held OK steps on (as the volume does), and then the line shows each step at once — the
+  // morph would show the step before until the key is let go. The card centres on the stepper, not on − or +.
+  function stepSubStyle(row, d, btn) {
+    const val = Math.max(row.min, Math.min(row.max, row.value + d));
+    showSubChoice(row, val, row.labelOf(val), btn.parentElement, !isRepeatedEnter());
+  }
+  async function showSubChoice(row, val, label, btn, morph) {
     const changed = row.value !== val;
-    const from = changed ? { ...playbackPrefs } : null;
-    const fromLabel = changed ? (row.options.find(o => o[0] === row.value)?.[1] ?? '') : '';
+    const from = changed && morph ? { ...playbackPrefs } : null;
+    const fromLabel = from ? (row.labelOf ? row.labelOf(row.value) : row.options.find(o => o[0] === row.value)?.[1] ?? '') : '';
     subPreviewEl?.querySelectorAll('[data-sub-layer]').forEach(el => el.getAnimations().forEach(a => a.cancel()));
     if (changed) setSubtitlePref(row.key, val);
     clearTimeout(subPreviewTimer);
@@ -1623,6 +1633,24 @@
             <!-- Leaving the row takes the card along: it may lie over the row focus goes to. -->
             <div data-sub-row class="p-6 last:rounded-b-2xl {i ? 'border-t border-gray-700/50' : ''}"
               onfocusout={(e) => { if (subPreview && !e.currentTarget.contains(e.relatedTarget)) hideSubPreview(); }}>
+              {#if row.step}
+                <!-- Label left, stepper right — the theme music's volume row -->
+                <div class="flex items-center justify-between gap-6">
+                  <div>
+                    <span class="text-2xl text-white font-medium block">{row.title}</span>
+                    <span class="text-gray-400 mt-1 block text-sm">{row.desc}</span>
+                  </div>
+                  <div class="flex items-center gap-3 shrink-0">
+                    <button onclick={(e) => stepSubStyle(row, -row.step, e.currentTarget)}
+                      class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
+                             focus:outline-none focus:ring-4 focus:ring-white transition-all">&minus;</button>
+                    <span class="text-lg font-bold text-gray-300 w-16 text-center tabular-nums whitespace-nowrap">{row.labelOf(row.value)}</span>
+                    <button onclick={(e) => stepSubStyle(row, row.step, e.currentTarget)}
+                      class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
+                             focus:outline-none focus:ring-4 focus:ring-white transition-all">+</button>
+                  </div>
+                </div>
+              {:else}
               <span class="text-2xl text-white font-medium block {row.desc ? '' : 'mb-4'}">{row.title}</span>
               {#if row.desc}<span class="text-gray-400 mt-1 mb-4 block text-sm">{row.desc}</span>{/if}
               <div class="flex gap-3">
@@ -1635,6 +1663,7 @@
                   </button>
                 {/each}
               </div>
+              {/if}
             </div>
           {/each}
         </div>
