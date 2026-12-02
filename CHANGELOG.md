@@ -24,6 +24,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   another app is in front and while the profile is locked, and fades back in afterwards.
 - **Lighter theme-music lookup.** A title's page with theme music on no longer makes the server also search for theme
   videos, which OcenFin never plays.
+- **Watch together loads far less.** "For you both" and the library's "New for us" filter now let the server pick out
+  what each of you has watched, instead of loading every film and series of both profiles onto the TV.
 - **Less work in the background.** During a film the player no longer keeps its hidden time and progress bar up to
   date, and the home-screen banner stops changing and loading pictures while the screen saver is on.
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the

@@ -1352,10 +1352,12 @@
   }
 
   // Union of the top-level titles fully watched by the members in the library.
-  // Each profile with its own token (no admin). We fetch all titles with UserData and check
-  // for Played=true ourselves — more reliable than Filters=IsPlayed, which doesn't always work for series.
-  // Cache per library (TTL 10 min): the fetch is the heaviest query in the app (full catalog
-  // per member) — don't reload every time when switching back and forth between libraries.
+  // Each profile with its own token (no admin). The server lists only what that member watched
+  // (IsPlayed=true, §197): since Jellyfin 12 the filter counts a series as watched by the same rule as
+  // its UserData.Played — no episode left unwatched, missing ones not counted. (Before 12 a query over
+  // films AND series filtered a series by its own row only, which is why the whole catalogue used to
+  // be fetched and checked here.)
+  // Cache per library (TTL 10 min) — don't ask again when switching back and forth between libraries.
   // Invalidated on member change, profile-off, session switch and "clear cache".
   // One member's token being gone degrades "watch together" SILENTLY: the union below is then
   // built from the other member alone, so the library filters with half the data and simply shows
@@ -1373,7 +1375,7 @@
 
   let partnersPlayedCache = {};   // libraryId → { ids: Set, at: timestamp }
   const PARTNERS_CACHE_TTL = 10 * 60 * 1000;
-  // The suggestion scan asks every member for their WHOLE catalogue, across all libraries, so its
+  // The suggestion scan asks every member for what they watched across all libraries, so its
   // union of watched IDs already contains every per-library one. It is parked in THIS cache under a
   // reserved key rather than in a variable of its own: every place that invalidates
   // partnersPlayedCache — sign-out, server switch, a changed member list — then invalidates it too,
@@ -1408,7 +1410,7 @@
       try {
         const res = await fetch(
           `${session.serverUrl}/Items?UserId=${m.id}&ParentId=${libraryId}&Recursive=true` +
-          `&IncludeItemTypes=Movie,Series&EnableImages=false` +
+          `&IncludeItemTypes=Movie,Series&IsPlayed=true&EnableImages=false&EnableUserData=false` +
           `&Limit=100000&EnableTotalRecordCount=false`,
           { headers: authHeaders(token) }
         );
@@ -1424,13 +1426,10 @@
           }
           return;
         }
-        let n = 0;
-        // Check UserData.Played client-side — more reliable than Filters=IsPlayed (doesn't always work for series).
         const list = (await res.json()).Items || [];
-        list.forEach(i => { if (i.UserData?.Played) { ids.add(i.Id); n++; } });
-        // Item count and duration are what settle whether a scan is worth avoiding on a given
-        // library — guessing at it from a desktop browser says nothing about the television.
-        dlog('[Shared]', m.name, '→', n, 'of', list.length, 'titles watched ·', Date.now() - t0, 'ms');
+        for (const i of list) ids.add(i.Id);
+        // How many and how long — what settles on the TV whether the filter costs anything.
+        dlog('[Shared]', m.name, '→', list.length, 'titles watched ·', Date.now() - t0, 'ms');
       } catch (e) { console.warn('[Shared] error for', m.name, e); }
     }));
     dlog('[Shared] library filter scanned in', Date.now() - tAll, 'ms (members in parallel)');
@@ -1446,47 +1445,51 @@
     else { _partnersSeq++; partnersPlayedIds = null; }   // also invalidates any in-flight load
   });
 
-  // Suggestions that match the SHARED preference and that no one has watched yet.
-  // Fetch the catalog once per member (with genres) → genre weights (only genres ALL like)
-  // and the union of watched IDs. Then rank unwatched titles by genre score.
+  // Suggestions that match the SHARED preference and that no one has watched yet (§197).
+  // Each member's WATCHED titles with their genres → genre weights (only genres ALL like) and the
+  // union of watched IDs; the first member's UNWATCHED titles are the pool, ranked by genre score.
+  // All of it in one go, side by side: the server filters (IsPlayed), so nobody's whole catalogue
+  // travels any more — before, every member's full catalogue came with pictures and user data.
   async function loadSharedSuggestions() {
     if (!sharedSugKey) { sharedSuggestions = []; return; }
     _loadedSugKey = sharedSugKey;   // claim the key in advance → no double fetch
-    // Two of the slowest requests in the app run below. What they bring belongs to THIS profile and
-    // these members: after a profile switch (or a member change) it is dropped, and the partner
-    // cache it fills is the one of this session — applyUserPrefs gives the next one a fresh object.
+    // What comes back belongs to THIS profile and these members: after a profile switch (or a member
+    // change) it is dropped, and the partner cache it fills is the one of this session —
+    // applyUserPrefs gives the next one a fresh object.
     const myKey = sharedSugKey, myUser = activeUserId, myCache = partnersPlayedCache;
-    // map + Promise.all rather than a loop: the members are fetched side by side, but the ORDER
-    // survives, and memberData[0] supplying the suggestion pool depends on that.
-    const memberData = (await Promise.all(sharedProfile.members.map(async (m) => {
-      if (!m?.id) return null;
-      const token = memberToken(m);
-      if (!token) return null;
+    const asked = sharedProfile.members.filter(m => m?.id && memberToken(m));
+    // The whole address at every call, not pieced together in here: the api-audit reads only literal
+    // addresses, and a parameter Jellyfin 13 drops must show up there (§197).
+    const ask = async (m, what, url) => {
       const t0 = Date.now();
       try {
-        const res = await fetch(
-          `${session.serverUrl}/Items?UserId=${m.id}&Recursive=true&IncludeItemTypes=Movie,Series` +
-          `&Fields=Genres&EnableImageTypes=Primary&Limit=100000&EnableTotalRecordCount=false`,
-          { headers: authHeaders(token) }
-        );
-        if (!res.ok) return null;
+        const res = await fetch(url, { headers: authHeaders(memberToken(m)) });
+        if (!res.ok) { dlog('[Shared]', what, m.name, '· HTTP', res.status); return null; }
         const items = (await res.json()).Items || [];
-        const genreCount = {}; const watched = new Set();
-        for (const it of items) {
-          if (it.UserData?.Played) {
-            // Exclude only fully watched titles + derive genre preferences from them.
-            // Started series/movies deliberately stay as suggestions (no extra traffic).
-            watched.add(it.Id);
-            for (const g of it.Genres || []) genreCount[g] = (genreCount[g] || 0) + 1;
-          }
-        }
-        dlog('[Shared] suggestion scan', m.name, '→', watched.size, 'of', items.length,
-             'titles watched ·', Date.now() - t0, 'ms');
-        return { items, genreCount, watched };
+        dlog('[Shared]', what, m.name, '→', items.length, 'titles ·', Date.now() - t0, 'ms');
+        return items;
       } catch { return null; }
-    }))).filter(Boolean);
+    };
+    // The pool: the first member's unwatched titles, with the poster the card shows. Started ones
+    // stay in it on purpose. No user data — the row shows none of a member's progress anyway.
+    const [pool, ...watchedLists] = await Promise.all([
+      asked.length ? ask(asked[0], 'suggestion pool',
+        `${session.serverUrl}/Items?UserId=${asked[0].id}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=false` +
+        `&Fields=Genres&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=false&Limit=100000&EnableTotalRecordCount=false`) : null,
+      ...asked.map(m => ask(m, 'watched',
+        `${session.serverUrl}/Items?UserId=${m.id}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=true` +
+        `&Fields=Genres&EnableImages=false&EnableUserData=false&Limit=100000&EnableTotalRecordCount=false`)),
+    ]);
+    const memberData = watchedLists.filter(Boolean).map(items => {
+      const genreCount = {}; const watched = new Set();
+      for (const it of items) {
+        watched.add(it.Id);
+        for (const g of it.Genres || []) genreCount[g] = (genreCount[g] || 0) + 1;
+      }
+      return { genreCount, watched };
+    });
     if (_loadedSugKey !== myKey || activeUserId !== myUser) return;   // superseded meanwhile
-    if (!memberData.length) { sharedSuggestions = []; sharedSugDoneKey = myKey; return; }
+    if (!pool || !memberData.length) { sharedSuggestions = []; sharedSugDoneKey = myKey; return; }
 
     // Genre weights: genres that ALL members have watched (product of the counts → "both like it").
     const allGenres = new Set();
@@ -1507,10 +1510,11 @@
     const exclude = new Set();
     memberData.forEach(d => d.watched.forEach(id => exclude.add(id)));
     // Exactly what the library filter needs — see PARTNERS_ALL_KEY. Handing it over here spares it
-    // a full catalogue request per member and per library.
-    myCache[PARTNERS_ALL_KEY] = { ids: exclude, at: Date.now() };
+    // a request per member and per library. Only when EVERY member answered: a union missing one of
+    // them would let the library show what that member watched, for the cache's ten minutes.
+    if (memberData.length === asked.length) myCache[PARTNERS_ALL_KEY] = { ids: exclude, at: Date.now() };
 
-    sharedSuggestions = memberData[0].items
+    sharedSuggestions = pool
       .filter(it => !exclude.has(it.Id))
       .map(it => ({ it, score: (it.Genres || []).reduce((s, g) => s + (weights[g] || 0), 0) }))
       .filter(x => x.score > 0)
