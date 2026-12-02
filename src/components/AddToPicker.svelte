@@ -45,7 +45,7 @@
       : null;
     try {
       const res = await fetch(
-        `${session.serverUrl}/Items?UserId=${selectedUser.Id}&Recursive=true&IncludeItemTypes=${type}&SortBy=SortName&SortOrder=Ascending&EnableTotalRecordCount=false`,
+        `${session.serverUrl}/Items?UserId=${selectedUser.Id}&Recursive=true&IncludeItemTypes=${type}&SortBy=SortName&SortOrder=Ascending&EnableImages=false&EnableUserData=false&EnableTotalRecordCount=false`,
         { headers: authHeaders() }
       );
       // The watchlist has its own dedicated button — offering it here as a target again

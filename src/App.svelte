@@ -2373,7 +2373,7 @@
     const from = viewState, user = activeUserId, wanted = contextWanted(contextOpens);
     let queue = null;
     try {
-      const res = await fetch(`${session.serverUrl}/Playlists/${item.Id}/Items?UserId=${activeUserId}&Limit=${LIST_MAX}`, { headers: authHeaders() });
+      const res = await fetch(`${session.serverUrl}/Playlists/${item.Id}/Items?UserId=${activeUserId}&ImageTypeLimit=1&Limit=${LIST_MAX}`, { headers: authHeaders() });
       if (res.ok) queue = await buildPlayQueue((await res.json()).Items || [], { serverUrl: session.serverUrl, userId: activeUserId, headers: authHeaders() });
       else console.warn('play playlist: HTTP', res.status);
     } catch (e) { console.error('play playlist:', e); }

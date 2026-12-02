@@ -30,6 +30,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   longer waits until every collection has been read in full.
 - **No pile-up on a slow server.** Quick Connect, the SyncPlay group list and the player's progress reports now wait
   for the server's last answer before they ask again.
+- **"Play all" on a playlist loads less.** Started from a playlist's menu, it now asks for one picture per title, as
+  the playlist's own page already does.
 - **Less work in the background.** During a film the player no longer keeps its hidden time and progress bar up to
   date, and the home-screen banner stops changing and loading pictures while the screen saver is on.
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the
