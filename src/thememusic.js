@@ -2,7 +2,7 @@
 // component: Details keeps one instance across item changes (no {#key} around it in App), but the
 // theme must also survive the async gap between two loads and keep fading after Details unmounts.
 //
-// Identity is the ThemeSongsResult.OwnerId — for episodes/seasons that is the SERIES (we query with
+// Identity is the answer's OwnerId — for episodes/seasons that is the SERIES (we query with
 // inheritFromParent=true), so navigating within one series keeps the theme playing seamlessly
 // instead of restarting it on every page.
 //
@@ -22,7 +22,7 @@ let targetVolume   = 0.4;    // 0..1, set from the pref on every play call
 let fadeTimer      = null;
 let suppressed     = false;  // something covers the page → keep state, but be silent
 const reasons      = new Set();   // what covers it: 'screensaver', 'lock', 'background', 'trailer' (suppressTheme)
-let fetchSeq       = 0;      // supersede guard for the ThemeMedia fetch
+let fetchSeq       = 0;      // supersede guard for the ThemeSongs fetch
 
 function ensureAudio() {
   if (!audio) {
@@ -58,16 +58,18 @@ function releaseSource() {
 }
 
 /**
- * Play (or keep playing) the theme for `item`. Resolves the theme via /ThemeMedia with
+ * Play (or keep playing) the theme for `item`. Resolves the theme via /ThemeSongs with
  * inheritFromParent, so episodes and seasons find their series theme. Same OwnerId as the current
- * one → no restart, just adopt the (possibly changed) volume.
+ * one → no restart, just adopt the (possibly changed) volume. Not /ThemeMedia: the server answers
+ * that with its songs AND its theme videos, a second walk up the parents that nearly always finds
+ * nothing and so runs to the library root (CODE-HEALTH §196).
  */
 export async function playThemeFor(item, userId, volumePercent) {
   targetVolume = Math.max(5, Math.min(100, volumePercent ?? 40)) / 100;
   const mySeq = ++fetchSeq;
   try {
     const res = await fetch(
-      `${session.serverUrl}/Items/${item.Id}/ThemeMedia?userId=${userId}&inheritFromParent=true`,
+      `${session.serverUrl}/Items/${item.Id}/ThemeSongs?userId=${userId}&inheritFromParent=true`,
       { headers: authHeaders() }
     );
     // Two different failures that must NOT be treated alike. Superseded means a newer call already
@@ -78,9 +80,9 @@ export async function playThemeFor(item, userId, volumePercent) {
     if (!res.ok) { stopTheme(); return; }
     const data  = await res.json();
     if (mySeq !== fetchSeq) return;                    // superseded while parsing
-    const songs = data?.ThemeSongsResult?.Items || [];
+    const songs = data?.Items || [];
     if (!songs.length) { stopTheme(); return; }        // this title has no theme → silence
-    const ownerId = data.ThemeSongsResult.OwnerId || item.Id;
+    const ownerId = data.OwnerId || item.Id;
 
     if (ownerId === currentOwnerId && audio && !audio.paused) {
       // Same series/movie already playing (episode navigation) — just track the volume.
@@ -121,7 +123,7 @@ export async function playThemeFor(item, userId, volumePercent) {
 
 /** Fade out and fully release. Safe to call at any time, including mid-fetch. */
 export function stopTheme() {
-  fetchSeq++;                          // invalidate any in-flight ThemeMedia lookup
+  fetchSeq++;                          // invalidate any in-flight ThemeSongs lookup
   currentOwnerId = null;
   // Release on the ELEMENT's state, not on currentOwnerId: an aborted play() rejection may have
   // nulled the owner while audio was (or was about to be) audible, and keying the early-return on

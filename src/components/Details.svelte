@@ -599,7 +599,7 @@
   // Theme music (opt-in): resolve per item and per scope. Movie ↔ scope 'movies', the whole
   // series family (Series/Season/Episode) ↔ scope 'series'; anything else never plays. The module
   // keeps ONE audio element across item changes, so browsing within a series doesn't restart the
-  // theme — identity is the ThemeSongsResult.OwnerId, i.e. the series. Everything async and every
+  // theme — identity is the theme answer's OwnerId, i.e. the series. Everything async and every
   // failure is silent inside the module. Leaving the view (dashboard OR starting playback — both
   // unmount Details, the Player replaces the view) fades out via onDestroy below.
   //
