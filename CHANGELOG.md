@@ -26,6 +26,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   videos, which OcenFin never plays.
 - **Watch together loads far less.** "For you both" and the library's "New for us" filter now let the server pick out
   what each of you has watched, instead of loading every film and series of both profiles onto the TV.
+- **"Add to collection" opens at once.** The server now says which collections already hold the title, so the list no
+  longer waits until every collection has been read in full.
+- **No pile-up on a slow server.** Quick Connect, the SyncPlay group list and the player's progress reports now wait
+  for the server's last answer before they ask again.
 - **Less work in the background.** During a film the player no longer keeps its hidden time and progress bar up to
   date, and the home-screen banner stops changing and loading pictures while the screen saver is on.
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the

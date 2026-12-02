@@ -22,7 +22,7 @@ const POLL_MS = 3000;
  *          cancel() stops the polling and makes the promise reject with 'cancelled'.
  *
  * The caller MUST call cancel() when its dialog goes away. The TV app runs for days without a
- * reload, so an unattended 3 s interval would outlive the screen that started it — the reason the
+ * reload, so an unattended 3 s poll would outlive the screen that started it — the reason the
  * previous inline version could orphan a poll on a double press.
  */
 export function startQuickConnect(serverUrl, clientAuthHeader, onCode) {
@@ -33,7 +33,7 @@ export function startQuickConnect(serverUrl, clientAuthHeader, onCode) {
   // afterwards would hit the temporal dead zone.
   let cancelRef = () => {};
 
-  const stop = () => { if (timer) { clearInterval(timer); timer = null; } secret = null; };
+  const stop = () => { if (timer) { clearTimeout(timer); timer = null; } secret = null; };
 
   const promise = new Promise((resolve, reject) => {
     const finish = (fn, arg) => { if (settled) return; settled = true; stop(); fn(arg); };
@@ -64,18 +64,23 @@ export function startQuickConnect(serverUrl, clientAuthHeader, onCode) {
       if (settled) return;
       onCode?.({ code: data.Code, qrSvg });
 
-      timer = setInterval(async () => {
+      // One poll at a time (§198): the next is planned only once this one has its answer. An interval went on
+      // firing while a slow answer was out (up to the 30 s request bound), and two polls that both saw the
+      // confirmation could exchange the code twice.
+      const poll = async () => {
+        timer = null;
         try {
-          const poll = await fetch(`${serverUrl}/QuickConnect/Connect?Secret=${secret}`, {
+          const res = await fetch(`${serverUrl}/QuickConnect/Connect?Secret=${secret}`, {
             headers: { 'Authorization': clientAuthHeader }
           });
+          if (settled) return;                              // cancelled while the poll was out
           // 404: the server no longer knows the code — it expires after a few minutes, and a restart
           // forgets it. Polling on would show a dead code forever. 401: Quick Connect was switched
           // off meanwhile. Anything else is a hiccup — keep polling.
-          if (poll.status === 404 || poll.status === 401) return finish(reject, 'qcError');
-          if (!poll.ok) return;
-          const pd = await poll.json();
-          if (!pd.Authenticated) return;
+          if (res.status === 404 || res.status === 401) return finish(reject, 'qcError');
+          if (!res.ok) return;
+          const pd = await res.json();
+          if (settled || !pd.Authenticated) return;
           const authRes = await fetch(`${serverUrl}/Users/AuthenticateWithQuickConnect`, {
             method:  'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': clientAuthHeader },
@@ -85,8 +90,10 @@ export function startQuickConnect(serverUrl, clientAuthHeader, onCode) {
           const authData = await authRes.json();
           dlog('[auth] quick connect confirmed for', authData.User?.Name);
           finish(resolve, { user: authData.User, token: authData.AccessToken });
-        } catch { /* transient — the next tick tries again */ }
-      }, POLL_MS);
+        } catch { /* transient — the next poll tries again */ }
+        finally { if (!settled) timer = setTimeout(poll, POLL_MS); }
+      };
+      timer = setTimeout(poll, POLL_MS);
     })();
 
     // Rejecting on cancel keeps the promise from dangling forever.

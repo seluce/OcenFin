@@ -627,12 +627,21 @@
   function dismissRemoteMessage() { if (remoteMessageTimer) clearTimeout(remoteMessageTimer); remoteMessage = null; }
   let _lastSyncQueueItem = null;   // last auto-opened group item (no re-opening after leaving)
   let _syncOpeningId = null;       // currently opening (prevents double open)
+  // §198: the 4 s poll asks only while no list request is out — against a slow server the interval collected one
+  // every 4 s, up to the request bound — and only the request asked LAST writes, so an older answer cannot put a
+  // group back that this session has just joined or left.
+  let syncListAsked = 0, syncListOut = 0;
   async function syncRefresh(silent = false) {
     if (!session.serverUrl || !session.token) return;
+    if (silent && syncListOut) return;
     // The 4s background poll refreshes SILENTLY (no loading flag): otherwise the empty state
     // ("no groups") would flip to a spinner and back on every poll, causing a flicker.
     if (!silent) syncLoading = true;
+    const ask = ++syncListAsked;
+    syncListOut++;
     const all = await listSyncGroups(session.serverUrl, session.token);
+    syncListOut--;
+    if (ask !== syncListAsked) return;
     syncLoading = false;
     // My group = the one THIS session joined (by GroupId) — NOT by profile name,
     // since the same user can be a member on multiple devices at once.

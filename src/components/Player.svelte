@@ -1810,8 +1810,12 @@
     } catch { }
   }
 
+  // One report at a time (§198): a server slow to answer would otherwise collect one every 10 s, each holding one of
+  // HTTP/1.1's six connections — the ones the stream's segments and the subtitles need.
+  let progressOut = false;
   async function reportPlaybackProgress() {
-    if (!isPlaying || !videoElement) return;
+    if (!isPlaying || !videoElement || progressOut) return;
+    progressOut = true;
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing/Progress`, {
         method: "POST",
@@ -1824,6 +1828,7 @@
         })
       });
     } catch { }
+    finally { progressOut = false; }
   }
 
   // Gated on the SESSION, not on the element: by the time this runs in onDestroy the element has
