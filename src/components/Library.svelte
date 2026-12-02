@@ -690,7 +690,7 @@
         // Nothing new although the total says more should exist → the count is stale (items
         // deleted server-side, or the page repeated). Correct it so the sentinel stops re-firing.
         dlog('[Library] more', { start, got: data.Items?.length ?? 0,
-             have: currentItems.length, total: data.TotalRecordCount ?? '-', ms: Math.round(performance.now() - t0) });
+             have: currentItems.length, total: totalLibraryItems, ms: Math.round(performance.now() - t0) });
         // The window may have moved while this page was in flight (a parallel first-page load, or
         // loadPreviousLibraryItems extending upwards). Then this response describes a range that no
         // longer joins the list, and merging it — or worse, reading "no fresh items" as a stale

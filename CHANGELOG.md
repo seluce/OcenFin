@@ -59,6 +59,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Seek previews without empty frames.** The preview pictures for seeking load ahead, so the first press of ◄ or ► and
   a held button show a picture straight away; the next episode's picture is ready before its card appears.
 
+### Internal
+
+- **Updated Svelte and Vite.** Svelte 5.60.0 and Vite 8.4.1 bring bug fixes, among them one that no longer keeps
+  a closed dialog in memory; nothing changes on screen.
+
 ## 2026.11.29
 
 ### Added
