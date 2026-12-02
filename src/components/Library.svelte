@@ -36,7 +36,7 @@
   } = $props();
 
   // Page size. Kept at 25 because it feels better while scrolling and the extra requests cost
-  // nothing noticeable — they run 2000 px ahead of the viewport.
+  // nothing noticeable — they run ahead of the viewport (MORE_AHEAD).
   //
   // It does NOT fix the navigation stalls, which is what it was first tried for: halving the batch
   // from 50 left the forced-layout time unchanged (measured on the B4: ~104 ms at batch 50, ~119 ms
@@ -44,6 +44,10 @@
   // 187 and at 340) — it is near constant, and its cause is still open. Don't tune this constant
   // hoping to move it.
   const libraryItemLimit = 25;
+  // The pages after the first (§200): 50 per request, asked for 4000 px ahead. A held ▼ on the TV caught up with the
+  // last loaded row whenever a page of 25 (four rows) took longer to come than four presses, and stood on the
+  // skeletons until it did. The first page stays 25: the library opens as quickly as before.
+  const MORE_LIMIT = 50, MORE_AHEAD = 4000;
   // What a card reads (§126): SortName for the A–Z highlight, ChildCount for an empty playlist and the info box's
   // seasons, RecursiveItemCount for a series' watched share — the three of them only come when asked. A series' years
   // (EndDate, Status) come anyway: they are no ItemFields, and the server drops such a name unread (§129).
@@ -675,8 +679,9 @@
     isFetchingMore = true;
     const myToken = loadToken;   // belongs to the CURRENT list — don't append anymore after a reload
     const start = firstLoadedIndex + currentItems.length;
-    let url = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${currentLibraryId}&Fields=${LIST_FIELDS}${LIST_IMAGES}&SortBy=${currentSort.by}&SortOrder=${currentSort.order}&Limit=${libraryItemLimit}&StartIndex=${start}&EnableTotalRecordCount=false`;
+    let url = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${currentLibraryId}&Fields=${LIST_FIELDS}${LIST_IMAGES}&SortBy=${currentSort.by}&SortOrder=${currentSort.order}&Limit=${MORE_LIMIT}&StartIndex=${start}&EnableTotalRecordCount=false`;
     url += getFilterQuery();
+    const t0 = performance.now();
     try {
       const res = await fetch(url, authOpts());
       if (res.ok && myToken === loadToken) {
@@ -685,7 +690,7 @@
         // Nothing new although the total says more should exist → the count is stale (items
         // deleted server-side, or the page repeated). Correct it so the sentinel stops re-firing.
         dlog('[Library] more', { start, got: data.Items?.length ?? 0,
-             have: currentItems.length, total: data.TotalRecordCount ?? '-' });
+             have: currentItems.length, total: data.TotalRecordCount ?? '-', ms: Math.round(performance.now() - t0) });
         // The window may have moved while this page was in flight (a parallel first-page load, or
         // loadPreviousLibraryItems extending upwards). Then this response describes a range that no
         // longer joins the list, and merging it — or worse, reading "no fresh items" as a stale
@@ -756,7 +761,7 @@
   function infiniteScroll(node) {
     const obs = new IntersectionObserver(
       (entries) => { if (entries[0].isIntersecting) { diagCount('library observer fired (next page)'); loadMoreLibraryItems(); } },
-      { root: libraryScrollContainer ?? null, rootMargin: '2000px' }
+      { root: libraryScrollContainer ?? null, rootMargin: `${MORE_AHEAD}px` }
     );
     obs.observe(node);
     return () => obs.disconnect();
@@ -782,7 +787,7 @@
     if (info && (libraryScrollContainer?.scrollTop ?? 0) !== info.scrollTop) hideInfo();
     const sc = libraryScrollContainer;
     if (sc) {
-      if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2000) { diagCount('library paging by scroll position (fallback)'); loadMoreLibraryItems(); }
+      if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - MORE_AHEAD) { diagCount('library paging by scroll position (fallback)'); loadMoreLibraryItems(); }
       if (firstLoadedIndex > 0 && sc.scrollTop <= 1500) loadPreviousLibraryItems();
     }
     if (scrollTimer) clearTimeout(scrollTimer);

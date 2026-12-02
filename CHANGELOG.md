@@ -36,6 +36,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   date, and the home-screen banner stops changing and loading pictures while the screen saver is on.
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the
   focused row, and the ones scrolled past are skipped, so after holding ▼ the screen fills almost at once.
+- **Smoother fast scrolling in libraries.** Holding ▼ no longer stops now and then at the last loaded row; the
+  library now loads further ahead and more titles at a time.
 - **Quicker start.** When OcenFin signs in by itself, it no longer loads the sign-in screens in the background, so the
   home screen is ready a little sooner.
 - **Fewer requests at start.** Home-screen rows you have switched off are no longer asked for, and the single
