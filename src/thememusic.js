@@ -20,7 +20,8 @@ let audio          = null;   // lazily created, reused for the whole session
 let currentOwnerId = null;   // OwnerId of the playing theme (null = nothing active)
 let targetVolume   = 0.4;    // 0..1, set from the pref on every play call
 let fadeTimer      = null;
-let suppressed     = false;  // screensaver up → keep state, but be silent
+let suppressed     = false;  // something covers the page → keep state, but be silent
+const reasons      = new Set();   // what covers it: 'screensaver', 'lock', 'background', 'trailer' (suppressTheme)
 let fetchSeq       = 0;      // supersede guard for the ThemeMedia fetch
 
 function ensureAudio() {
@@ -132,14 +133,19 @@ export function stopTheme() {
 }
 
 /**
- * Screensaver hook: true silences without losing state, false brings the theme back.
+ * Silence without losing state while something covers the title page, and bring the theme back once nothing does.
+ * Several reasons can overlap, each set and cleared by its owner (CODE-HEALTH §195): 'screensaver' and 'lock' (App: the
+ * parental PIN's opaque lock — a theme under it would tell which title is open), 'background'
+ * (App — another app in front, e.g. the trailer in the YouTube app; hidden is not off, §190: the loop would stream on
+ * for as long as the app stayed behind) and 'trailer' (Details' own trailer window, which has its own sound).
  * Suppress while nothing plays is a no-op; resume without prior suppress likewise.
  */
-export function suppressTheme(on) {
-  if (on === suppressed) return;
-  suppressed = on;
+export function suppressTheme(reason, on) {
+  if (on) reasons.add(reason); else reasons.delete(reason);
+  if ((reasons.size > 0) === suppressed) return;   // still covered, or still free — nothing to change
+  suppressed = reasons.size > 0;
   if (!audio || currentOwnerId === null) return;
-  if (on) { fadeTo(0, () => audio.pause()); return; }
+  if (suppressed) { fadeTo(0, () => audio.pause()); return; }
   // Guarded like every other callback here: a key that wakes the screensaver over a title page and a
   // quick Back after it — stopTheme() starts its fade, THEN this play() resolves, and fading up
   // cancelled the stop and its release. The theme then looped on the dashboard with no owner, and

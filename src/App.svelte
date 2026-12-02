@@ -421,7 +421,7 @@
   let screensaverSettings = $state(defaultScreensaverSettings());
   let showScreensaver     = $state(false);
   // Theme music yields to the screensaver: silence while it is up, resume when it goes.
-  $effect(() => { suppressTheme(showScreensaver); });
+  $effect(() => { suppressTheme('screensaver', showScreensaver); });
   let screensaverTimer    = null;
   let playerPlaying       = $state(false);   // reported by the Player; true ONLY during active playback
 
@@ -1556,6 +1556,8 @@
   // PARENTAL PIN (§151) — the PIN itself lives in parentalpin.svelte.js, the pad in PinDialog.svelte
   // ============================================================
   let pinAsk = $state(null);            // { mode, reason, user, lock, onDone, onCancel, onForgot } while the pad is open
+  // Theme music yields to the lock too (§195): opaque over everything — a theme under it would tell which title is open
+  $effect(() => { suppressTheme('lock', !!pinAsk?.lock); });
   const pinFocus = makeFocusReturn();
   let pinForgotten = false;             // "Forgot the PIN?" was pressed: the next password sign-in offers a new one
   function askPin(opts) { pinFocus.capture(); pinAsk = opts; }
@@ -1615,6 +1617,7 @@
     return long && lockProfile('no input for 10 min');
   }
   function onVisibility() {
+    suppressTheme('background', document.hidden);   // another app in front: the title page's theme pauses (§195)
     if (document.hidden) { hiddenSince = Date.now(); return; }
     if (hiddenSince && Date.now() - hiddenSince >= PAUSE_LOCK_MS) lockProfile('back from the background');
     hiddenSince = 0;

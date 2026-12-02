@@ -7,7 +7,7 @@
   import ShareDialog from './ShareDialog.svelte';
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel } from '../tracklabel.js';
-  import { playThemeFor, stopTheme } from '../thememusic.js';
+  import { playThemeFor, stopTheme, suppressTheme } from '../thememusic.js';
   import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, transcodeTargets, defaultAudioIndex, audioTranscodes, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -626,6 +626,13 @@
     else stopTheme();
   });
   onDestroy(stopTheme);
+  // The trailer window has its own sound: the theme pauses under it and comes back when it closes (§195). The cleanup
+  // runs on closing and on unmount alike; after stopTheme() it finds nothing to bring back.
+  $effect(() => {
+    if (!trailerEmbedUrl) return;
+    suppressTheme('trailer', true);
+    return () => suppressTheme('trailer', false);
+  });
 
   let loadStartedAt = 0;   // for the similar-row timing below
   // The title could not be loaded: deleted meanwhile (from Continue watching, the watchlist, a

@@ -20,6 +20,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   next episode no longer waits for a second request to the server when it starts.
 - **Playback info shows what arrives.** While a film is converted, the player's playback info now shows what the file
   has and what the TV gets, for example Dolby TrueHD 7.1 → Dolby Digital 5.1.
+- **Theme music makes way for trailers.** The theme music on a title's page now pauses while a trailer plays, while
+  another app is in front and while the profile is locked, and fades back in afterwards.
 - **Less work in the background.** During a film the player no longer keeps its hidden time and progress bar up to
   date, and the home-screen banner stops changing and loading pictures while the screen saver is on.
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the
