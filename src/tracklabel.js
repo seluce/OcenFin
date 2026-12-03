@@ -67,6 +67,9 @@ function channels(s) {
   if (l === 'stereo') return '2.0';
   return CHANNELS[s.Channels] || '';
 }
+// A sound as the track names write it — "Dolby TrueHD Atmos 7.1", "Dolby Digital 5.1": a stream, or what a transcode
+// turns it into ({ Codec, Channels }, transcodeTargets() in playback.js) — Details' media info, the Player's info (§192)
+export const soundLabel = (s) => [audioCodec(s), channels(s)].filter(Boolean).join(' ');
 const SUB_FORMATS = { subrip: 'SRT', srt: 'SRT', ass: 'ASS', ssa: 'SSA', webvtt: 'VTT', vtt: 'VTT', dvbsub: 'DVB', mov_text: 'TX3G', ttml: 'TTML' };
 function subFormat(s) {
   const c = (s.Codec || '').toLowerCase();

@@ -1,6 +1,6 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { authHeaders, timeOfDay } from '../utils.js';
+  import { authHeaders, timeOfDay, backdropUrl, logoUrl } from '../utils.js';
   import { session } from '../session.svelte.js';
   import { watchlist } from '../watchlist.svelte.js';
   import { onMount, onDestroy } from 'svelte';
@@ -59,8 +59,10 @@
   let clockFallback = $state(false);          // art mode: true once the clock stands in (see startClock)
   const ART_WAIT_CAP = 5000;
 
-  // Title logo (lettering) of the movie/series — like in the hero banner. maxHeight a bit larger for fullscreen.
-  const logoUrl = (id, tag) => `${session.serverUrl}/Items/${id}/Images/Logo?tag=${tag}&maxHeight=240&quality=90&format=webp&ApiKey=${session.token}`;
+  // Pictures through the app's own builders, backdropUrl()/logoUrl() (§187), and no token in them: Jellyfin serves
+  // pictures without sign-in (every other picture of the app is a plain <img>), and an ApiKey in the address only put
+  // the profile's token into the server's and any proxy's access log. The backdrop at quality 85 (banner and title page
+  // take 80, under their gradients) — here it stands alone, full screen; the logo a bit larger than the banner's.
 
   async function fetchBackdrops(filter) {
     const url = `${session.serverUrl}/Items?UserId=${userId}&Recursive=true&IncludeItemTypes=Movie,Series`
@@ -73,14 +75,14 @@
       .filter(it => it.BackdropImageTags && it.BackdropImageTags.length)
       .map(it => ({
         id: it.Id,
-        url: `${session.serverUrl}/Items/${it.Id}/Images/Backdrop/0?tag=${it.BackdropImageTags[0]}&maxWidth=1920&quality=85&format=webp&ApiKey=${session.token}`,
+        url: backdropUrl(it, 1920, 85),
         title: it.Name || '',
-        logo: it.ImageTags?.Logo ? logoUrl(it.Id, it.ImageTags.Logo) : null,
+        logo: logoUrl(it, 240),
       }));
   }
 
-  // Next Up = the next episode of ongoing series → for "current". Returns episodes; shown is the
-  // SERIES backdrop (via SeriesId + inherited ParentBackdropImageTags) with the series title.
+  // Next Up = the next episode of ongoing series → for "current". Returns episodes; shown is the inherited backdrop
+  // (ParentBackdrop* — the series', or its season's where that has one, as on the title page) with the series title.
   async function fetchNextUp() {
     const url = `${session.serverUrl}/Shows/NextUp?UserId=${userId}&Limit=40`
               + `&ImageTypeLimit=1&EnableImageTypes=Backdrop,Logo&EnableTotalRecordCount=false`;
@@ -91,9 +93,9 @@
       .filter(ep => ep.SeriesId && ep.ParentBackdropImageTags && ep.ParentBackdropImageTags.length)
       .map(ep => ({
         id: ep.SeriesId,
-        url: `${session.serverUrl}/Items/${ep.SeriesId}/Images/Backdrop/0?tag=${ep.ParentBackdropImageTags[0]}&maxWidth=1920&quality=85&format=webp&ApiKey=${session.token}`,
+        url: backdropUrl(ep, 1920, 85),
         title: ep.SeriesName || ep.Name || '',
-        logo: ep.ParentLogoImageTag ? logoUrl(ep.ParentLogoItemId || ep.SeriesId, ep.ParentLogoImageTag) : null,
+        logo: logoUrl(ep, 240),
       }));
   }
 

@@ -264,6 +264,13 @@ export function longPress(duration = 500) {
   };
 }
 
+// A profile's picture, null without one. ONE spelling for every place that shows it (sidebar, profile picker, PIN pad,
+// Settings): App preloads the picker's pictures while the way there is open (preloadProfiles()), and the browser finds
+// a picture in its cache only under the identical URL.
+export function userImageUrl(user) {
+  return user?.PrimaryImageTag ? `${session.serverUrl}/UserImage?UserId=${user.Id}&tag=${user.PrimaryImageTag}&format=webp` : null;
+}
+
 // Person image URL. The search (/Persons) returns ImageTags.Primary,
 // the cast (item.People) returns PrimaryImageTag — both fields are checked.
 export function personImageUrl(serverUrl, person) {
@@ -311,6 +318,9 @@ export function getItemImageUrl(item, format = 'portrait', preferThumb = false) 
 // above: episodes prefer their own Primary in landscape, anything falls back to the backdrop,
 // portrait falls back to the series poster. Deliberately separate from getItemImageUrl (different
 // sizing and fallback semantics); both components carried identical private copies of this.
+// A poster of its own is the very URL of getItemImageUrl (§185): the title page draws it, and opened from a card of the
+// home screen, the library, the favourites, it is then already in the cache. Not an episode's still (16:9, its own
+// height only, as before).
 export function getItemImageUrlWithFallbacks(item, format = 'portrait') {
   if (format === 'landscape') {
     if (item.Type === 'Episode' && item.ImageTags?.Primary)
@@ -318,6 +328,7 @@ export function getItemImageUrlWithFallbacks(item, format = 'portrait') {
     if (item.BackdropImageTags?.length > 0)
       return `${session.serverUrl}/Items/${item.Id}/Images/Backdrop?tag=${item.BackdropImageTags[0]}&maxWidth=600&quality=80&format=webp`;
   }
+  if (item.ImageTags?.Primary && item.Type !== 'Episode') return getItemImageUrl(item);
   if (item.ImageTags?.Primary)
     return `${session.serverUrl}/Items/${item.Id}/Images/Primary?tag=${item.ImageTags.Primary}&fillHeight=400&quality=80&format=webp`;
   if (item.SeriesPrimaryImageTag)
@@ -327,7 +338,7 @@ export function getItemImageUrlWithFallbacks(item, format = 'portrait') {
 
 // A title's full-size backdrop — its own, else its series' (an episode, a season) — and its logo the same way (§142:
 // the banner, the title page and the focus preview each built these by hand). Size and quality stay with the caller:
-// the focus preview 1280/70, the banner 1920/85, the title page 1920/80. null when there is none.
+// the focus preview 1280/70, the banner and the title page 1920/80 (one URL, §185). null when there is none.
 export function backdropUrl(item, maxWidth, quality) {
   const own = item?.BackdropImageTags?.[0], parent = item?.ParentBackdropImageTags?.[0];
   const id = own ? item.Id : parent ? item.ParentBackdropItemId : null;
@@ -618,7 +629,7 @@ export function initialColor(name) {
 
 // Renders an image (movie/series poster) center-cropped to a square into an avatar (PNG).
 // The image is fetched as a Blob and drawn via an ObjectURL → no canvas CORS taint,
-// so toDataURL works. imageUrl must contain the token (ApiKey parameter).
+// so toDataURL works. No token in imageUrl: Jellyfin serves pictures without sign-in (§187).
 export function renderImageAvatarPng(imageUrl, size = 256) {
   return new Promise((resolve, reject) => {
     fetch(imageUrl)
@@ -1036,6 +1047,17 @@ export function asSubPosition(v) {
   const n = Number(v);
   return SUB_POSITIONS.includes(n) ? n : 7;
 }
+// Brightness of ALL subtitles while an HDR picture plays (§189), in percent. In HDR the TV draws the app's layer — our
+// subtitles with it — far brighter than the film around them, and white glares on a dark scene. The step scales the
+// colour's sRGB values, as CSS brightness() does for the canvases of PGS/VobSub and ASS (measured: Chromium 120 and
+// the system's alike) — so all three kinds dim alike. In steps of 5 down to 20, as the theme music's volume: the right
+// one depends on the TV (an LG C6 matched the picture at 40, a brighter set wants less). Light: 85 → 0.70, 70 → 0.46,
+// 55 → 0.27, 40 → 0.13, 30 → 0.07, 20 → 0.03 of white.
+export const SUB_HDR_MIN = 20, SUB_HDR_STEP = 5;
+export function asHdrDim(v) {
+  const n = Number(v);
+  return Number.isInteger(n) && n % SUB_HDR_STEP === 0 && n >= SUB_HDR_MIN && n <= 100 ? n : 100;
+}
 // The look of TEXT subtitles (WebVTT/SRT) — ONE rule for the Player's overlay and the live preview in Settings
 // (CODE-HEALTH §109–§111), so the preview cannot show something the Player does not. PGS/VobSub are bitmaps (only
 // scalable, SUB_STEPS[…][1]), ASS brings its own styling. Every length is in vh, i.e. relative to the SCREEN — the
@@ -1047,8 +1069,11 @@ const SUB_COLORS = { white: '#ffffff', yellow: '#ffe14d', green: '#6dff6d', cyan
 // Font — deliberately ALWAYS set explicitly (even for 'system' → browser default stack), so the UI font choice
 // (html level) doesn't inherit through into the subtitles.
 const SUB_FONTS = { arimo: "font-family:'Arimo',sans-serif;", noto: "font-family:'Noto Sans',sans-serif;", tinos: "font-family:'Tinos',serif;" };
-export function subtitleTextStyle(p) {
-  const color = SUB_COLORS[p.subtitleColor || 'white'] || '#ffffff';
+// `dim`: the HDR step as a factor (1 = as chosen) — the Player passes it while an HDR picture plays, the preview for
+// the HDR row only. Black edge, shadow and background stay black, so this is CSS brightness() on the whole line.
+export function subtitleTextStyle(p, dim = 1) {
+  const hex = SUB_COLORS[p.subtitleColor] || '#ffffff';
+  const color = dim < 1 ? `rgb(${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * dim)).join(',')})` : hex;
   // Outline: a black copy of the line BEHIND it (.subtitle-box::before in app.css, CODE-HEALTH §120) — NOT a stroke on
   // the line itself: `paint-order: stroke fill` works on HTML text only from Chromium 123, webOS 25 (120) drew the
   // stroke OVER the letters and left a thin core of colour inside a black word.
@@ -1206,7 +1231,28 @@ export function probeBrowserCodecs() {
 const B83 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~';
 function b83(str) { let v = 0; for (const c of str) v = v * 83 + B83.indexOf(c); return v; }
 function sRGBtoLin(v) { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }
-function linToSRGB(v) { const x = Math.max(0, Math.min(1, v)); return x <= 0.0031308 ? Math.round(x * 12.92 * 255 + 0.5) : Math.round((1.055 * x ** (1 / 2.4) - 0.055) * 255 + 0.5); }
+// Linear light → sRGB level by table, not by formula (2026-11-30, CODE-HEALTH §186): every pixel channel ran a power
+// (`x ** (1/2.4)`), 3072 per placeholder, the start's busiest JavaScript line. SRGB_UP[k] is the smallest value that
+// still gives level k under the formula (`level` below, kept as it was — including its rounding, which makes 0 level 1),
+// found from the formula's inverse and settled to the exact double; SRGB_AT[b] is the level at b/4096, at most one
+// threshold away. Same bytes as the formula — checked on 26 million values, ±1000 doubles around every threshold.
+let SRGB_UP = null, SRGB_AT = null;
+function srgbTables() {
+  const level = (x) => x <= 0.0031308 ? Math.round(x * 12.92 * 255 + 0.5) : Math.round((1.055 * x ** (1 / 2.4) - 0.055) * 255 + 0.5);
+  const f = new Float64Array(1), bits = new BigInt64Array(f.buffer);
+  const nudge = (x, d) => { f[0] = x; bits[0] += d; return f[0]; };   // the neighbouring double
+  SRGB_UP = new Float64Array(257); SRGB_UP[0] = -Infinity; SRGB_UP[256] = Infinity;
+  for (let k = 1; k < 256; k++) {
+    const lin = (k - 1) / (12.92 * 255);
+    let x = Math.min(1, lin <= 0.0031308 ? lin : (((k - 1) / 255 + 0.055) / 1.055) ** 2.4);
+    while (x > 0 && level(nudge(x, -1n)) >= k) x = nudge(x, -1n);
+    while (level(x) < k) x = nudge(x, 1n);
+    SRGB_UP[k] = x;
+  }
+  SRGB_AT = new Uint8Array(4097);
+  for (let b = 0, k = 0; b <= 4096; b++) { while (SRGB_UP[k + 1] <= b / 4096) k++; SRGB_AT[b] = k; }
+}
+function linToSRGB(v) { const x = v > 0 ? (v < 1 ? v : 1) : 0; let k = SRGB_AT[(x * 4096) | 0]; while (SRGB_UP[k + 1] <= x) k++; return k; }
 
 // Cosine basis tables for decodeBlurHash. The basis depends only on the pixel position and the
 // component index — never on the hash itself — so it is identical for every card and gets computed
@@ -1228,6 +1274,7 @@ function cosTable(size, n) {
 
 export function decodeBlurHash(hash, width = 32, height = 32, punch = 1) {
   if (!hash || hash.length < 6) return null;
+  if (!SRGB_AT) srgbTables();
   try {
     const sizeFlag = b83(hash[0]);
     const numY = Math.floor(sizeFlag / 9) + 1, numX = (sizeFlag % 9) + 1;

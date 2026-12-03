@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX } from './utils.js';
+  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -9,6 +9,7 @@
   import { initWatchlist, handlePlaylistDeleted, handlePlaylistItemsChanged } from './watchlist.svelte.js';
   import { APP_VERSION } from './version.js';
   import { createFocusManager } from './spatialnav.js';
+  import { lookahead } from './lookahead.js';
   import { i18n, setLang, detectUiLang } from './i18n.svelte.js';
   import Clock       from './components/Clock.svelte';
   import Screensaver from './components/Screensaver.svelte';
@@ -250,7 +251,7 @@
   // fired once already (theme music). Functions, not shared literals: navOrder/navHidden/navIcons
   // must be fresh references on every call.
   const defaultDisplaySettings = () => ({ clock: true, hero: true, episodeCount: true, letterBar: true, libraries: true, history: true, nextUp: true, watchlist: true, recommendations: true, latest: true, collections: true, sharedSuggestions: true, backdropPreview: true, infoPreview: true, dashboardBackdrop: true, spoilerProtection: true, detailsBackdrop: true, detailsLogo: false, showChapters: true, clockFormat: 'auto', uiSize: 100, theme: 'blue', uiFont: 'system', showLogo: true, recommendationRows: 1, homeOrder: [], seekBack: 10, seekForward: 30, navOrder: [], navHidden: [], navIcons: {} });
-  const defaultPlaybackPrefs   = () => ({ audioLanguage: 'default', subtitleLanguage: 'default', subtitleSmart: false, rememberAudioTrack: true, rememberSubtitleTrack: true, autoSkipIntro: false, autoSkipRecap: false, autoSkipCredits: false, subtitleSize: 0, subtitlePosition: 7, subtitleColor: 'white', subtitleEdge: 'shadow', subtitleBackground: 'none', subtitleFont: 'system', autoPlayNext: true, burnSubtitles: false, pgsRendering: true, assRendering: true, stillWatching: true, stillWatchingEpisodes: 3, showPlaybackInfo: false, sleepButton: false, trickplay: true, themeMusic: false, themeMusicScope: 'both', themeMusicVolume: 40, remoteDigitSeek: true, remoteChannelZap: true, remoteColorRed: 'off', remoteColorGreen: 'off', remoteColorYellow: 'off', remoteColorBlue: 'off' });
+  const defaultPlaybackPrefs   = () => ({ audioLanguage: 'default', subtitleLanguage: 'default', subtitleSmart: false, rememberAudioTrack: true, rememberSubtitleTrack: true, autoSkipIntro: false, autoSkipRecap: false, autoSkipCredits: false, subtitleSize: 0, subtitlePosition: 7, subtitleColor: 'white', subtitleEdge: 'shadow', subtitleBackground: 'none', subtitleFont: 'system', subtitleHdrDim: 100, autoPlayNext: true, burnSubtitles: false, pgsRendering: true, assRendering: true, stillWatching: true, stillWatchingEpisodes: 3, showPlaybackInfo: false, sleepButton: false, trickplay: true, themeMusic: false, themeMusicScope: 'both', themeMusicVolume: 40, remoteDigitSeek: true, remoteChannelZap: true, remoteColorRed: 'off', remoteColorGreen: 'off', remoteColorYellow: 'off', remoteColorBlue: 'off' });
   let displaySettings = $state(defaultDisplaySettings());
 
   // Playback and subtitle preferences
@@ -420,7 +421,7 @@
   let screensaverSettings = $state(defaultScreensaverSettings());
   let showScreensaver     = $state(false);
   // Theme music yields to the screensaver: silence while it is up, resume when it goes.
-  $effect(() => { suppressTheme(showScreensaver); });
+  $effect(() => { suppressTheme('screensaver', showScreensaver); });
   let screensaverTimer    = null;
   let playerPlaying       = $state(false);   // reported by the Player; true ONLY during active playback
 
@@ -626,12 +627,21 @@
   function dismissRemoteMessage() { if (remoteMessageTimer) clearTimeout(remoteMessageTimer); remoteMessage = null; }
   let _lastSyncQueueItem = null;   // last auto-opened group item (no re-opening after leaving)
   let _syncOpeningId = null;       // currently opening (prevents double open)
+  // §198: the 4 s poll asks only while no list request is out — against a slow server the interval collected one
+  // every 4 s, up to the request bound — and only the request asked LAST writes, so an older answer cannot put a
+  // group back that this session has just joined or left.
+  let syncListAsked = 0, syncListOut = 0;
   async function syncRefresh(silent = false) {
     if (!session.serverUrl || !session.token) return;
+    if (silent && syncListOut) return;
     // The 4s background poll refreshes SILENTLY (no loading flag): otherwise the empty state
     // ("no groups") would flip to a spinner and back on every poll, causing a flicker.
     if (!silent) syncLoading = true;
+    const ask = ++syncListAsked;
+    syncListOut++;
     const all = await listSyncGroups(session.serverUrl, session.token);
+    syncListOut--;
+    if (ask !== syncListAsked) return;
     syncLoading = false;
     // My group = the one THIS session joined (by GroupId) — NOT by profile name,
     // since the same user can be a member on multiple devices at once.
@@ -1223,6 +1233,25 @@
     } catch (e) { console.warn('[Server] could not load user list:', e); }
   }
 
+  // The profile picker, made ready while the way there is open — the profile menu, Settings' Profile & Account (§183):
+  // the profiles' pictures, which the picker asked for only once it was on screen, so they appeared a moment after it
+  // (measured: 3 of 4 tiles bare in its first frame). The Image objects stay, so the pictures stay in the browser's
+  // memory cache until the picker takes them (same URL, userImageUrl()); a few per server, emptied with it.
+  // Reads `users` but never fetches it: Settings calls this from an effect, and a server that hides its profiles
+  // answers [] — a fresh array each time (see the latch above).
+  const profilePics = new Map();   // url → Image
+  function preloadProfiles() {
+    // the Login chunk too: an auto-login start no longer loads it (§184); a failure shows where the picker is drawn
+    lazyLogin().catch(() => {});
+    for (const u of users) {
+      const url = userImageUrl(u);
+      if (!url || profilePics.has(url)) continue;
+      const img = new Image();
+      img.src = url;
+      profilePics.set(url, img);
+    }
+  }
+
   // ── Watch together: members & data basis ──────────────────────────────────
   function toggleSharedEnabled() {
     sharedProfile = { ...sharedProfile, enabled: !sharedProfile.enabled };
@@ -1332,10 +1361,12 @@
   }
 
   // Union of the top-level titles fully watched by the members in the library.
-  // Each profile with its own token (no admin). We fetch all titles with UserData and check
-  // for Played=true ourselves — more reliable than Filters=IsPlayed, which doesn't always work for series.
-  // Cache per library (TTL 10 min): the fetch is the heaviest query in the app (full catalog
-  // per member) — don't reload every time when switching back and forth between libraries.
+  // Each profile with its own token (no admin). The server lists only what that member watched
+  // (IsPlayed=true, §197): since Jellyfin 12 the filter counts a series as watched by the same rule as
+  // its UserData.Played — no episode left unwatched, missing ones not counted. (Before 12 a query over
+  // films AND series filtered a series by its own row only, which is why the whole catalogue used to
+  // be fetched and checked here.)
+  // Cache per library (TTL 10 min) — don't ask again when switching back and forth between libraries.
   // Invalidated on member change, profile-off, session switch and "clear cache".
   // One member's token being gone degrades "watch together" SILENTLY: the union below is then
   // built from the other member alone, so the library filters with half the data and simply shows
@@ -1353,7 +1384,7 @@
 
   let partnersPlayedCache = {};   // libraryId → { ids: Set, at: timestamp }
   const PARTNERS_CACHE_TTL = 10 * 60 * 1000;
-  // The suggestion scan asks every member for their WHOLE catalogue, across all libraries, so its
+  // The suggestion scan asks every member for what they watched across all libraries, so its
   // union of watched IDs already contains every per-library one. It is parked in THIS cache under a
   // reserved key rather than in a variable of its own: every place that invalidates
   // partnersPlayedCache — sign-out, server switch, a changed member list — then invalidates it too,
@@ -1388,7 +1419,7 @@
       try {
         const res = await fetch(
           `${session.serverUrl}/Items?UserId=${m.id}&ParentId=${libraryId}&Recursive=true` +
-          `&IncludeItemTypes=Movie,Series&EnableImages=false` +
+          `&IncludeItemTypes=Movie,Series&IsPlayed=true&EnableImages=false&EnableUserData=false` +
           `&Limit=100000&EnableTotalRecordCount=false`,
           { headers: authHeaders(token) }
         );
@@ -1404,13 +1435,10 @@
           }
           return;
         }
-        let n = 0;
-        // Check UserData.Played client-side — more reliable than Filters=IsPlayed (doesn't always work for series).
         const list = (await res.json()).Items || [];
-        list.forEach(i => { if (i.UserData?.Played) { ids.add(i.Id); n++; } });
-        // Item count and duration are what settle whether a scan is worth avoiding on a given
-        // library — guessing at it from a desktop browser says nothing about the television.
-        dlog('[Shared]', m.name, '→', n, 'of', list.length, 'titles watched ·', Date.now() - t0, 'ms');
+        for (const i of list) ids.add(i.Id);
+        // How many and how long — what settles on the TV whether the filter costs anything.
+        dlog('[Shared]', m.name, '→', list.length, 'titles watched ·', Date.now() - t0, 'ms');
       } catch (e) { console.warn('[Shared] error for', m.name, e); }
     }));
     dlog('[Shared] library filter scanned in', Date.now() - tAll, 'ms (members in parallel)');
@@ -1426,47 +1454,51 @@
     else { _partnersSeq++; partnersPlayedIds = null; }   // also invalidates any in-flight load
   });
 
-  // Suggestions that match the SHARED preference and that no one has watched yet.
-  // Fetch the catalog once per member (with genres) → genre weights (only genres ALL like)
-  // and the union of watched IDs. Then rank unwatched titles by genre score.
+  // Suggestions that match the SHARED preference and that no one has watched yet (§197).
+  // Each member's WATCHED titles with their genres → genre weights (only genres ALL like) and the
+  // union of watched IDs; the first member's UNWATCHED titles are the pool, ranked by genre score.
+  // All of it in one go, side by side: the server filters (IsPlayed), so nobody's whole catalogue
+  // travels any more — before, every member's full catalogue came with pictures and user data.
   async function loadSharedSuggestions() {
     if (!sharedSugKey) { sharedSuggestions = []; return; }
     _loadedSugKey = sharedSugKey;   // claim the key in advance → no double fetch
-    // Two of the slowest requests in the app run below. What they bring belongs to THIS profile and
-    // these members: after a profile switch (or a member change) it is dropped, and the partner
-    // cache it fills is the one of this session — applyUserPrefs gives the next one a fresh object.
+    // What comes back belongs to THIS profile and these members: after a profile switch (or a member
+    // change) it is dropped, and the partner cache it fills is the one of this session —
+    // applyUserPrefs gives the next one a fresh object.
     const myKey = sharedSugKey, myUser = activeUserId, myCache = partnersPlayedCache;
-    // map + Promise.all rather than a loop: the members are fetched side by side, but the ORDER
-    // survives, and memberData[0] supplying the suggestion pool depends on that.
-    const memberData = (await Promise.all(sharedProfile.members.map(async (m) => {
-      if (!m?.id) return null;
-      const token = memberToken(m);
-      if (!token) return null;
+    const asked = sharedProfile.members.filter(m => m?.id && memberToken(m));
+    // The whole address at every call, not pieced together in here: the api-audit reads only literal
+    // addresses, and a parameter Jellyfin 13 drops must show up there (§197).
+    const ask = async (m, what, url) => {
       const t0 = Date.now();
       try {
-        const res = await fetch(
-          `${session.serverUrl}/Items?UserId=${m.id}&Recursive=true&IncludeItemTypes=Movie,Series` +
-          `&Fields=Genres&EnableImageTypes=Primary&Limit=100000&EnableTotalRecordCount=false`,
-          { headers: authHeaders(token) }
-        );
-        if (!res.ok) return null;
+        const res = await fetch(url, { headers: authHeaders(memberToken(m)) });
+        if (!res.ok) { dlog('[Shared]', what, m.name, '· HTTP', res.status); return null; }
         const items = (await res.json()).Items || [];
-        const genreCount = {}; const watched = new Set();
-        for (const it of items) {
-          if (it.UserData?.Played) {
-            // Exclude only fully watched titles + derive genre preferences from them.
-            // Started series/movies deliberately stay as suggestions (no extra traffic).
-            watched.add(it.Id);
-            for (const g of it.Genres || []) genreCount[g] = (genreCount[g] || 0) + 1;
-          }
-        }
-        dlog('[Shared] suggestion scan', m.name, '→', watched.size, 'of', items.length,
-             'titles watched ·', Date.now() - t0, 'ms');
-        return { items, genreCount, watched };
+        dlog('[Shared]', what, m.name, '→', items.length, 'titles ·', Date.now() - t0, 'ms');
+        return items;
       } catch { return null; }
-    }))).filter(Boolean);
+    };
+    // The pool: the first member's unwatched titles, with the poster the card shows. Started ones
+    // stay in it on purpose. No user data — the row shows none of a member's progress anyway.
+    const [pool, ...watchedLists] = await Promise.all([
+      asked.length ? ask(asked[0], 'suggestion pool',
+        `${session.serverUrl}/Items?UserId=${asked[0].id}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=false` +
+        `&Fields=Genres&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=false&Limit=100000&EnableTotalRecordCount=false`) : null,
+      ...asked.map(m => ask(m, 'watched',
+        `${session.serverUrl}/Items?UserId=${m.id}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=true` +
+        `&Fields=Genres&EnableImages=false&EnableUserData=false&Limit=100000&EnableTotalRecordCount=false`)),
+    ]);
+    const memberData = watchedLists.filter(Boolean).map(items => {
+      const genreCount = {}; const watched = new Set();
+      for (const it of items) {
+        watched.add(it.Id);
+        for (const g of it.Genres || []) genreCount[g] = (genreCount[g] || 0) + 1;
+      }
+      return { genreCount, watched };
+    });
     if (_loadedSugKey !== myKey || activeUserId !== myUser) return;   // superseded meanwhile
-    if (!memberData.length) { sharedSuggestions = []; sharedSugDoneKey = myKey; return; }
+    if (!pool || !memberData.length) { sharedSuggestions = []; sharedSugDoneKey = myKey; return; }
 
     // Genre weights: genres that ALL members have watched (product of the counts → "both like it").
     const allGenres = new Set();
@@ -1487,10 +1519,11 @@
     const exclude = new Set();
     memberData.forEach(d => d.watched.forEach(id => exclude.add(id)));
     // Exactly what the library filter needs — see PARTNERS_ALL_KEY. Handing it over here spares it
-    // a full catalogue request per member and per library.
-    myCache[PARTNERS_ALL_KEY] = { ids: exclude, at: Date.now() };
+    // a request per member and per library. Only when EVERY member answered: a union missing one of
+    // them would let the library show what that member watched, for the cache's ten minutes.
+    if (memberData.length === asked.length) myCache[PARTNERS_ALL_KEY] = { ids: exclude, at: Date.now() };
 
-    sharedSuggestions = memberData[0].items
+    sharedSuggestions = pool
       .filter(it => !exclude.has(it.Id))
       .map(it => ({ it, score: (it.Genres || []).reduce((s, g) => s + (weights[g] || 0), 0) }))
       .filter(x => x.score > 0)
@@ -1536,6 +1569,8 @@
   // PARENTAL PIN (§151) — the PIN itself lives in parentalpin.svelte.js, the pad in PinDialog.svelte
   // ============================================================
   let pinAsk = $state(null);            // { mode, reason, user, lock, onDone, onCancel, onForgot } while the pad is open
+  // Theme music yields to the lock too (§195): opaque over everything — a theme under it would tell which title is open
+  $effect(() => { suppressTheme('lock', !!pinAsk?.lock); });
   const pinFocus = makeFocusReturn();
   let pinForgotten = false;             // "Forgot the PIN?" was pressed: the next password sign-in offers a new one
   function askPin(opts) { pinFocus.capture(); pinAsk = opts; }
@@ -1595,6 +1630,7 @@
     return long && lockProfile('no input for 10 min');
   }
   function onVisibility() {
+    suppressTheme('background', document.hidden);   // another app in front: the title page's theme pauses (§195)
     if (document.hidden) { hiddenSince = Date.now(); return; }
     if (hiddenSince && Date.now() - hiddenSince >= PAUSE_LOCK_MS) lockProfile('back from the background');
     hiddenSince = 0;
@@ -1616,6 +1652,9 @@
     pinFocus.cancel();
     pinAsk = { lock: true, mode: 'check', user: selectedUser, reason: i18n.t.pinWhyStart,
                onDone: unlockProfile, onCancel: () => lockSwitch(false), onForgot: () => lockSwitch(true) };
+    // both ways out but the PIN lead to the profile picker: its chunk (no longer loaded by the start, §184) and the
+    // pictures of the profiles known by now — after switching on the background list has not come yet
+    preloadProfiles();
     return true;
   }
   function unlockProfile() {
@@ -1744,6 +1783,7 @@
     handleSwitchUser();
     selectedServer    = null;
     users             = [];
+    profilePics.clear();
     appPhase          = 'servers';
   }
 
@@ -2333,7 +2373,7 @@
     const from = viewState, user = activeUserId, wanted = contextWanted(contextOpens);
     let queue = null;
     try {
-      const res = await fetch(`${session.serverUrl}/Playlists/${item.Id}/Items?UserId=${activeUserId}&Limit=${LIST_MAX}`, { headers: authHeaders() });
+      const res = await fetch(`${session.serverUrl}/Playlists/${item.Id}/Items?UserId=${activeUserId}&ImageTypeLimit=1&Limit=${LIST_MAX}`, { headers: authHeaders() });
       if (res.ok) queue = await buildPlayQueue((await res.json()).Items || [], { serverUrl: session.serverUrl, userId: activeUserId, headers: authHeaders() });
       else console.warn('play playlist: HTTP', res.status);
     } catch (e) { console.error('play playlist:', e); }
@@ -2648,11 +2688,12 @@
 
   <!-- ============================================================
        PHASE: LOGIN — server selection + profile selection.
-       Lazy-loaded: the auto-login path never touches the chunk.
+       Lazy-loaded, and only once the start has decided (!initializing, §184): appPhase starts as 'servers', so behind
+       the splash this branch used to fetch and run the Login chunk on every start, auto-login included.
        Flow state/logic live entirely in components/Login.svelte;
        App keeps session/selectedServer/users/savedServers/savedTokens.
   ============================================================ -->
-  {#if appPhase === 'servers' || appPhase === 'users'}
+  {#if !initializing && (appPhase === 'servers' || appPhase === 'users')}
     {#await lazyLogin()}
       <div class="h-full flex items-center justify-center"><div class="w-14 h-14 border-4 border-white/25 border-t-white rounded-full animate-spin"></div></div>
     {:then Login}
@@ -2712,9 +2753,12 @@
         onNavigateLibrary={(lib) => navigateToLibrary(lib, true)}
         onSwitchUser={handleSwitchUser}
         onLogOutServer={handleLogout}
+        onProfileMenu={preloadProfiles}
       />
 
-      <div data-focus-group="main" data-enter-first-fresh class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative [scroll-padding-top:5rem]">
+      <!-- lookahead(): the views' lazy pictures a screen ahead — webOS 25 starts one inside a scrolling box only once it is
+           on screen (§185). -->
+      <div data-focus-group="main" data-enter-first-fresh {@attach lookahead()} class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative [scroll-padding-top:5rem]">
 
         <!-- Every view sits in a ViewBoundary (§155): one that throws while it builds gives way to a message with
              Retry/Back instead of a half-drawn screen. Inside each branch, so the next view starts with a fresh one. -->
@@ -2726,6 +2770,7 @@
             {resumeStale}
             onResumeRefreshed={() => resumeStale = false}
             showHero={displaySettings.hero}
+            paused={showScreensaver}
             dashboardBackdrop={displaySettings.dashboardBackdrop}
             showLibraries={displaySettings.libraries}
             showHistory={displaySettings.history}
@@ -2769,6 +2814,7 @@
             onToggleSave={toggleCurrentUserSave}
             onSwitchUser={handleSwitchUser}
             onLogout={handleLogout}
+            onPreloadProfiles={preloadProfiles}
             onScreensaverChange={onScreensaverSettingsChange}
             onPreviewScreensaver={previewScreensaver}
             onReduceAnimationsChange={onReduceAnimationsChange}

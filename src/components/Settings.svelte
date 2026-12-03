@@ -3,7 +3,7 @@
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { isBackKey, focusOnMount, hint, tvKeyboard, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
-           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle } from '../utils.js';
+           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
   import { parental, ageLimit, isKidProfile, setPinOptions } from '../parentalpin.svelte.js';
@@ -11,7 +11,7 @@
   import { focusFromPointer } from '../spatialnav.js';
   import { startPlatformDiagnostics } from '../diag.js';
   import { APP_VERSION } from '../version.js';
-  import subPreviewArt from '../assets/subtitle-preview.svg';   // the subtitle preview's scene (§118)
+  import subPreviewArt from '../assets/subtitle-preview.webp';   // the subtitle preview's scene (§118, rastered §188)
   import { tick, onDestroy, onMount } from 'svelte';
 
   let {
@@ -34,7 +34,7 @@
                                                  //   → 'ok'|'needPassword'|'sameUser'|'offline'|'error'
     onSharedRemoveMember = () => {},
     // Callback props
-    onToggleSave, onSwitchUser, onLogout, onScreensaverChange, onPreviewScreensaver, onReduceAnimationsChange,
+    onToggleSave, onSwitchUser, onLogout, onPreloadProfiles, onScreensaverChange, onPreviewScreensaver, onReduceAnimationsChange,
     onDisplayChange, onReorderingChange, onProfileImageChanged, onPlaybackPrefsChange, onClearCache, onResetPrefs,
   } = $props();
 
@@ -112,7 +112,7 @@
     onPlaybackPrefsChange?.({ ...playbackPrefs, [key]: !playbackPrefs[key] });
   }
 
-  // The subtitle style rows (size, height, font, colour, edge, background).
+  // The subtitle style rows (size, height, font, colour, edge, background, HDR brightness).
   function setSubtitlePref(key, val) {
     onPlaybackPrefsChange?.({ ...playbackPrefs, [key]: val });
   }
@@ -616,7 +616,7 @@
         list.push({
           id,
           name: isEp ? (it.SeriesName || it.Name) : it.Name,
-          imageUrl: `${session.serverUrl}/Items/${id}/Images/Primary?tag=${tag}&fillHeight=300&quality=90&format=webp&ApiKey=${session.token}`,
+          imageUrl: `${session.serverUrl}/Items/${id}/Images/Primary?tag=${tag}&fillHeight=300&quality=90&format=webp`,
         });
         if (list.length >= AVATAR_ICON_KEYS.length) break;
       }
@@ -744,6 +744,10 @@
 
   // Two-column navigation: pick the category on the left, content on the right (no long scrolling)
   let activeCategory = $state('appearance');
+  // Profile & Account ends in "Switch user" (not on an age-restricted profile): App makes the profile picker ready while
+  // it is open, as the sidebar's profile menu does. Tracks App's profile list through the call — one arriving later is
+  // preloaded too.
+  $effect(() => { if (activeCategory === 'security' && !restrictedProfile) onPreloadProfiles?.(); });
 
   // The style rows of Settings → Subtitles, one list: the template draws them from it and the preview card takes the
   // labels of "before" and "after" from it. `value` is the stored setting as the Player reads it.
@@ -764,6 +768,11 @@
       options: [['none', i18n.t.styleNone], ['shadow', i18n.t.edgeShadow], ['outline', i18n.t.edgeOutline]] },
     { key: 'subtitleBackground', title: i18n.t.subtitleBackground, value: playbackPrefs.subtitleBackground || 'none',
       options: [['none', i18n.t.styleNone], ['semi', i18n.t.bgSemi], ['solid', i18n.t.bgSolid]] },
+    // Brightness while an HDR film plays (§189) — every kind of subtitle; the preview shows the step (`hdr`), which
+    // the other rows leave out: they show the look of an SDR film. A stepper (`step`, − value +, 5 % from 100 to 20),
+    // not buttons: the right step depends on the TV, and five were too coarse.
+    { key: 'subtitleHdrDim', title: i18n.t.subtitleHdrDim, desc: i18n.t.subtitleHdrDimDesc, value: asHdrDim(playbackPrefs.subtitleHdrDim),
+      step: SUB_HDR_STEP, min: SUB_HDR_MIN, max: 100, labelOf: v => percent.format(v / 100), hdr: true },
   ]);
 
   // Subtitle preview (CODE-HEALTH §109–§111): a small card beside the row, only for a moment after OK on a style
@@ -774,22 +783,31 @@
   // keep their proportions to the picture.
   const SUB_PREVIEW_MS = 3000;                     // from the last OK until the card goes
   const SUB_MORPH_DELAY = 250, SUB_MORPH_MS = 350; // "before" stands a moment, so the eye has it, then turns
-  let subPreview = $state(null);                   // { from: prefs before | null, fromLabel, label, top, left }
+  let subPreview = $state(null);                   // { from: prefs before | null, fromLabel, label, hdr, top, left }
   let subPreviewEl = $state();
   let subPreviewTimer = null;
   let subMorphId = 0;
   onDestroy(() => clearTimeout(subPreviewTimer));
-  async function pickSubStyle(row, val, label, btn) {
+  function pickSubStyle(row, val, label, btn) {
     if (isRepeatedEnter()) return;                 // a held OK repeats the click — it would cut the morph off
+    showSubChoice(row, val, label, btn, true);
+  }
+  // The stepper's − and +: a held OK steps on (as the volume does), and then the line shows each step at once — the
+  // morph would show the step before until the key is let go. The card centres on the stepper, not on − or +.
+  function stepSubStyle(row, d, btn) {
+    const val = Math.max(row.min, Math.min(row.max, row.value + d));
+    showSubChoice(row, val, row.labelOf(val), btn.parentElement, !isRepeatedEnter());
+  }
+  async function showSubChoice(row, val, label, btn, morph) {
     const changed = row.value !== val;
-    const from = changed ? { ...playbackPrefs } : null;
-    const fromLabel = changed ? (row.options.find(o => o[0] === row.value)?.[1] ?? '') : '';
+    const from = changed && morph ? { ...playbackPrefs } : null;
+    const fromLabel = from ? (row.labelOf ? row.labelOf(row.value) : row.options.find(o => o[0] === row.value)?.[1] ?? '') : '';
     subPreviewEl?.querySelectorAll('[data-sub-layer]').forEach(el => el.getAnimations().forEach(a => a.cancel()));
     if (changed) setSubtitlePref(row.key, val);
     clearTimeout(subPreviewTimer);
     subPreviewTimer = setTimeout(hideSubPreview, SUB_PREVIEW_MS);
     const id = ++subMorphId;
-    subPreview = { from, fromLabel, label, top: subPreview?.top ?? null, left: subPreview?.left ?? 0 };
+    subPreview = { from, fromLabel, label, hdr: !!row.hdr, top: subPreview?.top ?? null, left: subPreview?.left ?? 0 };
     await tick();                                  // both lines rendered, the new prefs included
     if (id !== subMorphId || !subPreviewEl) return;
     placeSubPreview(btn);
@@ -836,11 +854,13 @@
   // The pane: a crop 50 % of the screen wide and 35 % high (the highest position with two lines at the largest
   // size ends at 33.4 %), at this scale. In vw/vh, not rem — it stands for the screen, whatever the interface size.
   const SUB_PANE_SCALE = 0.6;
-  // Behind the line: a scene drawn for it (src/assets/subtitle-preview.svg, CODE-HEALTH §118) — a coast at sunset,
-  // bright sky, glittering sea and surf right beside dark rock and posts, so every edge, background and colour shows
-  // what it does. A random backdrop of the library was often dark exactly where the line sits, and then showed no
-  // difference at all. The scene IS the crop the pane shows (960 × 378 of a 1920 × 1080 screen), drawn on the pane, not
-  // on the scaled screen. Decoded when the category opens, so the card opens with it (§117); `previewImg` keeps it.
+  // Behind the line: a scene drawn for it (CODE-HEALTH §118) — a coast at sunset, bright sky, glittering sea and surf
+  // right beside dark rock and posts, so every edge, background and colour shows what it does. A random backdrop of the
+  // library was often dark exactly where the line sits, and then showed no difference at all. The scene IS the crop the
+  // pane shows (the bottom 35 %, middle 50 % of the screen), drawn on the pane, not on the scaled screen. Shipped as a
+  // picture at the pane's own size, 576 × 227 (§188): as the SVG it is drawn in (.claude/subpreview-art/gen.py, then
+  // raster.mjs), its blur filters and film grain had to be rasterized when the FIRST card showed, and that card came
+  // late. Decoded when the category opens, so the card opens with it (§117); `previewImg` keeps it.
   const SUB_PREVIEW_BG = `url("${subPreviewArt}") center bottom / cover no-repeat #1e293b`;
   let previewImg = null;
   $effect(() => {
@@ -928,7 +948,8 @@
 <!-- One line of the subtitle preview, inside its scaled screen; "from" and "to" lie on top of each other while it turns. -->
 {#snippet subLine(prefs, layer)}
   <div class="absolute inset-x-0 flex justify-center px-[8%]" style="bottom:{asSubPosition(prefs.subtitlePosition)}vh">
-    <span data-sub-layer={layer} class="subtitle-box" data-text={i18n.t.subtitlePreviewText} style={subtitleTextStyle(prefs)}>{i18n.t.subtitlePreviewText}</span>
+    <span data-sub-layer={layer} class="subtitle-box" data-text={i18n.t.subtitlePreviewText}
+      style={subtitleTextStyle(prefs, subPreview?.hdr ? asHdrDim(prefs.subtitleHdrDim) / 100 : 1)}>{i18n.t.subtitlePreviewText}</span>
   </div>
 {/snippet}
 
@@ -1612,6 +1633,24 @@
             <!-- Leaving the row takes the card along: it may lie over the row focus goes to. -->
             <div data-sub-row class="p-6 last:rounded-b-2xl {i ? 'border-t border-gray-700/50' : ''}"
               onfocusout={(e) => { if (subPreview && !e.currentTarget.contains(e.relatedTarget)) hideSubPreview(); }}>
+              {#if row.step}
+                <!-- Label left, stepper right — the theme music's volume row -->
+                <div class="flex items-center justify-between gap-6">
+                  <div>
+                    <span class="text-2xl text-white font-medium block">{row.title}</span>
+                    <span class="text-gray-400 mt-1 block text-sm">{row.desc}</span>
+                  </div>
+                  <div class="flex items-center gap-3 shrink-0">
+                    <button onclick={(e) => stepSubStyle(row, -row.step, e.currentTarget)}
+                      class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
+                             focus:outline-none focus:ring-4 focus:ring-white transition-all">&minus;</button>
+                    <span class="text-lg font-bold text-gray-300 w-16 text-center tabular-nums whitespace-nowrap">{row.labelOf(row.value)}</span>
+                    <button onclick={(e) => stepSubStyle(row, row.step, e.currentTarget)}
+                      class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
+                             focus:outline-none focus:ring-4 focus:ring-white transition-all">+</button>
+                  </div>
+                </div>
+              {:else}
               <span class="text-2xl text-white font-medium block {row.desc ? '' : 'mb-4'}">{row.title}</span>
               {#if row.desc}<span class="text-gray-400 mt-1 mb-4 block text-sm">{row.desc}</span>{/if}
               <div class="flex gap-3">
@@ -1624,6 +1663,7 @@
                   </button>
                 {/each}
               </div>
+              {/if}
             </div>
           {/each}
         </div>
@@ -1662,7 +1702,7 @@
             {#if hasEditedAvatar && avatarTab === 'recent' && avatarPoster}
               <img src={avatarPoster.imageUrl} alt={avatarPoster.name} class="w-full h-full object-cover" />
             {:else if !hasEditedAvatar && selectedUser?.PrimaryImageTag}
-              <img src="{session.serverUrl}/UserImage?UserId={selectedUser.Id}&tag={selectedUser.PrimaryImageTag}&format=webp" alt={i18n.t.profilePicture} class="w-full h-full object-cover" />
+              <img src={userImageUrl(selectedUser)} alt={i18n.t.profilePicture} class="w-full h-full object-cover" />
             {:else}
               <svg class="w-11 h-11 text-white" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d={AVATAR_ICONS[effectiveIcon]}/></svg>
             {/if}

@@ -3,6 +3,67 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## 2026.12.03
+
+### Added
+
+- **Subtitle brightness in HDR.** A new subtitle setting dims every kind of subtitle while an HDR film plays, where the
+  TV otherwise shows white subtitles far brighter than the film around them.
+
+### Changed
+
+- **Other audio tracks stay as they are.** Picking an audio track other than the file's default no longer makes the
+  server convert the film; the TV switches the track itself, so 4K, HDR and Dolby Atmos are kept.
+- **Surround sound when the server converts.** When a film has to be converted, for example for burned-in subtitles,
+  the TV now gets Dolby Digital 5.1 instead of stereo, and Dolby Digital and Dolby Digital+ are passed on unchanged.
+- **Quicker switch to the next episode.** With an audio track other than the default, or burned-in subtitles, the
+  next episode no longer waits for a second request to the server when it starts.
+- **Playback info shows what arrives.** While a film is converted, the player's playback info now shows what the file
+  has and what the TV gets, for example Dolby TrueHD 7.1 → Dolby Digital 5.1.
+- **Theme music makes way for trailers.** The theme music on a title's page now pauses while a trailer plays, while
+  another app is in front and while the profile is locked, and fades back in afterwards.
+- **Lighter theme-music lookup.** A title's page with theme music on no longer makes the server also search for theme
+  videos, which OcenFin never plays.
+- **Watch together loads far less.** "For you both" and the library's "New for us" filter now let the server pick out
+  what each of you has watched, instead of loading every film and series of both profiles onto the TV.
+- **"Add to collection" opens at once.** The server now says which collections already hold the title, so the list no
+  longer waits until every collection has been read in full.
+- **No pile-up on a slow server.** Quick Connect, the SyncPlay group list and the player's progress reports now wait
+  for the server's last answer before they ask again.
+- **"Play all" on a playlist loads less.** Started from a playlist's menu, it now asks for one picture per title, as
+  the playlist's own page already does.
+- **Less work in the background.** During a film the player no longer keeps its hidden time and progress bar up to
+  date, and the home-screen banner stops changing and loading pictures while the screen saver is on.
+- **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the
+  focused row, and the ones scrolled past are skipped, so after holding ▼ the screen fills almost at once.
+- **Smoother fast scrolling in libraries.** The library now loads further ahead and more titles at a time, so holding ▼
+  runs into titles that are still loading far less often.
+- **Quicker start.** When OcenFin signs in by itself, it no longer loads the sign-in screens in the background, so the
+  home screen is ready a little sooner.
+- **Fewer requests at start.** Home-screen rows you have switched off are no longer asked for, and the single
+  "Because you watched" row of the default setting asks the server once instead of twice.
+- **Banner and rows first.** On the very first start the home rows and the banner's picture now load before the
+  pictures further ahead, and a switched-off banner no longer loads pictures in the background.
+- **Quicker placeholders.** The blurred preview shown until a picture arrives is worked out several times faster, which
+  leaves the TV more room at start and while scrolling.
+- **No sign-in key in picture addresses.** The screensaver and the profile-picture choice no longer add your sign-in
+  key to the addresses of pictures, so it no longer ends up in the server's logs.
+- **Subtitle preview at once.** The very first preview in the subtitle settings now shows the change right away, not
+  only from the second one on; its background picture is also smaller.
+- **Profile pictures ready when switching.** Opening the profile menu, or Profile & Account in the settings, already
+  loads the profile selection and its pictures, so they are there the moment it appears.
+- **Pictures ready before you scroll to them.** On the home screen, title pages, favourites, person pages, collections
+  and in the search, the pictures one screen ahead now load in advance, so a row no longer appears blurred first.
+- **Title pages open with their pictures.** The poster from the card you opened, or the backdrop from the banner, is
+  reused on the title page instead of being loaded again, so it is there the moment the page opens.
+- **Seek previews without empty frames.** The preview pictures for seeking load ahead, so the first press of ◄ or ► and
+  a held button show a picture straight away; the next episode's picture is ready before its card appears.
+
+### Internal
+
+- **Updated libraries.** Svelte 5.60.0, Vite 8.4.1 and the picture-subtitle library libbitsub 1.13.3 bring bug fixes,
+  among them one that no longer keeps a closed dialog in memory; nothing changes on screen.
+
 ## 2026.11.29
 
 ### Added

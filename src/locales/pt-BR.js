@@ -47,7 +47,7 @@ export default {
     miWhyAudioTrack: "Outra faixa de áudio que não a padrão do arquivo",
     miWhySubBurn: "As legendas são incorporadas na imagem",
     miWhyContainer: "Formato de arquivo não suportado",
-    miAudioReencode: "O áudio passa a ser AAC estéreo",
+    miAudioReencode: "O áudio passa a ser {sound}",
     miTagBurned: "incorporada",
     subtitleSizeDesc: "Vale para legendas de texto e de imagem. Legendas ASS com estilo mantêm o próprio tamanho.",
     filterUnplayed: "Não assistidos",
@@ -237,7 +237,8 @@ export default {
     logQrHint: "Escaneie com o celular para baixar as últimas linhas (ex.: por e-mail).",
 
     // Subtitle styling (text only)
-    subtitleStyleHint: "Só para legendas de texto. As legendas de imagem mantêm a sua aparência e só podem ser redimensionadas.",
+    subtitleStyleHint: "Só para legendas de texto. As legendas de imagem mantêm a sua aparência.",
+    subtitleHdrDimDesc: "Só em filmes HDR, para todas as legendas. Neles a TV mostra as legendas muito mais brilhantes do que em outros filmes.",
     subtitlePreviewText: "Onde você estava ontem?\nNo velho farol.",
     subtitleFontDesc: "Só para legendas de texto, independentemente da fonte do app. As legendas ASS com estilo trazem as suas próprias fontes.",
 

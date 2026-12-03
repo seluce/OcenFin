@@ -17,7 +17,7 @@
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { i18n } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
-  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor } from '../utils.js';
+  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor, userImageUrl } from '../utils.js';
   import AppMark from './AppMark.svelte';
 
   let {
@@ -759,7 +759,7 @@
                 {@attach focusOnMount(i === 0)} class="flex flex-col items-center group isolate focus:outline-none">
                 <div class="relative w-44 h-44 rounded-2xl overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow shadow-xl transition-transform duration-200">
                   {#if user.PrimaryImageTag}
-                    <img src="{session.serverUrl}/UserImage?UserId={user.Id}&tag={user.PrimaryImageTag}&format=webp" alt={user.Name} class="w-full h-full object-cover"/>
+                    <img src={userImageUrl(user)} alt={user.Name} class="w-full h-full object-cover"/>
                   {:else}
                     <!-- No picture: the initial on a colour of its own per name (the avatar palette),
                          so several such profiles are told apart at a glance from the sofa. -->

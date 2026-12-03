@@ -31,18 +31,53 @@ export function subtitleBurns(stream, prefs) {
   const codec = (stream?.Codec || '').toLowerCase();
   return GRAPHIC_SUB_CODECS.includes(codec) && !(drawsGraphicSubs(prefs) && CLIENT_SUB_CODECS.includes(codec));
 }
-// What to ask the server for. A track other than the file's default turns Direct Play off and audio copy
-// with it, so the server outputs the CHOSEN track instead of copying the default one; a burned-in subtitle
-// turns Direct Play off. Audio counts as chosen only when the default is KNOWN (no streams → Direct Play).
-export function playbackPlan(streams, audioIndex, subtitleIndex, prefs, forceTranscode = false) {
+// ---- Another audio track, switched by the TV itself (§191) ----
+// webOS plays the file's other audio tracks through the element's own list (HTMLMediaElement.audioTracks), as
+// Jellyfin's web client does there — tried on the B4 (2026-12-01): Direct Play stays, a seek keeps the track, the sound
+// drops out for up to a second at the switch. Desktop Chromium has the list only behind a flag (AudioVideoTracks),
+// Firefox not at all: there another track stays a transcode, as before.
+export const tvSwitchesAudio = typeof HTMLMediaElement !== 'undefined' && 'audioTracks' in HTMLMediaElement.prototype;
+// The audio codecs the profile plays directly in this container — the DirectPlayProfiles below, matched as the server
+// matches them (any of the source's names). Container unknown: Matroska's list, which is MP4's too.
+function directAudioCodecs(container) {
+  const names = String(container || 'mkv').toLowerCase().split(',');
+  const video = buildDeviceProfile().DirectPlayProfiles.filter(p => p.Type === 'Video');
+  const hit = video.find(p => p.Container.split(',').some(c => names.includes(c))) || video.find(p => p.Container === 'mkv');
+  return hit.AudioCodec.split(',');
+}
+// The source's audio streams inside the file, and those of them in a codec the profile plays in its container. The
+// TV's audioTracks list holds one of the two, in the file's order (Jellyfin's web client maps by the second) — the
+// Player takes whichever has the list's length.
+export function fileAudioStreams(ms) {
+  const all = (ms?.MediaStreams || []).filter(s => s.Type === 'Audio' && !s.IsExternal);
+  const codecs = directAudioCodecs(ms?.Container);
+  return { all, playable: all.filter(s => codecs.includes(String(s.Codec || '').toLowerCase())) };
+}
+// Does this audio track turn Direct Play off? The file's default never does. Another one does — the server then
+// outputs the chosen track — unless the TV switches to it itself: a track inside the file (an external audio file is
+// not in it), in a codec the profile plays in this container. `tv` false = the TV cannot (the Player's own fallback).
+export function audioTranscodes(streams, index, container, tv = tvSwitchesAudio) {
+  const def = defaultAudioIndex(streams);
+  if (index === -1 || def === -1 || index === def) return false;
+  if (!tv) return true;
+  const s = (streams || []).find(x => x.Index === index && x.Type === 'Audio');
+  return !s || !!s.IsExternal || !directAudioCodecs(container).includes(String(s.Codec || '').toLowerCase());
+}
+
+// What to ask the server for. A track other than the file's default turns audio copy off, so a transcode outputs the
+// CHOSEN track instead of copying the default one — and Direct Play with it, unless the TV switches to that track
+// itself (`tvAudio`, above). A burned-in subtitle turns Direct Play off. Audio counts as chosen only when the default is
+// KNOWN (no streams → Direct Play). `container` = the source's, for the codec check; `tv` as in audioTranscodes().
+export function playbackPlan(streams, audioIndex, subtitleIndex, prefs, forceTranscode = false, { container, tv = tvSwitchesAudio } = {}) {
   const defAudio = defaultAudioIndex(streams);
-  const explicitAudio = audioIndex !== -1 && defAudio !== -1 && audioIndex !== defAudio;
+  const otherAudio = audioIndex !== -1 && defAudio !== -1 && audioIndex !== defAudio;
+  const explicitAudio = otherAudio && audioTranscodes(streams, audioIndex, container, tv);
   const sub = subtitleIndex !== -1 ? (streams || []).find(s => s.Index === subtitleIndex && s.Type === 'Subtitle') : null;
   const subBurns = subtitleIndex !== -1 && subtitleBurns(sub, prefs);
   const direct = !explicitAudio && !subBurns && !forceTranscode;
   return {
-    explicitAudio, subBurns,
-    enableDirectPlay: direct, enableDirectStream: direct, allowAudioStreamCopy: !explicitAudio,
+    explicitAudio, tvAudio: otherAudio && !explicitAudio, subBurns,
+    enableDirectPlay: direct, enableDirectStream: direct, allowAudioStreamCopy: !otherAudio,
     maxBitrate: direct ? DIRECT_MAX_BITRATE : TRANSCODE_MAX_BITRATE,
     burnSubtitles: prefs?.burnSubtitles, clientGraphicSubs: drawsGraphicSubs(prefs),
   };
@@ -55,6 +90,35 @@ export const PLAY_METHODS = {
   DirectStream: { label: 'Direct Stream', color: 'text-sky-400' },
   Transcode:    { label: 'Transcode',     color: 'text-amber-400' },
 };
+// What a transcode sends instead of the file's picture and sound — read from the server's answer, never assumed (the
+// target differs between TV and PC, §192): the reasons, and the TranscodingUrl's codecs and channel limit, whose FIRST
+// codec is the server's target. A track the URL names alone (or within the list, copy allowed, within the limit) is
+// passed on: null. `video`/`audio` = the source's streams, `plan` = playbackPlan()'s answer (copy, burn-in).
+// Details' media info and the Player's info overlay.
+export function transcodeTargets(ms, video, audio, plan = {}) {
+  const raw = ms?.TranscodeReasons;
+  const reasons = (Array.isArray(raw) ? raw : String(raw || '').split(',')).map(r => r.trim()).filter(Boolean);
+  if (playMethodOf(ms) !== 'Transcode') return { reasons, video: null, audio: null };
+  const q = new URLSearchParams((ms.TranscodingUrl || '').split('?')[1] || '');
+  const param = (k) => { for (const [n, v] of q) if (n.toLowerCase() === k) return v.toLowerCase(); return ''; };
+  const vc = param('videocodec'), ac = param('audiocodec');
+  const maxCh = Number(param('transcodingmaxaudiochannels') || param('maxaudiochannels')) || 0;
+  const videoNew = !!plan.subBurns || reasons.some(r => /^(Video|RefFrames|Anamorphic|Interlaced|UnknownVideo|ContainerBitrate)/.test(r))
+    || (!!vc && !!video?.Codec && !vc.split(',').includes(video.Codec.toLowerCase()));
+  const audioNew = !!audio && (plan.allowAudioStreamCopy === false || reasons.some(r => /^(Audio|UnknownAudio|SecondaryAudio)/.test(r))
+    || (!!ac && !ac.split(',').includes((audio.Codec || '').toLowerCase())) || (maxCh > 0 && audio.Channels > maxCh));
+  return {
+    reasons,
+    video: videoNew ? { Codec: vc.split(',')[0] || 'h264' } : null,
+    audio: audioNew ? { Codec: ac.split(',')[0] || 'aac', Channels: Math.min(audio.Channels || 2, maxCh || 2) } : null,
+  };
+}
+// Does the TV get an HDR picture (§189)? The source's video is HDR — HDR10, HDR10+, HLG, Dolby Vision — and is not
+// re-encoded: the transcode target is H.264 (the profile above), which the server tone-maps to SDR.
+export function hdrPicture(ms, method = playMethodOf(ms)) {
+  const v = ms?.MediaStreams?.find(s => s.Type === 'Video');
+  return method !== 'Transcode' && (v?.VideoRange === 'HDR' || /^(HDR|HLG|DOVI)/.test(v?.VideoRangeType || ''));
+}
 
 // Device profile for the LG B4 (webOS, Chromium-based <video> player).
 // Deliberate choices:
@@ -63,7 +127,8 @@ export const PLAY_METHODS = {
 //    (Practically no hardware can decode 10-bit H.264, not even high-end TVs.)
 //  • DTS / TrueHD / MP2 in Direct Play only on real webOS: a desktop browser would play the
 //    video without sound, so there the server transcodes the audio (light, audio only).
-//  • Transcode target: HLS (TS/H.264/AAC) — universally playable via hls.js.
+//  • Transcode target: HLS (TS/H.264) — the B4 plays it with its own HLS player, a PC through hls.js. Sound: on the
+//    TV Dolby Digital up to 5.1 (DD/DD+ copied), on a PC AAC stereo.
 //  • Subtitles: text tracks delivered externally (VTT overlay; ASS via libass/JASSUB), PGS/VobSub
 //    rendered client-side via libbitsub where possible — burned in only when the prefs force it
 //    (see textSub/graphicSub below).
@@ -108,12 +173,14 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
 
     TranscodingProfiles: [
       {
-        // Fallback when Direct Play doesn't work. IMPORTANT: audio ONLY AAC — Chromium/MSE
-        // (hls.js) often can't decode AC3/EAC3 in HLS → this was the likely cause
-        // of failing / silent HEVC playback. AAC is universally MSE-compatible.
-        Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac',
+        // Fallback when Direct Play doesn't work. On a PC audio ONLY AAC stereo — Chromium/MSE (hls.js) often can't
+        // decode AC3/EAC3 in HLS → this was the likely cause of failing / silent HEVC playback there. The TV plays a
+        // transcode with its OWN HLS player (§191), and LG lists Dolby Digital (+) in .ts: there the server copies
+        // DD/DD+ (Atmos in DD+ included) and turns everything else into Dolby Digital up to 5.1 — the first codec of
+        // the list is its target, and Dolby Digital passes through any ARC soundbar (§192).
+        Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: isWebOS ? 'ac3,eac3,aac' : 'aac',
         Protocol: 'hls', Context: 'Streaming',
-        MaxAudioChannels: '2', MinSegments: 1,   // a number in the schema (MaxAudioChannels is a string there)
+        MaxAudioChannels: isWebOS ? '6' : '2', MinSegments: 1,   // a number in the schema (MaxAudioChannels is a string there)
       },
       { Container: 'aac', Type: 'Audio', AudioCodec: 'aac', Protocol: 'http', Context: 'Streaming', MaxAudioChannels: '2' },
     ],
@@ -329,7 +396,7 @@ export function resolveStream({ serverUrl, token, itemId, mediaSource, audioStre
     return { url, isHls, method: 'Transcode', mediaSource };
   }
   // Direct Play / Direct Stream: complete, byte-seekable file (container unchanged;
-  // server-side audio track selection isn't possible here, so no index parameters).
+  // server-side audio track selection isn't possible here, so no index parameters — the TV switches it, §191).
   const msId = mediaSource?.Id || itemId;
   const url = `${serverUrl}/Videos/${itemId}/stream?static=true&mediaSourceId=${msId}&ApiKey=${token}`;
   return { url, isHls: false, method: playMethodOf(mediaSource), mediaSource };

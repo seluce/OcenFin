@@ -6,9 +6,9 @@
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
-  import { trackLabels } from '../tracklabel.js';
-  import { playThemeFor, stopTheme } from '../thememusic.js';
-  import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, defaultAudioIndex, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
+  import { trackLabels, soundLabel } from '../tracklabel.js';
+  import { playThemeFor, stopTheme, suppressTheme } from '../thememusic.js';
+  import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, transcodeTargets, defaultAudioIndex, audioTranscodes, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
@@ -325,14 +325,14 @@
   // Asked when the dialog opens, with exactly the request "Play" makes — playbackPlan() is the Player's rule — and
   // through the prefetch cache, so a Play within its 25 s takes this answer instead of asking again. The server
   // decides with the device profile, which is the same on every webOS 25 TV; its own limits are in the answer too.
-  let playPlan = $state(null);   // null while asked | { method, notes: [i18n keys] } | { error: i18n key }
+  let playPlan = $state(null);   // null while asked | { method, notes: [i18n keys], sound } | { error: i18n key }
   let planAsk = 0;
   async function askPlayPlan() {
     const src = selectedSource, id = fullItem?.Id;
     if (!src || !id) return;
     const ask = ++planAsk;
     playPlan = null;
-    const plan = playbackPlan(src.MediaStreams, selectedAudioIndex, selectedSubtitleIndex, playbackPrefs);
+    const plan = playbackPlan(src.MediaStreams, selectedAudioIndex, selectedSubtitleIndex, playbackPrefs, false, { container: src.Container });
     try {
       const info = await peekPlaybackInfo({
         serverUrl: session.serverUrl, userId: selectedUser.Id, token: session.token, itemId: id,
@@ -354,12 +354,14 @@
     [/^Container/, 'miWhyContainer'],
   ];
   // Why it transcodes — OcenFin's own reasons first, then the server's — and what that does to picture and sound,
-  // the latter only where the answer makes it certain: the transcode target is H.264 + AAC stereo (playback.js).
+  // the latter only where the answer makes it certain (transcodeTargets(), playback.js — the Player's info reads it too).
   function describePlan(ms, plan, src) {
     const method = playMethodOf(ms);
     if (method !== 'Transcode') return { method, notes: ['miUnchanged'] };
-    const raw = ms.TranscodeReasons;
-    const reasons = (Array.isArray(raw) ? raw : String(raw || '').split(',')).map(r => r.trim()).filter(Boolean);
+    const streams = src.MediaStreams || [];
+    const audioIdx = selectedAudioIndex !== -1 ? selectedAudioIndex : defaultAudioIndex(streams);
+    const { reasons, video, audio } = transcodeTargets(ms, streams.find(s => s.Type === 'Video'),
+      streams.find(s => s.Type === 'Audio' && s.Index === audioIdx), plan);
     const why = new Set();
     if (plan.explicitAudio) why.add('miWhyAudioTrack');
     if (plan.subBurns) why.add('miWhySubBurn');
@@ -371,23 +373,12 @@
       why.add(key);
     }
     if (!why.size) why.add('miWhyOther');
-    // The target the server writes into the URL (case as the server spells it)
-    const q = new URLSearchParams((ms.TranscodingUrl || '').split('?')[1] || '');
-    const param = (k) => { for (const [n, v] of q) if (n.toLowerCase() === k) return v.toLowerCase(); return ''; };
-    const streams = src.MediaStreams || [];
-    const video = streams.find(s => s.Type === 'Video');
-    const audioIdx = selectedAudioIndex !== -1 ? selectedAudioIndex : defaultAudioIndex(streams);
-    const audio = streams.find(s => s.Type === 'Audio' && s.Index === audioIdx);
-    const vc = param('videocodec'), ac = param('audiocodec');
-    const maxCh = Number(param('transcodingmaxaudiochannels') || param('maxaudiochannels')) || 0;
-    const videoNew = plan.subBurns || reasons.some(r => /^(Video|RefFrames|Anamorphic|Interlaced|UnknownVideo|ContainerBitrate)/.test(r))
-      || (!!vc && !!video?.Codec && !vc.split(',').includes(video.Codec.toLowerCase()));
-    const audioNew = !!audio && (!plan.allowAudioStreamCopy || reasons.some(r => /^(Audio|UnknownAudio|SecondaryAudio)/.test(r))
-      || (!!ac && !ac.split(',').includes((audio.Codec || '').toLowerCase())) || (maxCh > 0 && audio.Channels > maxCh));
-    return { method, notes: [...why, ...(videoNew ? ['miVideoReencode'] : []), ...(audioNew ? ['miAudioReencode'] : [])] };
+    return { method, sound: audio ? soundLabel(audio) : '',
+      notes: [...why, ...(video ? ['miVideoReencode'] : []), ...(audio ? ['miAudioReencode'] : [])] };
   }
-  // The list markers: which track turns the playback into a transcode before it is picked (the same rule)
-  let defaultAudio = $derived(defaultAudioIndex(selectedSource?.MediaStreams));
+  // The list markers: which track turns the playback into a transcode before it is picked (the same rule) — an audio
+  // track only where the TV cannot switch to it itself (§191)
+  const audioConverts = (index) => audioTranscodes(selectedSource?.MediaStreams, index, selectedSource?.Container);
   // The plot stays clamped to four lines (the hero must leave room for the buttons). Where that cuts it, the text is a
   // button and OK shows all of it in a dialog (CODE-HEALTH §136, TextDialog) — on a TV there was no other way to read
   // the rest. Not cut → the button is disabled, which takes it out of the D-pad and the pointer: no extra stop for
@@ -608,7 +599,7 @@
   // Theme music (opt-in): resolve per item and per scope. Movie ↔ scope 'movies', the whole
   // series family (Series/Season/Episode) ↔ scope 'series'; anything else never plays. The module
   // keeps ONE audio element across item changes, so browsing within a series doesn't restart the
-  // theme — identity is the ThemeSongsResult.OwnerId, i.e. the series. Everything async and every
+  // theme — identity is the theme answer's OwnerId, i.e. the series. Everything async and every
   // failure is silent inside the module. Leaving the view (dashboard OR starting playback — both
   // unmount Details, the Player replaces the view) fades out via onDestroy below.
   //
@@ -635,6 +626,13 @@
     else stopTheme();
   });
   onDestroy(stopTheme);
+  // The trailer window has its own sound: the theme pauses under it and comes back when it closes (§195). The cleanup
+  // runs on closing and on unmount alike; after stopTheme() it finds nothing to bring back.
+  $effect(() => {
+    if (!trailerEmbedUrl) return;
+    suppressTheme('trailer', true);
+    return () => suppressTheme('trailer', false);
+  });
 
   let loadStartedAt = 0;   // for the similar-row timing below
   // The title could not be loaded: deleted meanwhile (from Continue watching, the watchlist, a
@@ -1056,7 +1054,9 @@
 
 
 
-  // Backdrop and logo — the title's own, else its series' (an episode, a season); null → no picture / the text title
+  // Backdrop and logo — the title's own, else its series' (an episode, a season); null → no picture / the text title.
+  // Not asked for from the card at OK (tried, §185): with six connections to an HTTP/1.1 server a picture not yet in the
+  // page waits behind the title's own requests, and the backdrop was painted ~25 ms LATER than when the page asks.
   const getItemBackdropUrl = (targetItem) => backdropUrl(targetItem, 1920, 80);
   const getItemLogoUrl = (targetItem) => logoUrl(targetItem, 200);
 
@@ -1437,7 +1437,7 @@
                     <button onclick={(e) => toggleDropdown('audio', e)}
                       class="w-full flex items-center justify-between bg-gray-900 text-gray-300 text-sm px-4 py-2 rounded border border-gray-600 focus:outline-none focus:ring-2 focus:ring-white">
                       <span class="truncate mr-auto">{@render trackName(getMediaStreams('Audio').find(s => s.Index === selectedAudioIndex))}</span>
-                      {#if selectedAudioIndex !== -1 && defaultAudio !== -1 && selectedAudioIndex !== defaultAudio}{@render trackTag('miTagTranscode')}{/if}
+                      {#if audioConverts(selectedAudioIndex)}{@render trackTag('miTagTranscode')}{/if}
                       <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'audio' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                     </button>
                     {#if openDropdown === 'audio'}
@@ -1446,7 +1446,7 @@
                           <button onclick={() => { pickTrack('audio', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedAudioIndex || undefined}
                             class="flex items-baseline text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {stream.Index === selectedAudioIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                             <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
-                            {#if defaultAudio !== -1 && stream.Index !== defaultAudio}{@render trackTag('miTagTranscode')}{/if}
+                            {#if audioConverts(stream.Index)}{@render trackTag('miTagTranscode')}{/if}
                           </button>
                         {/each}
                       </div>
@@ -1727,7 +1727,7 @@
                 <div class="text-gray-300">{i18n.t[playPlan.error]}</div>
               {:else}
                 <div lang="en" class="font-semibold {PLAY_METHODS[playPlan.method].color}">{PLAY_METHODS[playPlan.method].label}</div>
-                {#each playPlan.notes as note (note)}<div class="text-sm text-gray-300">{i18n.t[note]}</div>{/each}
+                {#each playPlan.notes as note (note)}<div class="text-sm text-gray-300">{i18n.t[note].replace('{sound}', playPlan.sound)}</div>{/each}
               {/if}
             </div>
             {#if src.Container}

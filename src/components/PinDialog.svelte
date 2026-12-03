@@ -13,8 +13,7 @@
   import { onDestroy, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, hint, isRepeatedEnter, initialColor } from '../utils.js';
-  import { session } from '../session.svelte.js';
+  import { focusOnMount, hint, isRepeatedEnter, initialColor, userImageUrl } from '../utils.js';
   import { checkPin, setPin, clearPin, pinWaitLeft, PIN_LENGTH } from '../parentalpin.svelte.js';
 
   let { mode = 'check', reason = '', user = null, cancelLabel = '', backCancels = true, solid = false,
@@ -89,7 +88,7 @@
       <div class="flex items-center gap-4 max-w-full">
         <div class="w-14 h-14 rounded-xl overflow-hidden shrink-0">
           {#if user.PrimaryImageTag}
-            <img src="{session.serverUrl}/UserImage?UserId={user.Id}&tag={user.PrimaryImageTag}&format=webp" alt="" class="w-full h-full object-cover"/>
+            <img src={userImageUrl(user)} alt="" class="w-full h-full object-cover"/>
           {:else}
             <div class="w-full h-full flex items-center justify-center" style="background-color: {initialColor(user.Name)}">
               <span class="text-2xl font-bold text-white">{(user.Name || '').charAt(0)}</span>

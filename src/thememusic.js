@@ -2,7 +2,7 @@
 // component: Details keeps one instance across item changes (no {#key} around it in App), but the
 // theme must also survive the async gap between two loads and keep fading after Details unmounts.
 //
-// Identity is the ThemeSongsResult.OwnerId — for episodes/seasons that is the SERIES (we query with
+// Identity is the answer's OwnerId — for episodes/seasons that is the SERIES (we query with
 // inheritFromParent=true), so navigating within one series keeps the theme playing seamlessly
 // instead of restarting it on every page.
 //
@@ -20,8 +20,9 @@ let audio          = null;   // lazily created, reused for the whole session
 let currentOwnerId = null;   // OwnerId of the playing theme (null = nothing active)
 let targetVolume   = 0.4;    // 0..1, set from the pref on every play call
 let fadeTimer      = null;
-let suppressed     = false;  // screensaver up → keep state, but be silent
-let fetchSeq       = 0;      // supersede guard for the ThemeMedia fetch
+let suppressed     = false;  // something covers the page → keep state, but be silent
+const reasons      = new Set();   // what covers it: 'screensaver', 'lock', 'background', 'trailer' (suppressTheme)
+let fetchSeq       = 0;      // supersede guard for the ThemeSongs fetch
 
 function ensureAudio() {
   if (!audio) {
@@ -57,16 +58,18 @@ function releaseSource() {
 }
 
 /**
- * Play (or keep playing) the theme for `item`. Resolves the theme via /ThemeMedia with
+ * Play (or keep playing) the theme for `item`. Resolves the theme via /ThemeSongs with
  * inheritFromParent, so episodes and seasons find their series theme. Same OwnerId as the current
- * one → no restart, just adopt the (possibly changed) volume.
+ * one → no restart, just adopt the (possibly changed) volume. Not /ThemeMedia: the server answers
+ * that with its songs AND its theme videos, a second walk up the parents that nearly always finds
+ * nothing and so runs to the library root (CODE-HEALTH §196).
  */
 export async function playThemeFor(item, userId, volumePercent) {
   targetVolume = Math.max(5, Math.min(100, volumePercent ?? 40)) / 100;
   const mySeq = ++fetchSeq;
   try {
     const res = await fetch(
-      `${session.serverUrl}/Items/${item.Id}/ThemeMedia?userId=${userId}&inheritFromParent=true`,
+      `${session.serverUrl}/Items/${item.Id}/ThemeSongs?userId=${userId}&inheritFromParent=true`,
       { headers: authHeaders() }
     );
     // Two different failures that must NOT be treated alike. Superseded means a newer call already
@@ -77,9 +80,9 @@ export async function playThemeFor(item, userId, volumePercent) {
     if (!res.ok) { stopTheme(); return; }
     const data  = await res.json();
     if (mySeq !== fetchSeq) return;                    // superseded while parsing
-    const songs = data?.ThemeSongsResult?.Items || [];
+    const songs = data?.Items || [];
     if (!songs.length) { stopTheme(); return; }        // this title has no theme → silence
-    const ownerId = data.ThemeSongsResult.OwnerId || item.Id;
+    const ownerId = data.OwnerId || item.Id;
 
     if (ownerId === currentOwnerId && audio && !audio.paused) {
       // Same series/movie already playing (episode navigation) — just track the volume.
@@ -120,7 +123,7 @@ export async function playThemeFor(item, userId, volumePercent) {
 
 /** Fade out and fully release. Safe to call at any time, including mid-fetch. */
 export function stopTheme() {
-  fetchSeq++;                          // invalidate any in-flight ThemeMedia lookup
+  fetchSeq++;                          // invalidate any in-flight ThemeSongs lookup
   currentOwnerId = null;
   // Release on the ELEMENT's state, not on currentOwnerId: an aborted play() rejection may have
   // nulled the owner while audio was (or was about to be) audible, and keying the early-return on
@@ -132,14 +135,19 @@ export function stopTheme() {
 }
 
 /**
- * Screensaver hook: true silences without losing state, false brings the theme back.
+ * Silence without losing state while something covers the title page, and bring the theme back once nothing does.
+ * Several reasons can overlap, each set and cleared by its owner (CODE-HEALTH §195): 'screensaver' and 'lock' (App: the
+ * parental PIN's opaque lock — a theme under it would tell which title is open), 'background'
+ * (App — another app in front, e.g. the trailer in the YouTube app; hidden is not off, §190: the loop would stream on
+ * for as long as the app stayed behind) and 'trailer' (Details' own trailer window, which has its own sound).
  * Suppress while nothing plays is a no-op; resume without prior suppress likewise.
  */
-export function suppressTheme(on) {
-  if (on === suppressed) return;
-  suppressed = on;
+export function suppressTheme(reason, on) {
+  if (on) reasons.add(reason); else reasons.delete(reason);
+  if ((reasons.size > 0) === suppressed) return;   // still covered, or still free — nothing to change
+  suppressed = reasons.size > 0;
   if (!audio || currentOwnerId === null) return;
-  if (on) { fadeTo(0, () => audio.pause()); return; }
+  if (suppressed) { fadeTo(0, () => audio.pause()); return; }
   // Guarded like every other callback here: a key that wakes the screensaver over a title page and a
   // quick Back after it — stopTheme() starts its fade, THEN this play() resolves, and fading up
   // cancelled the stop and its release. The theme then looped on the dashboard with no owner, and

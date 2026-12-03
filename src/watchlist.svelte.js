@@ -45,7 +45,7 @@ export async function initWatchlist(userId) {
   watchlist.loaded = false;
   try {
     const res = await fetch(
-      `${session.serverUrl}/Items?UserId=${userId}&IncludeItemTypes=Playlist&Recursive=true&Fields=CanDelete&EnableTotalRecordCount=false`,
+      `${session.serverUrl}/Items?UserId=${userId}&IncludeItemTypes=Playlist&Recursive=true&Fields=CanDelete&EnableImages=false&EnableUserData=false&EnableTotalRecordCount=false`,
       { headers: authHeaders() }
     );
     if (!res.ok) return;

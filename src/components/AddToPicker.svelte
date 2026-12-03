@@ -7,7 +7,7 @@
   import Dialog from './Dialog.svelte';
   import { WATCHLIST_NAME } from '../watchlist.svelte.js';
   import { session } from '../session.svelte.js';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
 
   let { mode = null, item = null, selectedUser, onCreated, onClose } = $props();
@@ -23,9 +23,11 @@
   // The fixed-name watchlist playlist is shown with its localized label.
   const displayName = (t) => t.Name === WATCHLIST_NAME ? i18n.t.watchlist : t.Name;
   let childrenOf = $state({});             // target ID → contained titles (deep reactivity)
+  let previewWait = new SvelteSet();       // collections whose preview line is still on its way (keeps its height)
 
-  // Load fresh on every open (the parent sets mode from null to a value)
-  $effect(() => { if (mode) loadList(mode); });
+  // Load fresh on every open (the parent sets mode from null to a value); closing stops the previews still waiting.
+  // Untracked: what loadList reads (the title, the profile) must not reload an open list when it changes.
+  $effect(() => { if (mode) { const m = mode; untrack(() => loadList(m)); } else loadListToken++; });
 
   // Stale guard (pattern like in Search/Details): quickly closing + reopening the dialog
   // can overlap two loadList runs — only the most recent may write the list/spinner.
@@ -33,11 +35,17 @@
 
   async function loadList(m) {
     const myToken = ++loadListToken;
-    items = []; newName = ''; msg = ''; msgError = false; loading = true; alreadyIn.clear(); childrenOf = {};
+    items = []; newName = ''; msg = ''; msgError = false; loading = true; alreadyIn.clear(); childrenOf = {}; previewWait.clear();
     const type = m === 'collection' ? 'BoxSet' : 'Playlist';
+    // Which collections already hold the title: ONE request (§198), the one Details' "Included in" makes, alongside
+    // the list. Reading every collection whole for it cost the server a DTO per title in each, before anything showed.
+    const held = m === 'collection' && item
+      ? fetch(`${session.serverUrl}/Items/${item.Id}/Collections?UserId=${selectedUser.Id}`, { headers: authHeaders() })
+          .then(r => r.ok ? r.json() : null).then(d => d && (d.Items || []).map(c => c.Id)).catch(() => null)
+      : null;
     try {
       const res = await fetch(
-        `${session.serverUrl}/Items?UserId=${selectedUser.Id}&Recursive=true&IncludeItemTypes=${type}&SortBy=SortName&SortOrder=Ascending&EnableTotalRecordCount=false`,
+        `${session.serverUrl}/Items?UserId=${selectedUser.Id}&Recursive=true&IncludeItemTypes=${type}&SortBy=SortName&SortOrder=Ascending&EnableImages=false&EnableUserData=false&EnableTotalRecordCount=false`,
         { headers: authHeaders() }
       );
       // The watchlist has its own dedicated button — offering it here as a target again
@@ -45,7 +53,18 @@
       if (res.ok) { const d = await res.json(); if (myToken !== loadListToken) return; items = (d.Items || []).filter(t => m === 'collection' || t.Name !== WATCHLIST_NAME); }
     } catch { }
     if (myToken !== loadListToken) return;
-    // Fetch the contents of each target → membership (no duplicates) + a preview of what's inside
+    if (m === 'collection') {
+      const ids = item ? await held : [];
+      if (myToken !== loadListToken) return;
+      if (ids) {
+        for (const id of ids) alreadyIn.add(id);
+        loading = false;
+        loadPreviews(items, myToken);
+        return;
+      }
+    }
+    // Playlists — no route names the playlists holding a title — and collections when that request failed: read
+    // each target whole → membership (no duplicates) + a preview of what's inside
     await Promise.all(items.map(async (target) => {
       try {
         const url = m === 'collection'
@@ -60,6 +79,29 @@
       } catch { }
     }));
     if (myToken === loadListToken) loading = false;
+  }
+
+  // A collection's line of titles under its name: ten of them, asked for after the list is up, a few at a time in the
+  // list's order and only while this list is open — two of HTTP/1.1's six connections stay free for an add (§198).
+  const PREVIEW_ASKS = 4;
+  async function loadPreviews(targets, myToken) {
+    for (const t of targets) previewWait.add(t.Id);
+    let next = 0;
+    const worker = async () => {
+      while (next < targets.length && myToken === loadListToken) {
+        const target = targets[next++];
+        try {
+          const r = await fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${target.Id}&EnableImages=false&EnableUserData=false&Limit=10&EnableTotalRecordCount=false`, { headers: authHeaders() });
+          const kids = r.ok ? (await r.json()).Items || [] : null;
+          if (kids && myToken === loadListToken) {
+            const own = childrenOf[target.Id];   // added here while the preview was out
+            childrenOf[target.Id] = own ? [...kids, ...own.filter(o => !kids.some(k => k.Id === o.Id))] : kids;
+          }
+        } catch { }
+        if (myToken === loadListToken) previewWait.delete(target.Id);
+      }
+    };
+    await Promise.all(Array.from({ length: PREVIEW_ASKS }, worker));
   }
 
   let closeBtn = $state();
@@ -171,6 +213,8 @@
                 <div class="text-lg truncate {has ? 'text-gray-300' : ''}">{displayName(target)}</div>
                 {#if childrenOf[target.Id]?.length}
                   <div class="text-sm text-gray-400 truncate">{childrenOf[target.Id].slice(0, 10).map(c => c.Name).join(', ')}</div>
+                {:else if previewWait.has(target.Id)}
+                  <div class="text-sm">&nbsp;</div>
                 {/if}
                 {#if has}<div class="text-sm text-green-400">{i18n.t.alreadyAdded}</div>{/if}
               </div>

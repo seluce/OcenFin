@@ -12,6 +12,7 @@
   import { getItemSubtitle, getItemImageUrl, backdropPreview, blurUp, itemBlurHash, longPress,
            focusOnMount, isBackKey, makeFocusReturn, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
   import Dialog from './Dialog.svelte';
+  import { posterQueue } from '../posterqueue.js';
   const FUNNEL_ICON = 'M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z';
 
   let {
@@ -35,7 +36,7 @@
   } = $props();
 
   // Page size. Kept at 25 because it feels better while scrolling and the extra requests cost
-  // nothing noticeable — they run 2000 px ahead of the viewport.
+  // nothing noticeable — they run ahead of the viewport (MORE_AHEAD).
   //
   // It does NOT fix the navigation stalls, which is what it was first tried for: halving the batch
   // from 50 left the forced-layout time unchanged (measured on the B4: ~104 ms at batch 50, ~119 ms
@@ -43,6 +44,10 @@
   // 187 and at 340) — it is near constant, and its cause is still open. Don't tune this constant
   // hoping to move it.
   const libraryItemLimit = 25;
+  // The pages after the first (§200): 50 per request, asked for 4000 px ahead. A held ▼ on the TV caught up with the
+  // last loaded row whenever a page of 25 (four rows) took longer to come than four presses, and stood on the
+  // skeletons until it did. The first page stays 25: the library opens as quickly as before.
+  const MORE_LIMIT = 50, MORE_AHEAD = 4000;
   // What a card reads (§126): SortName for the A–Z highlight, ChildCount for an empty playlist and the info box's
   // seasons, RecursiveItemCount for a series' watched share — the three of them only come when asked. A series' years
   // (EndDate, Status) come anyway: they are no ItemFields, and the server drops such a name unread (§129).
@@ -674,8 +679,9 @@
     isFetchingMore = true;
     const myToken = loadToken;   // belongs to the CURRENT list — don't append anymore after a reload
     const start = firstLoadedIndex + currentItems.length;
-    let url = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${currentLibraryId}&Fields=${LIST_FIELDS}${LIST_IMAGES}&SortBy=${currentSort.by}&SortOrder=${currentSort.order}&Limit=${libraryItemLimit}&StartIndex=${start}&EnableTotalRecordCount=false`;
+    let url = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${currentLibraryId}&Fields=${LIST_FIELDS}${LIST_IMAGES}&SortBy=${currentSort.by}&SortOrder=${currentSort.order}&Limit=${MORE_LIMIT}&StartIndex=${start}&EnableTotalRecordCount=false`;
     url += getFilterQuery();
+    const t0 = performance.now();
     try {
       const res = await fetch(url, authOpts());
       if (res.ok && myToken === loadToken) {
@@ -684,7 +690,7 @@
         // Nothing new although the total says more should exist → the count is stale (items
         // deleted server-side, or the page repeated). Correct it so the sentinel stops re-firing.
         dlog('[Library] more', { start, got: data.Items?.length ?? 0,
-             have: currentItems.length, total: data.TotalRecordCount ?? '-' });
+             have: currentItems.length, total: totalLibraryItems, ms: Math.round(performance.now() - t0) });
         // The window may have moved while this page was in flight (a parallel first-page load, or
         // loadPreviousLibraryItems extending upwards). Then this response describes a range that no
         // longer joins the list, and merging it — or worse, reading "no fresh items" as a stale
@@ -746,11 +752,16 @@
     } catch { }
   }
 
+  // Posters near the screen and nearest first, at most what the browser sends at once (§182): with loading="lazy" a
+  // held ▼ queued every poster it passed, and the ones on screen came last.
+  const posters = posterQueue(() => libraryScrollContainer, () => libraryGrid);
+  $effect(() => () => posters.destroy());
+
   // ── Infinite-scroll attachments ─────────────────────────────
   function infiniteScroll(node) {
     const obs = new IntersectionObserver(
       (entries) => { if (entries[0].isIntersecting) { diagCount('library observer fired (next page)'); loadMoreLibraryItems(); } },
-      { root: libraryScrollContainer ?? null, rootMargin: '2000px' }
+      { root: libraryScrollContainer ?? null, rootMargin: `${MORE_AHEAD}px` }
     );
     obs.observe(node);
     return () => obs.disconnect();
@@ -767,6 +778,7 @@
   // Keep the A-Z display in sync while scrolling (the topmost visible card determines the active letter).
   let scrollTimer;
   function handleLibraryScroll() {
+    posters.schedule();
     // Fallback for older Chromium (webOS 25 / Chromium 120): an IntersectionObserver inside an
     // inner scroll container can fail to fire there, so also trigger loading straight from the
     // scroll position. Both load functions guard against concurrent calls, so this never double-loads.
@@ -775,7 +787,7 @@
     if (info && (libraryScrollContainer?.scrollTop ?? 0) !== info.scrollTop) hideInfo();
     const sc = libraryScrollContainer;
     if (sc) {
-      if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2000) { diagCount('library paging by scroll position (fallback)'); loadMoreLibraryItems(); }
+      if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - MORE_AHEAD) { diagCount('library paging by scroll position (fallback)'); loadMoreLibraryItems(); }
       if (firstLoadedIndex > 0 && sc.scrollTop <= 1500) loadPreviousLibraryItems();
     }
     if (scrollTimer) clearTimeout(scrollTimer);
@@ -834,6 +846,7 @@
   export async function restoreView() {
     await tick();
     if (libraryScrollContainer) libraryScrollContainer.scrollTop = savedScroll;
+    posters.schedule();   // shown again: no scroll event if the offset is the same
     if (lastFocusedId && libraryGrid) {
       const cards = libraryGrid.querySelectorAll('[data-item-id]');
       let btn = libraryGrid.querySelector(`[data-item-id="${lastFocusedId}"]`);
@@ -943,7 +956,7 @@
     </div>
   {/if}
 
-  <div bind:this={libraryScrollContainer} onscroll={handleLibraryScroll}
+  <div bind:this={libraryScrollContainer} onscroll={handleLibraryScroll} onfocusin={posters.schedule}
     class="flex-1 p-10 pt-16 overflow-y-auto hide-scrollbar relative z-10 [scroll-padding-top:4rem]">
 
     <div class="flex justify-between items-center gap-6 mb-10 pr-6">
@@ -1050,7 +1063,7 @@
                   <svg class="w-16 h-16" fill="currentColor" viewBox="0 0 24 24"><path d="M4 6h16v2H4zm2-4h12v2H6zm-4 8h20v10a2 2 0 01-2 2H4a2 2 0 01-2-2V10z"/></svg>
                 </div>
               {:else if getItemImageUrl(item)}
-                <img src={getItemImageUrl(item)} {@attach blurUp(itemBlurHash(item))} alt={item.Name} class="w-full h-full object-cover" loading="lazy" decoding="async"/>
+                <img {@attach posters.poster(getItemImageUrl(item))} {@attach blurUp(itemBlurHash(item))} alt={item.Name} class="w-full h-full object-cover" decoding="async"/>
               {/if}
               <CardStatus {item} unplayed={displaySettings.episodeCount} />
             </div>

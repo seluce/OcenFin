@@ -1,10 +1,10 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle } from '../utils.js';
+  import { isBackKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
-  import { trackLabels } from '../tracklabel.js';
+  import { trackLabels, soundLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
-  import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, DIRECT_MAX_BITRATE, PLAY_METHODS } from '../playback.js';
+  import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -61,7 +61,14 @@
   let seekTime   = $state(0);
   let seekCommitTimer = null;   // batched seeking: jump ONCE only after a short pause
   let displayTime = $derived(isSeeking ? seekTime : currentTime);
-  let seekPct = $derived(duration > 0 ? (displayTime / duration) * 100 : 0);
+  // What the HUD shows of the time (§190). The HUD is only opacity-hidden (it fades), so its readouts stayed live for
+  // the whole film: the time, the bar's value and gradient, "remaining" — a style pass per timeupdate (~4/s) and a
+  // layout per second behind a HUD nobody saw. While it is hidden they stand still; the moment it shows (or a seek
+  // starts) they take the time again. Only the HUD reads this — subtitles, skip prompts and the countdown keep
+  // following currentTime.
+  let hudLive = $derived(showControls || isSeeking);
+  let hudTime = $derived(hudLive ? displayTime : untrack(() => displayTime));
+  let seekPct = $derived(duration > 0 ? (hudTime / duration) * 100 : 0);
 
   // Right time display: tappable, cycles total duration → remaining → end time (subtle, no new element)
   let timeMode = $state('total');
@@ -77,7 +84,7 @@
   let remainingMin = $derived(duration ? Math.floor(Math.max(0, duration - currentTime) / 60) : 0);
   let rightTimeLabel = $derived.by(() => {
     if (!duration) return formatTime(0);
-    if (timeMode === 'remaining') return '-' + formatTime(Math.max(0, duration - displayTime));
+    if (timeMode === 'remaining') return '-' + formatTime(Math.max(0, duration - hudTime));
     if (timeMode === 'end') return timeOfDay(new Date(Date.now() + remainingMin * 60000), use24h);
     return formatTime(duration);
   });
@@ -86,9 +93,9 @@
   let clockNow = $state('');
   let clockTimer;
   function updateClock() {
-    clockNow = timeOfDay(new Date(), use24h);
+    if (showControls) clockNow = timeOfDay(new Date(), use24h);   // hidden HUD: stands still (§190), set again on show
   }
-  $effect(() => { i18n.lang; use24h; updateClock(); });
+  $effect(() => { i18n.lang; use24h; showControls; updateClock(); });
 
   // Loading animation + error state
   let isBuffering = $state(true);
@@ -429,22 +436,104 @@
   let resumeApplied = false;   // execute the resume jump only once
   let playSessionId = crypto.randomUUID();  // replaced by PlaybackInfo
   let playMethod    = $state('DirectPlay');         // DirectPlay | DirectStream | Transcode
+  let sendTargets   = $state({ video: null, audio: null });   // what a transcode sends instead (info overlay, §192)
   let triedTranscodeFallback = false;       // one-time auto fallback when Direct Play fails on the device
   let hls           = null;                 // hls.js instance (only for transcode/HLS)
 
-  // After 'loadedmetadata', jump to the resume position (the file is seekable then).
+  // After 'loadedmetadata', jump to the resume position (the file is seekable then). A transcode already STARTS there
+  // (attachSource, §191) — then the element stands at it, or hls.js puts it there itself: no second jump.
   function seekToResume() {
     duration = videoElement?.duration ?? 0;
     if (!resumeApplied && startTicks > 0 && videoElement) {
       resumeApplied = true;
-      videoElement.currentTime = startTicks / 10000000;
+      const at = startTicks / 10000000;
+      if (Math.abs(videoElement.currentTime - at) > 0.5) videoElement.currentTime = at;
     }
+  }
+
+  // ---- Another audio track, switched by the TV (§191) ----
+  // On Direct Play the file plays as it is, and the chosen audio track is switched on in the element's own list
+  // (audioTracks: the file's tracks in its order — the n-th audio stream of the source is entry n; or the n-th of those
+  // the profile plays, as Jellyfin's web client maps, should the list leave the others out). Asked at loadedmetadata and
+  // playing, since the list may fill late, and done once it answers; still not matching 3 s after playing → given up.
+  // A list that matches neither count, or none at all, cannot be read: then the old way for the rest of this Player — a
+  // transcode with that track (tvAudioFailed).
+  let tvAudioWant   = -1;      // the audio stream the TV should play out of the file; -1 = nothing to do
+  let tvAudioFailed = false;
+  let tvAudioTimer  = null;
+  let tvAudioNudge  = null;
+  // The source's audio streams in the order of the TV's list — all of the file's, or the playable ones; null = neither fits
+  function tvAudioOrder(ms, list) {
+    const { all, playable } = fileAudioStreams(ms);
+    return !list ? null : list.length === all.length ? all : list.length === playable.length ? playable : null;
+  }
+  // Switch the TV's list to `slot`: the others off first, then the one — the order tried on the B4. A switch while
+  // playing may hold the picture: on the B4 the sound drops out for under a second, desktop Chromium 120 (its list is
+  // experimental there) stands still for good from the second switch on. So: no progress 2.5 s later, neither paused
+  // nor seeking → a seek to the same spot, which restarts it at once. Where the switch runs, it does nothing.
+  function enableTvAudio(list, slot) {
+    for (let i = 0; i < list.length; i++) if (i !== slot && list[i].enabled) list[i].enabled = false;
+    if (!list[slot].enabled) list[slot].enabled = true;
+    const v = videoElement;
+    if (tvAudioNudge) { clearTimeout(tvAudioNudge); tvAudioNudge = null; }
+    if (!v || v.paused || v.readyState < 3) return;
+    const t0 = v.currentTime;
+    tvAudioNudge = setTimeout(() => {
+      tvAudioNudge = null;
+      if (v !== videoElement || v.paused || v.seeking || Math.abs(v.currentTime - t0) > 0.3) return;
+      dlog('[audio] picture held after the switch → seek to the same spot');
+      v.currentTime = v.currentTime;
+    }, 2500);
+  }
+  const tvAudioState = (list) => [...list].map(t => `${t.id}:${t.language || '?'}${t.enabled ? '*' : ''}`).join(' ');
+  function applyTvAudio(last = false) {
+    if (tvAudioWant === -1 || !videoElement) return;
+    const list = videoElement.audioTracks;
+    const all = fileAudioStreams(currentMediaSource).all, count = all.length;
+    const want = tvAudioWant;
+    const settle = () => { tvAudioWant = -1; if (tvAudioTimer) { clearTimeout(tvAudioTimer); tvAudioTimer = null; } };
+    if (count < 2 || !all.some(s => s.Index === want)) { settle(); return; }   // nothing to choose from, or not in the file
+    const order = tvAudioOrder(currentMediaSource, list);
+    const slot = order ? order.findIndex(s => s.Index === want) : -1;
+    if (slot !== -1) {
+      const was = [...list].findIndex(t => t.enabled);
+      if (was !== slot) enableTvAudio(list, slot);
+      dlog('[audio] TV list', tvAudioState(list), '→ stream', want, was === slot ? '(already on)' : `(entry ${was} → ${slot})`);
+      settle();
+      return;
+    }
+    if (list && !last) {                                               // not (fully) there yet — playing, or 3 s after it
+      if (!tvAudioTimer && isPlaying) tvAudioTimer = setTimeout(() => { tvAudioTimer = null; applyTvAudio(true); }, 3000);
+      return;
+    }
+    settle();
+    // The file's default needs no switch (the TV starts with it) — only another track falls back
+    if (!audioTranscodes(currentMediaSource?.MediaStreams || [], want, currentMediaSource?.Container, false)) return;
+    console.warn('[OcenFin] TV audio list unusable', list ? `(${list.length} entries, file ${count})` : '(none)', '→ transcode for audio', want);
+    tvAudioFailed = true;
+    resumeFromHere();
+    setupPlayback(selectedAudioIndex, selectedSubtitleIndex);
+  }
+  // A switch in the Player's menu: on Direct Play, to a track the TV can take (the rule of playbackPlan), straight in
+  // its list — no new stream. false = the caller rebuilds the stream as before.
+  function switchTvAudio(index) {
+    const ms = currentMediaSource, list = videoElement?.audioTracks;
+    if (playMethod === 'Transcode' || !sourceLive || !ms || !list || tvAudioFailed) return false;
+    if (audioTranscodes(ms.MediaStreams || [], index, ms.Container)) return false;
+    const slot = tvAudioOrder(ms, list)?.findIndex(s => s.Index === index) ?? -1;
+    if (slot === -1) return false;
+    enableTvAudio(list, slot);
+    tvAudioWant = -1;   // a start's switch still waiting must not undo this one
+    if (tvAudioTimer) { clearTimeout(tvAudioTimer); tvAudioTimer = null; }
+    dlog('[audio] switched on the TV → stream', index, '·', tvAudioState(list));
+    return true;
   }
 
   // Streams
   let mediaStreams   = $state([]);
   let _trackMemApplied = false;   // guard: apply remembered per-series track language only once per mount
   let currentMediaSource = null;   // currently running source – for the instant switch of text subtitles
+  let hdrOn = $state(false);        // the TV gets an HDR picture → subtitles at the profile's HDR brightness (§189)
   // The track list of the version that PLAYS. The item-level MediaStreams are the item's own
   // version's (the server fills them from the source whose id is the item's own; 12.x also sorts
   // that one first in MediaSources) — so with a second version chosen in Details, the menu, the
@@ -519,20 +608,44 @@
     trickplayMsId = msId;
   }
   let trickplayTile = $derived((isSeeking && playbackPrefs.trickplay !== false && trickplayInfo && duration > 0) ? computeTrickplayTile(seekTime) : null);
+  const trickplayUsable = (tp) => !!(tp?.Interval && tp.TileWidth && tp.TileHeight && tp.Width && tp.Height);
+  const thumbAt = (t) => Math.min(Math.max(0, Math.floor((t * 1000) / trickplayInfo.Interval)), (trickplayInfo.ThumbnailCount || 1) - 1);
+  const sheetUrl = (sheet) => `${session.serverUrl}/Videos/${item.Id}/Trickplay/${trickplayInfo.width}/${sheet}.jpg?ApiKey=${session.token}&MediaSourceId=${trickplayMsId}`;
   function computeTrickplayTile(t) {
-    const { Interval, TileWidth, TileHeight, Width, Height, width, ThumbnailCount } = trickplayInfo;
-    if (!Interval || !TileWidth || !TileHeight || !Width || !Height) return null;
-    const idx     = Math.min(Math.max(0, Math.floor((t * 1000) / Interval)), (ThumbnailCount || 1) - 1);
+    if (!trickplayUsable(trickplayInfo)) return null;
+    const { TileWidth, TileHeight, Width, Height } = trickplayInfo;
+    const idx     = thumbAt(t);
     const perTile = TileWidth * TileHeight;
-    const sheet   = Math.floor(idx / perTile);
     const local   = idx % perTile;
     return {
-      url: `${session.serverUrl}/Videos/${item.Id}/Trickplay/${width}/${sheet}.jpg?ApiKey=${session.token}&MediaSourceId=${trickplayMsId}`,
+      url: sheetUrl(Math.floor(idx / perTile)),
       x: (local % TileWidth) * Width,
       y: Math.floor(local / TileWidth) * Height,
       w: Width, h: Height,
     };
   }
+  // The sheets are asked for before the preview needs them (§185): the first press of ◄► showed an empty frame until the
+  // sheet of that spot had come, and so did every new sheet a held key reached (one per ~17 min of film at Jellyfin's
+  // defaults, every second or two at full scrub speed). While playing the sheet of the spot, while seeking the preview's
+  // and the ones either side of it. Kept (url → Image, the last four) so the browser's memory cache holds them.
+  const sheetImgs = new Map();
+  function preloadSheet(sheet) {
+    const last = Math.floor(((trickplayInfo.ThumbnailCount || 1) - 1) / (trickplayInfo.TileWidth * trickplayInfo.TileHeight));
+    if (sheet < 0 || sheet > last) return;
+    const url = sheetUrl(sheet);
+    if (sheetImgs.has(url)) return;
+    const img = new Image();
+    img.src = url;
+    sheetImgs.set(url, img);
+    if (sheetImgs.size > 4) sheetImgs.delete(sheetImgs.keys().next().value);
+  }
+  $effect(() => {
+    if (playbackPrefs.trickplay === false || !trickplayUsable(trickplayInfo) || !(duration > 0)) return;
+    if (!isSeeking && (!isPlaying || isBuffering)) return;   // not while the start or a jump is still loading video
+    const sheet = Math.floor(thumbAt(isSeeking ? seekTime : currentTime) / (trickplayInfo.TileWidth * trickplayInfo.TileHeight));
+    const around = isSeeking;
+    untrack(() => { preloadSheet(sheet); if (around) { preloadSheet(sheet + 1); preloadSheet(sheet - 1); } });
+  });
 
   // ============================================================
   // PLAYBACK SETUP — PlaybackInfo decides Direct Play vs. transcode
@@ -548,6 +661,9 @@
   async function setupPlayback(audioIndex, subtitleIndex, forceTranscode = false) {
     const mySetup = ++setupToken;
     sourceLive = false;   // the destroy below empties the element — see positionTicks()
+    tvAudioWant = -1;
+    if (tvAudioTimer) { clearTimeout(tvAudioTimer); tvAudioTimer = null; }
+    if (tvAudioNudge) { clearTimeout(tvAudioNudge); tvAudioNudge = null; }
     if (hls) { try { hls.destroy(); } catch {} hls = null; }
     if (!forceTranscode) triedTranscodeFallback = false;   // fresh attempt → allow the fallback again
     try {
@@ -557,6 +673,9 @@
       // transcodes (while a direct start from the details plays fine).
       let titleStreams = chosenVersionStreams(item?.MediaSources)
                       || (item?.MediaStreams?.length ? item.MediaStreams : mediaStreams) || [];
+      // Its container, for the codec check of an audio track the TV switches itself (§191); unknown → Matroska's list
+      let titleContainer = (mediaSourceId && item?.MediaSources?.find(s => s.Id === mediaSourceId)?.Container)
+                        || item?.MediaSources?.[0]?.Container || item?.Container;
       if (mediaSourceId && item?.MediaSources?.length > 1) {
         dlog('[tracks] version', mediaSourceId, chosenVersionStreams(item.MediaSources) ? '(its own list)' : '(NOT found → item list)',
              '· audio', titleStreams.filter(s => s.Type === 'Audio').map(s => `${s.Index}:${s.Language || '?'}${s.IsDefault ? '*' : ''}`).join(' '));
@@ -573,7 +692,7 @@
           const t = pickDefaultTracks(src, { seriesId: item?.SeriesId, prefs: playbackPrefs });
           audioIndex    = t.audio;    selectedAudioIndex    = t.audio;
           subtitleIndex = t.subtitle; selectedSubtitleIndex = t.subtitle;
-          if (src.MediaStreams?.length) titleStreams = src.MediaStreams;
+          if (src.MediaStreams?.length) { titleStreams = src.MediaStreams; titleContainer = src.Container || titleContainer; }
           picked = true;
           dlog('[tracks] picked', { audio: t.audio, subtitle: t.subtitle, audioPref: playbackPrefs.audioLanguage,
                subtitlePref: playbackPrefs.subtitleLanguage, smart: !!playbackPrefs.subtitleSmart, serverDefault: src.DefaultAudioStreamIndex });
@@ -581,7 +700,7 @@
       }
       if (!titleStreams.length && item?.Id) {
         const full = await fetchFullItem();
-        if (full?.MediaStreams?.length) titleStreams = full.MediaStreams;
+        if (full?.MediaStreams?.length) { titleStreams = full.MediaStreams; titleContainer = full.MediaSources?.[0]?.Container || full.Container; }
       }
       // Apply the per-series remembered track language ONCE, on the first setup (mount). Matched by
       // language so it's robust across episodes (track order/index may differ). A later manual switch
@@ -600,11 +719,12 @@
         }
       }
       // What to ask the server for — the rule Details' media info shows in advance (playback.js): a track
-      // other than the file's default, or a burned-in subtitle, turns Direct Play off. External text
-      // subtitles (VTT overlay) and PGS/VobSub drawn by libbitsub keep it, and switch softly.
-      const plan = playbackPlan(titleStreams, audioIndex, subtitleIndex, playbackPrefs, forceTranscode);
+      // other than the file's default that the TV cannot switch itself, or a burned-in subtitle, turns Direct Play
+      // off. External text subtitles (VTT overlay) and PGS/VobSub drawn by libbitsub keep it, and switch softly.
+      const plan = playbackPlan(titleStreams, audioIndex, subtitleIndex, playbackPrefs, forceTranscode,
+                                { container: titleContainer, tv: tvSwitchesAudio && !tvAudioFailed });
       const { enableDirectPlay, enableDirectStream, allowAudioStreamCopy } = plan;
-      dlog('[OcenFin] setupPlayback →', { item: item?.Name, audioIndex, subtitleIndex, enableDirectPlay, enableDirectStream, allowAudioStreamCopy, forceTranscode });
+      dlog('[OcenFin] setupPlayback →', { item: item?.Name, audioIndex, subtitleIndex, enableDirectPlay, enableDirectStream, allowAudioStreamCopy, tvAudio: plan.tvAudio, forceTranscode });
       if (mySetup !== setupToken) return;   // a newer setup started while we fetched the streams
       const info = await getPlaybackInfoFast({
         serverUrl: session.serverUrl, userId: selectedUser.Id, token: session.token, itemId: item.Id,
@@ -621,6 +741,14 @@
       currentMediaSource = ms;   // remember for the on-the-fly subtitle switch
       const resolved = resolveStream({ serverUrl: session.serverUrl, token: session.token, itemId: item.Id, mediaSource: ms, audioStreamIndex: audioIndex, subtitleStreamIndex: subtitleIndex });
       playMethod = resolved.method;
+      // What the server sends instead of the file's picture and sound — the rule Details' media info reads too
+      const sent = ms?.MediaStreams?.length ? ms.MediaStreams : titleStreams;
+      const sentAudio = audioIndex !== -1 ? audioIndex : defaultAudioIndex(sent);
+      sendTargets = transcodeTargets(ms, sent.find(s => s.Type === 'Video'), sent.find(s => s.Type === 'Audio' && s.Index === sentAudio), plan);
+      // The file as it is → the TV switches to the chosen audio track once its list is there (applyTvAudio)
+      tvAudioWant = resolved.method !== 'Transcode' && tvSwitchesAudio ? audioIndex : -1;
+      hdrOn = hdrPicture(ms, resolved.method);
+      if (hdrOn) dlog('[OcenFin] HDR picture → subtitles at', asHdrDim(playbackPrefs.subtitleHdrDim) + ' %');
       dlog('[OcenFin] resolveStream →', { method: resolved.method, isHls: resolved.isHls, url: resolved.url });
       // Why does the server transcode? TranscodeReasons names it directly (VideoCodecNotSupported,
       // AudioCodecNotSupported, ContainerBitrateExceedsLimit, SubtitleCodecNotSupported …).
@@ -645,7 +773,8 @@
         return;
       }
       console.error('PlaybackInfo failed, falling back to Direct Play:', e);
-      playMethod = 'DirectPlay';
+      playMethod = 'DirectPlay'; sendTargets = { video: null, audio: null };
+      hdrOn = hdrPicture({ MediaStreams: chosenVersionStreams(item?.MediaSources) || item?.MediaStreams }, 'DirectPlay');
       const url = `${session.serverUrl}/Videos/${item.Id}/stream?static=true&ApiKey=${session.token}` +
                   (audioIndex !== -1 ? `&AudioStreamIndex=${audioIndex}` : '');
       await attachSource(url, false);
@@ -659,13 +788,21 @@
     playbackError = false;
 
     const nativeHls = videoElement.canPlayType('application/vnd.apple.mpegurl');
+    // A transcode STARTS where playback resumes (§191). From 0 the player asked for the first segment, and the jump at
+    // loadedmetadata then made the server stop that transcode and start a second one there. hls.js takes the position
+    // as startPosition, the TV's own HLS player as a media fragment (#t=, as Jellyfin's web client hands it over on
+    // webOS); seekToResume() finds the element there and does not jump again — or jumps, should a player ignore it.
+    // The B4 answers "maybe" here and plays HLS itself (tried 2026-12-01): hls.js is the PC's path. Chromium's own
+    // player asks the first segment despite #t= — so on the TV this probably saves only the second seek.
+    const startAt = isHls && !resumeApplied && startTicks > 0 ? startTicks / 10000000 : -1;
+    if (isHls) dlog('[OcenFin] HLS via', nativeHls ? 'the TV\'s player' : 'hls.js', startAt > 0 ? `from ${Math.round(startAt)} s` : 'from the start');
     if (isHls && !nativeHls) {
       try {
         const Hls = (await import('hls.js')).default;
         if (Hls.isSupported()) {
           // More look-ahead buffer (60 s, up to 120 s on a free network) → more robust against dropouts on
           // a slow network/server. Keep backBufferLength small (save memory on the TV).
-          hls = new Hls({ maxBufferLength: 60, maxMaxBufferLength: 120, enableWorker: true, backBufferLength: 30 });
+          hls = new Hls({ maxBufferLength: 60, maxMaxBufferLength: 120, enableWorker: true, backBufferLength: 30, startPosition: startAt });
           hls.loadSource(url);
           hls.attachMedia(videoElement);
           hls.on(Hls.Events.ERROR, (_e, data) => {
@@ -686,7 +823,7 @@
       }
     } else {
       videoElement.removeAttribute('src');
-      videoElement.src = url;       // Direct Play or native HLS player
+      videoElement.src = startAt > 0 ? `${url}#t=${startAt.toFixed(3)}` : url;   // Direct Play or native HLS player
       videoElement.load();
     }
     armBufferWatchdog();
@@ -739,7 +876,11 @@
   // Height (asSubPosition, CODE-HEALTH §100): the box's bottom edge in % of the screen. With the control bar
   // up it never sits lower than above the bar (11rem), so a higher setting stays where it is.
   let subBottom = $derived(asSubPosition(playbackPrefs.subtitlePosition));
-  let subStyle = $derived(subtitleTextStyle(playbackPrefs));
+  // HDR (§189): the text line takes the step as its colour, PGS/VobSub and ASS as brightness() on their canvases — both
+  // children of the root, next to the <video> (data-sub-dim + --sub-dim, the rule at the bottom). One factor, one look
+  // for all three.
+  let subDim = $derived(hdrOn ? asHdrDim(playbackPrefs.subtitleHdrDim) / 100 : 1);
+  let subStyle = $derived(subtitleTextStyle(playbackPrefs, subDim));
 
   // Subtitle size → libbitsub scaling (applies to PGS AND VobSub, not just VTT).
   function graphicSubScale() { return subStep[1]; }
@@ -1217,13 +1358,21 @@
   // Lightly prefetch the next episode (only PlaybackInfo/stream URL, no video pre-buffering)
   // so the switch saves the round-trip. Applies only when the parameters match at switch time.
   // Shared helper for BOTH switch paths: countdown AND auto-skip credits.
+  // Asked with the flags the next start will ask with: the same rule (playbackPlan) over THIS episode's tracks, as a
+  // series' episodes are built alike — with the default flags, another audio track or a burned-in subtitle never
+  // matched, and the start asked again (§193). A next episode built otherwise just misses the key and asks, as before.
+  // `tv` as a fresh Player starts: the fallback of this one (tvAudioFailed) is not carried over.
   function prefetchNextEpisode() {
     if (!nextEpisode?.Id) return;
+    const plan = playbackPlan(currentMediaSource?.MediaStreams || mediaStreams, selectedAudioIndex, selectedSubtitleIndex,
+                              playbackPrefs, false, { container: currentMediaSource?.Container });
     prefetchPlaybackInfo({
       serverUrl: session.serverUrl, userId: selectedUser.Id, token: session.token, itemId: nextEpisode.Id,
       audioStreamIndex: selectedAudioIndex, subtitleStreamIndex: selectedSubtitleIndex,
-      maxBitrate: DIRECT_MAX_BITRATE, burnSubtitles: playbackPrefs.burnSubtitles, mediaSourceId: null,
-      clientGraphicSubs: clientGraphicRender,
+      maxBitrate: plan.maxBitrate, burnSubtitles: plan.burnSubtitles, mediaSourceId: null,
+      clientGraphicSubs: plan.clientGraphicSubs,
+      enableDirectPlay: plan.enableDirectPlay, enableDirectStream: plan.enableDirectStream,
+      allowAudioStreamCopy: plan.allowAudioStreamCopy,
     });
   }
 
@@ -1382,6 +1531,12 @@
   // ◄|/►| name their neighbour, or the title on screen when there is none (disabled button).
   const isFilm = (x) => x?.Type === 'Movie';
   let nextEpisodeImage = $derived(upNext ? getItemImageUrl(upNext, 'landscape') : null);   // still for the compact "up next" thumbnail
+  // ...asked for once the next title is known (§185): the card fades in at the end, and its still came only then.
+  let nextStill = null;
+  $effect(() => {
+    const url = nextEpisodeImage;
+    if (url && isPlaying) untrack(() => { if (nextStill?.src !== url) { nextStill = new Image(); nextStill.src = url; } });
+  });
 
   // "Only this episode" — one-shot sleep switch (opt-in via playbackPrefs.sleepButton).
   // Blocks ONLY the automatic transitions (outro countdown, video end, auto-skip credits);
@@ -1504,6 +1659,8 @@
     if (seekCommitTimer) clearTimeout(seekCommitTimer);
     if (clockTimer)      clearInterval(clockTimer);
     if (infoInterval)    clearInterval(infoInterval);
+    if (tvAudioTimer)    clearTimeout(tvAudioTimer);
+    if (tvAudioNudge)    clearTimeout(tvAudioNudge);
     clearSpinner();
     clearBufferWatchdog();
     sourceLive = false;   // the destroy below empties the element — see positionTicks()
@@ -1653,8 +1810,12 @@
     } catch { }
   }
 
+  // One report at a time (§198): a server slow to answer would otherwise collect one every 10 s, each holding one of
+  // HTTP/1.1's six connections — the ones the stream's segments and the subtitles need.
+  let progressOut = false;
   async function reportPlaybackProgress() {
-    if (!isPlaying || !videoElement) return;
+    if (!isPlaying || !videoElement || progressOut) return;
+    progressOut = true;
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing/Progress`, {
         method: "POST",
@@ -1667,6 +1828,7 @@
         })
       });
     } catch { }
+    finally { progressOut = false; }
   }
 
   // Gated on the SESSION, not on the element: by the time this runs in onDestroy the element has
@@ -1770,9 +1932,15 @@
       }
     } else {
       selectedAudioIndex = index;
+      // On Direct Play the TV switches itself (§191): no new stream, the position stays
+      if (switchTvAudio(index)) {
+        await tick();
+        restoreControlFocus();
+        return;
+      }
     }
 
-    // Hard reload (fallback): an audio switch or burned-in subtitles require a new
+    // Hard reload (fallback): an audio switch the TV cannot make or burned-in subtitles require a new
     // server stream. Save the position → seekToResume restores it after the rebuild.
     // Not the element's currentTime alone: while a source is still loading it reads 0, and a switch
     // made during the spinner restarted the title at 0:00. Same rule as positionTicks().
@@ -2274,6 +2442,8 @@
   data-pointer-no-focus
   tabindex="0"
   class="w-full h-screen bg-black relative overflow-hidden flex items-center justify-center focus:outline-none {showControls ? '' : 'cursor-none'}"
+  data-sub-dim={subDim < 1 ? subDim : undefined}
+  style:--sub-dim={subDim < 1 ? subDim : undefined}
   onpointermove={resetControlsTimeout}
   onkeydown={handleKeyDown}
   onkeyup={onArrowUp}
@@ -2284,7 +2454,7 @@
     preload="auto"
     class="w-full h-full object-contain"
     onplay={() => { vlog('play'); isPlaying = true; onPlayable(); onLocalPlay(); flushProgress(); }}
-    onplaying={() => { vlog('playing'); onPlayable(); syncReportReady(); diagVideoFrames(videoElement); }}
+    onplaying={() => { vlog('playing'); onPlayable(); syncReportReady(); diagVideoFrames(videoElement); applyTvAudio(); }}
     onpause={() => { isPlaying = false; clearSpinner(); isBuffering = false; clearBufferWatchdog(); onLocalPause(); flushProgress(); }}
     onseeked={onLocalSeeked}
     onseeking={syncReportBuffering}
@@ -2303,6 +2473,7 @@
       vlog('loadedmetadata', { dur: Math.round(videoElement?.duration || 0), w: videoElement?.videoWidth, h: videoElement?.videoHeight });
       sourceLive = true;        // from here the element's own currentTime is the truth again
       seekToResume();
+      applyTvAudio();
     }}
     onended={onVideoEnded}
     onclick={togglePlay}
@@ -2366,7 +2537,7 @@
           <div class="flex justify-between gap-8">
             <span class="text-gray-500">{i18n.t.infoVideo}</span>
             <span class="text-white font-mono text-right">{[
-              infoVideoStream.Codec ? infoVideoStream.Codec.toUpperCase() : null,
+              infoVideoStream.Codec ? infoVideoStream.Codec.toUpperCase() + (sendTargets.video ? ' → ' + sendTargets.video.Codec.toUpperCase() : '') : null,
               (liveStats.width && liveStats.height) ? `${liveStats.width}×${liveStats.height}` : (infoVideoStream.Width ? `${infoVideoStream.Width}×${infoVideoStream.Height}` : null),
               frameRateLabel(infoVideoStream) || null,
               fmtBitrate(infoVideoStream.BitRate)
@@ -2377,8 +2548,7 @@
           <div class="flex justify-between gap-8">
             <span class="text-gray-500">{i18n.t.audio}</span>
             <span class="text-white font-mono text-right">{[
-              infoAudioStream.Codec ? infoAudioStream.Codec.toUpperCase() : null,
-              infoAudioStream.ChannelLayout,
+              soundLabel(infoAudioStream) + (sendTargets.audio ? ' → ' + soundLabel(sendTargets.audio) : ''),
               infoAudioStream.Language
             ].filter(Boolean).join(' · ')}</span>
           </div>
@@ -2438,13 +2608,13 @@
 
       <!-- PROGRESS BAR — clean scrubbing, chapter markers only when enabled -->
       <div class="flex items-center gap-4 w-full">
-        <span class="text-xl font-mono w-24 tabular-nums">{formatTime(displayTime)}</span>
+        <span class="text-xl font-mono w-24 tabular-nums">{formatTime(hudTime)}</span>
         <div class="relative flex-1 flex items-center">
           <input
             type="range"
             min="0"
             max={duration || 0}
-            value={isSeeking ? seekTime : currentTime}
+            value={hudTime}
             bind:this={seekBarEl}
             onpointerdown={onSeekStart}
             oninput={onSeekInput}
@@ -2740,7 +2910,7 @@
       <div class="bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl p-6 w-[30rem] flex flex-col gap-3">
         <div class="flex items-center gap-3">
           {#if nextEpisodeImage}
-            <img src={nextEpisodeImage} alt="" loading="lazy" decoding="async"
+            <img src={nextEpisodeImage} alt="" decoding="async"
               class="w-32 aspect-video object-cover rounded-lg shrink-0 bg-gray-800" />
           {/if}
           <div class="min-w-0 flex-1 flex flex-col gap-1">
@@ -2782,7 +2952,7 @@
       <div class="bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl p-6 w-[30rem] flex flex-col gap-3">
         <div class="flex items-center gap-3">
           {#if nextEpisodeImage}
-            <img src={nextEpisodeImage} alt="" loading="lazy" decoding="async"
+            <img src={nextEpisodeImage} alt="" decoding="async"
               class="w-32 aspect-video object-cover rounded-lg shrink-0 bg-gray-800" />
           {/if}
           <div class="min-w-0 flex-1 flex flex-col gap-1">
@@ -2854,6 +3024,9 @@
 
   /* JASSUB (ASS subtitles) puts its canvas right after the <video>: above the picture, below spinner and controls. */
   :global(canvas.JASSUB) { z-index: 20; }
+  /* HDR brightness of PGS/VobSub (libbitsub appends its canvas to the video's parent) and ASS (JASSUB's, after the video):
+     the root's only canvases. The step comes as a variable on the root: 17 steps, set once when playback starts (§189). */
+  [data-sub-dim] > :global(canvas) { filter: brightness(var(--sub-dim)); }
 
   /* Auto-play countdown bar. Kept in the stylesheet rather than inline because Svelte scopes the
      @keyframes name together with the class — an inline `animation:` would reference a name that
