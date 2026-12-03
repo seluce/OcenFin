@@ -3,7 +3,7 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
-## Unreleased
+## 2026.12.03
 
 ### Added
 
@@ -36,8 +36,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   date, and the home-screen banner stops changing and loading pictures while the screen saver is on.
 - **Posters sooner after fast scrolling.** In a library the posters on screen now load first, starting with the
   focused row, and the ones scrolled past are skipped, so after holding ▼ the screen fills almost at once.
-- **Smoother fast scrolling in libraries.** Holding ▼ no longer stops now and then at the last loaded row; the
-  library now loads further ahead and more titles at a time.
+- **Smoother fast scrolling in libraries.** The library now loads further ahead and more titles at a time, so holding ▼
+  runs into titles that are still loading far less often.
 - **Quicker start.** When OcenFin signs in by itself, it no longer loads the sign-in screens in the background, so the
   home screen is ready a little sooner.
 - **Fewer requests at start.** Home-screen rows you have switched off are no longer asked for, and the single
@@ -61,8 +61,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ### Internal
 
-- **Updated Svelte and Vite.** Svelte 5.60.0 and Vite 8.4.1 bring bug fixes, among them one that no longer keeps
-  a closed dialog in memory; nothing changes on screen.
+- **Updated libraries.** Svelte 5.60.0, Vite 8.4.1 and the picture-subtitle library libbitsub 1.13.3 bring bug fixes,
+  among them one that no longer keeps a closed dialog in memory; nothing changes on screen.
 
 ## 2026.11.29
 
