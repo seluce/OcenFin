@@ -382,6 +382,8 @@ export default {
     chapterNext: "Volgend hoofdstuk",
     recentlyWatched: "Onlangs bekeken",
     displayLogo: "Logo",
+    nextUpRewatch: "Series die je opnieuw kijkt",
+    nextUpRewatchDesc: "‘Volgende’ toont de volgende aflevering ook als je een serie die je al uit hebt opnieuw kijkt.",
     recommendationRows: "Aanbevelingsrijen",
     rowsOne: "1 rij",
     rowsTwo: "2 rijen",

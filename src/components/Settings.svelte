@@ -1145,6 +1145,11 @@
             {/each}
           </div>
 
+          <!-- Next Up with finished series watched again (§206) — only with that row, like the number below -->
+          {#if displaySettings.nextUp}
+            {@render switchRow(i18n.t.nextUpRewatch, i18n.t.nextUpRewatchDesc, displaySettings.nextUpRewatch, () => toggleDisplay('nextUpRewatch'), 'border-t border-gray-700/50')}
+          {/if}
+
           <!-- Number of recommendation rows — only relevant when recommendations are active -->
           {#if displaySettings.recommendations}
             <div class="p-6 border-t border-gray-700/50">

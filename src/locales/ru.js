@@ -382,6 +382,8 @@ export default {
     chapterNext: "Следующая глава",
     recentlyWatched: "Недавно просмотренное",
     displayLogo: "Логотип",
+    nextUpRewatch: "Повторный просмотр сериалов",
+    nextUpRewatchDesc: "«Далее» показывает следующую серию и тогда, когда вы пересматриваете уже досмотренный сериал.",
     recommendationRows: "Ряды рекомендаций",
     rowsOne: "1 ряд",
     rowsTwo: "2 ряда",

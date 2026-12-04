@@ -382,6 +382,8 @@ export default {
     chapterNext: "Další kapitola",
     recentlyWatched: "Nedávno sledované",
     displayLogo: "Logo",
+    nextUpRewatch: "Znovu sledované seriály",
+    nextUpRewatchDesc: "„Další na řadě“ ukáže další díl i tehdy, když znovu sledujete seriál, který jste už dokoukali.",
     recommendationRows: "Řady doporučení",
     rowsOne: "1 řada",
     rowsTwo: "2 řady",

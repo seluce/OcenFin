@@ -382,6 +382,8 @@ export default {
     chapterNext: "Capitolul următor",
     recentlyWatched: "Vizionate recent",
     displayLogo: "Logo",
+    nextUpRewatch: "Seriale revăzute",
+    nextUpRewatchDesc: "„Urmează” arată episodul următor și când revezi un serial pe care l-ai terminat deja.",
     recommendationRows: "Rânduri de recomandări",
     rowsOne: "1 rând",
     rowsTwo: "2 rânduri",

@@ -382,6 +382,8 @@ export default {
     chapterNext: "Następny rozdział",
     recentlyWatched: "Ostatnio oglądane",
     displayLogo: "Logo",
+    nextUpRewatch: "Seriale oglądane ponownie",
+    nextUpRewatchDesc: "„Następne odcinki” pokazują kolejny odcinek także wtedy, gdy ponownie oglądasz ukończony serial.",
     recommendationRows: "Rzędy rekomendacji",
     rowsOne: "1 rząd",
     rowsTwo: "2 rzędy",

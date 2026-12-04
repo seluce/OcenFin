@@ -382,6 +382,8 @@ export default {
     chapterNext: "Seuraava luku",
     recentlyWatched: "Äskettäin katsotut",
     displayLogo: "Logo",
+    nextUpRewatch: "Uudelleen katsottavat sarjat",
+    nextUpRewatchDesc: "”Seuraavaksi” näyttää seuraavan jakson myös silloin, kun katsot uudelleen jo loppuun katsomaasi sarjaa.",
     recommendationRows: "Suositusrivit",
     rowsOne: "1 rivi",
     rowsTwo: "2 riviä",

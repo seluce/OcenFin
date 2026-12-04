@@ -382,6 +382,8 @@ export default {
     chapterNext: "Következő fejezet",
     recentlyWatched: "Nemrég nézett",
     displayLogo: "Logó",
+    nextUpRewatch: "Újranézett sorozatok",
+    nextUpRewatchDesc: "A „Következik” akkor is mutatja a következő epizódot, ha egy már végignézett sorozatot nézel újra.",
     recommendationRows: "Ajánlássorok",
     rowsOne: "1 sor",
     rowsTwo: "2 sor",

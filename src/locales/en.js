@@ -382,6 +382,8 @@ export default {
     chapterNext: "Next chapter",
     recentlyWatched: "Recently Watched",
     displayLogo: "Logo",
+    nextUpRewatch: "Rewatched shows",
+    nextUpRewatchDesc: "Next Up also shows the next episode when you watch a show again that you have already finished.",
     recommendationRows: "Recommendation rows",
     rowsOne: "1 row",
     rowsTwo: "2 rows",

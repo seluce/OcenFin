@@ -382,6 +382,8 @@ export default {
     chapterNext: "Capitolo successivo",
     recentlyWatched: "Visti di recente",
     displayLogo: "Logo",
+    nextUpRewatch: "Serie che riguardi",
+    nextUpRewatchDesc: "«Prossimi episodi» mostra l'episodio successivo anche quando riguardi una serie già finita.",
     recommendationRows: "Righe di consigli",
     rowsOne: "1 riga",
     rowsTwo: "2 righe",

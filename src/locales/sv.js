@@ -382,6 +382,8 @@ export default {
     chapterNext: "Nästa kapitel",
     recentlyWatched: "Nyligen sedda",
     displayLogo: "Logotyp",
+    nextUpRewatch: "Serier du ser om",
+    nextUpRewatchDesc: "”Härnäst” visar nästa avsnitt även när du ser om en serie som du redan har sett klart.",
     recommendationRows: "Rader med rekommendationer",
     rowsOne: "1 rad",
     rowsTwo: "2 rader",

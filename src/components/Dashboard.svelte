@@ -18,6 +18,7 @@
     showLibraries    = true,    // show the "My Libraries" row
     showHistory      = true,    // show the "Recently Watched" row
     showNextUp       = true,    // show the "Up Next" row
+    nextUpRewatch    = false,   // …with the next episode of a finished series being watched again (§206)
     showWatchlist    = true,    // show the watchlist row (unwatched titles only)
     showRecommendations = true, // show the "Because you watched …" row
     recommendationRows   = 1,   // 1 or 2 recommendation rows
@@ -328,10 +329,16 @@
   const HERO_MIN = 3;     // use the "For You" pool only from this many usable titles on, otherwise new-additions fallback
                           // (exceptions deliberate: hero = 5-item rotation, collections = curated, their own cap)
 
-  // Clean NextUp of titles already in "Continue Watching" (by episode or series ID).
+  const askNextUp = (uId, opts) => fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${FIELDS}` +
+    `&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false${nextUpRewatch ? '&enableRewatching=true' : ''}`, opts);
+
+  // Clean NextUp of titles already in "Continue Watching" (by episode or series ID), and to one entry per series: with
+  // enableRewatching the server may send two, even the same one twice, and keeps a watched special for ever
+  // (jellyfin#18509, #18510). What is still unwatched comes first — it is where the series goes on.
   function filterNextUp(raw) {
     const inProgress = heroInProgressSet();
-    return raw.filter(i => !inProgress.has(i.Id) && !inProgress.has(i.SeriesId));
+    const entryOf = (id) => raw.find(i => i.SeriesId === id && !i.UserData?.Played) || raw.find(i => i.SeriesId === id && i.ParentIndexNumber !== 0);
+    return raw.filter(i => !inProgress.has(i.Id) && !inProgress.has(i.SeriesId) && i === entryOf(i.SeriesId));
   }
 
   // The fresh answer can take the focused card away: the title Back returned to was finished or marked watched, and
@@ -361,7 +368,7 @@
       const opts = { headers: authHeaders() };
       const [rRes, rNext] = await Promise.all([
         fetch(`${session.serverUrl}/UserItems/Resume?UserId=${uId}&MediaTypes=Video&Limit=${ROW_LIMIT}&Fields=${FIELDS}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts),
-        showNextUp ? fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${FIELDS}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts) : noRow(),
+        showNextUp ? askNextUp(uId, opts) : noRow(),
       ]);
       // An error answer must not empty the rows — it parsed as "no items" and went into the cache.
       if (!rRes.ok || !rNext.ok) { console.warn('dashboard refresh: HTTP', rRes.status, rNext.status); return; }
@@ -491,14 +498,14 @@
   // banner's fallback. Recommendations: one lookup per shown row. Kept with the cache, so a visit served from it after a
   // row was switched on (Settings unmounts the home screen) loads afresh instead of showing that row empty.
   function askedRows() {
-    return { nextUp: showNextUp, latest: showLatest || showHero, history: showHistory, collections: showCollections,
+    return { nextUp: showNextUp && (nextUpRewatch ? 'rewatch' : 'new'), latest: showLatest || showHero, history: showHistory, collections: showCollections,
              hero: showHero, recs: showRecommendations ? (recommendationRows >= 2 ? 2 : 1) : 0 };
   }
   // A row switched off answers as an empty list without asking: the code that reads the answers stays one path.
   const noRow = () => Promise.resolve({ ok: true, json: () => ({}) });
   function cacheCovers(a) {
     const w = askedRows();
-    return !!a && (!w.nextUp || a.nextUp) && (!w.latest || a.latest) && (!w.history || a.history)
+    return !!a && (!w.nextUp || a.nextUp === w.nextUp) && (!w.latest || a.latest) && (!w.history || a.history)
       && (!w.collections || a.collections) && (!w.hero || a.hero) && a.recs >= w.recs;
   }
 
@@ -579,7 +586,7 @@
       // Views/Resume, so it also goes out before the await.
       const cache = myCache = { libraries: [], continueWatching: [], nextUp: [], latestMovies: [], latestSeries: [], recentlyWatched: [], recommendations: [], collections: [], heroItems: [], answered: {}, asked };
       const pRecs = (asked.recs ? loadRecommendations(uId, opts, fields, cache, pPlayed, asked.recs) : Promise.resolve()).then(() => answer('recommendations'));
-      const pNextUp       = asked.nextUp ? fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${fields}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts) : none;
+      const pNextUp       = asked.nextUp ? askNextUp(uId, opts) : none;
       // Both "recently added" rows ask by DateCreated rather than through /Items/Latest. Measured
       // against a real library, that endpoint answers in 504 ms for Movie but 9951 ms for Series —
       // same endpoint, same fields — and neither dropping the fields nor GroupItems=false changes it

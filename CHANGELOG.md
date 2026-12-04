@@ -9,6 +9,9 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **Jump back when resuming.** A started film or episode now begins 10 seconds before the point where you stopped; a new
   switch in the playback settings turns this off.
+- **Collections in the search.** Searching for a film series now finds its collection as well as the films.
+- **Rewatched shows in Next Up.** A new switch in the home screen settings makes Next Up carry on with a show you have
+  finished and are watching again.
 
 ### Fixed
 

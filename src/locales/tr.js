@@ -382,6 +382,8 @@ export default {
     chapterNext: "Sonraki kısım",
     recentlyWatched: "Son izlenenler",
     displayLogo: "Logo",
+    nextUpRewatch: "Yeniden izlenen diziler",
+    nextUpRewatchDesc: "“Sıradaki”, bitirdiğiniz bir diziyi yeniden izlerken de sonraki bölümü gösterir.",
     recommendationRows: "Öneri satırları",
     rowsOne: "1 satır",
     rowsTwo: "2 satır",

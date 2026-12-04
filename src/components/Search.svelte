@@ -105,6 +105,7 @@
   let movies   = $derived(results.filter(r => r.Type === 'Movie'));
   let series   = $derived(results.filter(r => r.Type === 'Series'));
   let episodes = $derived(results.filter(r => r.Type === 'Episode'));
+  let boxSets  = $derived(results.filter(r => r.Type === 'BoxSet'));
   let people   = $state([]);
 
 
@@ -156,24 +157,26 @@
       }
     };
     try {
-      // Titles + people in parallel. The titles in TWO lists, as on the person page (§174): films and series, and the
-      // episodes — under one shared limit a term that hits many episodes crowded the films and series out. No Fields:
-      // the cards read none (Overview came along and was shown nowhere).
+      // Titles + people in parallel. The titles in lists of their own (§174): films and series, the episodes — under one
+      // shared limit a term that hits many episodes crowded the films and series out — and the collections (§206). No
+      // Fields: the cards read none (Overview came along and was shown nowhere). A collection says how much this profile
+      // sees in it: one empty by its age limit stays out, as on the home screen.
       const base = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&searchTerm=${encodeURIComponent(term)}&Recursive=true` +
         `&Limit=24&ImageTypeLimit=1&SortBy=SortName&EnableTotalRecordCount=false`;
-      const pTitles   = fetch(`${base}&IncludeItemTypes=Movie,Series`, { headers: authHeaders() });
-      const pEpisodes = fetch(`${base}&IncludeItemTypes=Episode`, { headers: authHeaders() });
+      const kinds = ['Movie,Series', 'Episode', 'BoxSet&Fields=ChildCount'];
+      const pTitles = kinds.map(k => fetch(`${base}&IncludeItemTypes=${k}`, { headers: authHeaders() }));
       const pPeople = fetch(`${session.serverUrl}/Persons?searchTerm=${encodeURIComponent(term)}&Limit=10&userId=${selectedUser.Id}`,
         { headers: authHeaders() });
       pPeople.catch(() => {});   // awaited below — only so a failure before that is not reported as unhandled
-      const [titlesRes, episodesRes] = await Promise.all([pTitles, pEpisodes]);
+      const answers = await Promise.all(pTitles);
       if (stale()) return;
-      // Both lists or none: films without the episodes would read as everything there is.
-      if (titlesRes.ok && episodesRes.ok) {
-        const [titles, eps] = await Promise.all([titlesRes.json(), episodesRes.json()]);
+      // All lists or none: films without the episodes would read as everything there is.
+      if (answers.every(r => r.ok)) {
+        const lists = await Promise.all(answers.map(r => r.json()));
         if (stale()) return;
-        // Each list keeps its own type, so a title can never come twice — the rows are keyed by Id.
-        const items = [...(titles.Items || []).filter(r => r.Type !== 'Episode'), ...(eps.Items || []).filter(r => r.Type === 'Episode')];
+        // Each list keeps its own types, so a title can never come twice — the rows are keyed by Id. (A server that
+        // groups films into collections may answer the first list with collections.)
+        const items = lists.flatMap((d, i) => (d.Items || []).filter(r => kinds[i].includes(r.Type) && r.ChildCount !== 0));
         results = items;
         titlesOk = true;
         if (items.length) { people = []; show(); }   // the previous term's people must not linger below
@@ -345,6 +348,7 @@
 
       {@render resultRow(i18n.t.series, series)}
       {@render resultRow(i18n.t.movies, movies)}
+      {@render resultRow(i18n.t.collections, boxSets)}
       {@render resultRow(i18n.t.episodes, episodes, true)}
 
       <!-- PEOPLE (at the very bottom) -->

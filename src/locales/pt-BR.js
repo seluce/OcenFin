@@ -89,6 +89,8 @@ export default {
     assRenderingDesc: "Ativado: as legendas com estilo, comuns em anime, mantêm fontes, posições e efeitos. Efeitos muito elaborados podem deixar a TV mais lenta. Desativado: exibidas como texto simples. Em ambos os casos o filme é reproduzido sem alterações.",
     seekIntervalDesc: "Quanto ◄► e os botões de voltar/avançar pulam. Mantendo pressionado, ◄► percorrem cada vez mais rápido.",
     seekBack: "Voltar",
+    nextUpRewatch: "Séries que você assiste de novo",
+    nextUpRewatchDesc: "“A seguir” mostra o próximo episódio também quando você assiste de novo a uma série que já terminou.",
     resumeRewind: "Voltar ao retomar",
     resumeRewindDesc: "Começa 10 segundos antes do ponto em que você parou.",
     navEditHint: "OK para pegar uma entrada, ▲▼ para movê-la, OK para soltá-la. As entradas ocultas não aparecem na barra lateral.",

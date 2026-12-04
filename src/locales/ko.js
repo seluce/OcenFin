@@ -382,6 +382,8 @@ export default {
     chapterNext: "다음 챕터",
     recentlyWatched: "최근 시청",
     displayLogo: "로고",
+    nextUpRewatch: "다시 보는 시리즈",
+    nextUpRewatchDesc: "끝까지 본 시리즈를 다시 볼 때도 ‘다음 에피소드’에 다음 화가 표시됩니다.",
     recommendationRows: "추천 줄 수",
     rowsOne: "1줄",
     rowsTwo: "2줄",
