@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Wie weit ◄► und die Vor-/Zurück-Buttons springen. Gedrückt gehalten spulen ◄► immer schneller.",
     seekBack: "Zurück",
     seekForward: "Vor",
+    resumeRewind: "Beim Weiterschauen zurückspringen",
+    resumeRewindDesc: "Startet 10 Sekunden vor der Stelle, an der du aufgehört hast.",
     settingsNavigation: "Navigation",
     navEditHint: "OK hebt einen Eintrag an, ▲▼ verschiebt ihn, OK legt ab. Ausgeblendete Einträge erscheinen nicht in der Seitenleiste.",
     navGrabbedHint: "▲▼ bewegen · OK ablegen",

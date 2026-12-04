@@ -379,7 +379,8 @@
 
   // Playback
   let progressTimer;
-  let startTicks    = untrack(() => item.UserData?.PlaybackPositionTicks || 0);
+  // A started title begins 10 s before the point where it was left (setting, §205)
+  let startTicks    = untrack(() => Math.max(0, (item.UserData?.PlaybackPositionTicks || 0) - (playbackPrefs.resumeRewind ? 10 * 10000000 : 0)));
 
   // The media element is NOT a reliable source of the position once its source has been detached.
   // hls.destroy() runs `media.removeAttribute('src')` followed by `media.load()` (verified in the

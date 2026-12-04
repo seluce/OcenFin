@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "◄►와 뒤로/앞으로 버튼이 이동하는 시간입니다. ◄►를 길게 누르면 점점 빠르게 이동합니다.",
     seekBack: "뒤로",
     seekForward: "앞으로",
+    resumeRewind: "이어서 볼 때 뒤로 이동",
+    resumeRewindDesc: "멈춘 지점의 10초 전부터 시작합니다.",
     settingsNavigation: "메뉴",
     navEditHint: "OK로 항목을 집고, ▲▼로 옮긴 뒤, OK로 놓으세요. 숨긴 항목은 사이드바에 표시되지 않습니다.",
     navGrabbedHint: "▲▼ 이동 · OK 놓기",

@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Jak daleko skáčou ◄► a tlačítka zpět/vpřed. Při podržení přetáčí ◄► stále rychleji.",
     seekBack: "Zpět",
     seekForward: "Vpřed",
+    resumeRewind: "Při pokračování skočit zpět",
+    resumeRewindDesc: "Spustí se 10 sekund před místem, kde jste skončili.",
     settingsNavigation: "Navigace",
     navEditHint: "OK položku zvedne, ▲▼ ji posune, OK ji položí. Skryté položky se v postranním panelu nezobrazují.",
     navGrabbedHint: "▲▼ posunout · OK položit",

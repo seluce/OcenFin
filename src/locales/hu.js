@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Mekkorát ugrik a ◄► és a vissza/előre gomb. Nyomva tartva a ◄► egyre gyorsabban teker.",
     seekBack: "Vissza",
     seekForward: "Előre",
+    resumeRewind: "Visszaugrás folytatáskor",
+    resumeRewindDesc: "10 másodperccel azelőttről indul, ahol abbahagytad.",
     settingsNavigation: "Navigáció",
     navEditHint: "OK: elem felvétele, ▲▼: mozgatás, OK: lerakás. A rejtett elemek nem jelennek meg az oldalsávban.",
     navGrabbedHint: "▲▼ mozgatás · OK lerakás",

@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "◄► ile geri/ileri düğmelerinin ne kadar atlayacağı. Basılı tutulunca ◄► giderek hızlanır.",
     seekBack: "Geri",
     seekForward: "İleri",
+    resumeRewind: "Devam ederken geri sar",
+    resumeRewindDesc: "Kaldığınız yerin 10 saniye öncesinden başlar.",
     settingsNavigation: "Gezinme",
     navEditHint: "OK ile bir öğeyi alın, ▲▼ ile taşıyın, OK ile bırakın. Gizli öğeler kenar çubuğunda görünmez.",
     navGrabbedHint: "▲▼ taşı · OK bırak",

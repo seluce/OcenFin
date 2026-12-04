@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Distance de saut de ◄► et des boutons de recul/avance. Maintenus, ◄► défilent de plus en plus vite.",
     seekBack: "Arrière",
     seekForward: "Avant",
+    resumeRewind: "Revenir en arrière à la reprise",
+    resumeRewindDesc: "Démarre 10 secondes avant l'endroit où vous vous étiez arrêté.",
     settingsNavigation: "Navigation",
     navEditHint: "OK pour saisir une entrée, ▲▼ pour la déplacer, OK pour la déposer. Les entrées masquées n'apparaissent pas dans la barre latérale.",
     navGrabbedHint: "▲▼ déplacer · OK déposer",

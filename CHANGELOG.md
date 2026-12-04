@@ -5,9 +5,19 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ## Unreleased
 
+### Added
+
+- **Jump back when resuming.** A started film or episode now begins 10 seconds before the point where you stopped; a new
+  switch in the playback settings turns this off.
+
+### Fixed
+
+- **Selection when a row empties.** Marking the only title of a home screen row as watched now moves the selection to the
+  next row instead of up to the banner.
+
 ### Internal
 
-- **Updated Svelte.** Version 5.60.1 is a small bug-fix release; nothing changes on screen.
+- **Updated Svelte.** Version 5.60.2 brings bug fixes; nothing changes on screen.
 
 ## 2026.12.03
 

@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "How far ◄► and the rewind/forward buttons jump. Held down, ◄► scrub faster and faster.",
     seekBack: "Back",
     seekForward: "Forward",
+    resumeRewind: "Jump back when resuming",
+    resumeRewindDesc: "Starts 10 seconds before the point where you stopped.",
     settingsNavigation: "Navigation",
     navEditHint: "OK to pick up an entry, ▲▼ to move it, OK to drop. Hidden entries don't appear in the sidebar.",
     navGrabbedHint: "▲▼ move · OK drop",

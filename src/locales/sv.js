@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Hur långt ◄► och knapparna bakåt/framåt hoppar. Hålls de nedtryckta spolar ◄► allt snabbare.",
     seekBack: "Bakåt",
     seekForward: "Framåt",
+    resumeRewind: "Hoppa bakåt när du fortsätter",
+    resumeRewindDesc: "Startar 10 sekunder före stället där du slutade.",
     settingsNavigation: "Navigering",
     navEditHint: "OK tar upp en post, ▲▼ flyttar den, OK släpper den. Dolda poster visas inte i sidofältet.",
     navGrabbedHint: "▲▼ flytta · OK släpp",

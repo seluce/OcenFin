@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "A distância de salto de ◄► e dos botões de recuar/avançar. Mantidos premidos, ◄► percorrem cada vez mais depressa.",
     seekBack: "Recuar",
     seekForward: "Avançar",
+    resumeRewind: "Recuar ao retomar",
+    resumeRewindDesc: "Começa 10 segundos antes do ponto em que parou.",
     settingsNavigation: "Navegação",
     navEditHint: "OK para pegar numa entrada, ▲▼ para a mover, OK para a largar. As entradas ocultas não aparecem na barra lateral.",
     navGrabbedHint: "▲▼ mover · OK largar",

@@ -251,7 +251,7 @@
   // fired once already (theme music). Functions, not shared literals: navOrder/navHidden/navIcons
   // must be fresh references on every call.
   const defaultDisplaySettings = () => ({ clock: true, hero: true, episodeCount: true, letterBar: true, libraries: true, history: true, nextUp: true, watchlist: true, recommendations: true, latest: true, collections: true, sharedSuggestions: true, backdropPreview: true, infoPreview: true, dashboardBackdrop: true, spoilerProtection: true, detailsBackdrop: true, detailsLogo: false, showChapters: true, clockFormat: 'auto', uiSize: 100, theme: 'blue', uiFont: 'system', showLogo: true, recommendationRows: 1, homeOrder: [], seekBack: 10, seekForward: 30, navOrder: [], navHidden: [], navIcons: {} });
-  const defaultPlaybackPrefs   = () => ({ audioLanguage: 'default', subtitleLanguage: 'default', subtitleSmart: false, rememberAudioTrack: true, rememberSubtitleTrack: true, autoSkipIntro: false, autoSkipRecap: false, autoSkipCredits: false, subtitleSize: 0, subtitlePosition: 7, subtitleColor: 'white', subtitleEdge: 'shadow', subtitleBackground: 'none', subtitleFont: 'system', subtitleHdrDim: 100, autoPlayNext: true, burnSubtitles: false, pgsRendering: true, assRendering: true, stillWatching: true, stillWatchingEpisodes: 3, showPlaybackInfo: false, sleepButton: false, trickplay: true, themeMusic: false, themeMusicScope: 'both', themeMusicVolume: 40, remoteDigitSeek: true, remoteChannelZap: true, remoteColorRed: 'off', remoteColorGreen: 'off', remoteColorYellow: 'off', remoteColorBlue: 'off' });
+  const defaultPlaybackPrefs   = () => ({ audioLanguage: 'default', subtitleLanguage: 'default', subtitleSmart: false, rememberAudioTrack: true, rememberSubtitleTrack: true, autoSkipIntro: false, autoSkipRecap: false, autoSkipCredits: false, subtitleSize: 0, subtitlePosition: 7, subtitleColor: 'white', subtitleEdge: 'shadow', subtitleBackground: 'none', subtitleFont: 'system', subtitleHdrDim: 100, autoPlayNext: true, resumeRewind: true, burnSubtitles: false, pgsRendering: true, assRendering: true, stillWatching: true, stillWatchingEpisodes: 3, showPlaybackInfo: false, sleepButton: false, trickplay: true, themeMusic: false, themeMusicScope: 'both', themeMusicVolume: 40, remoteDigitSeek: true, remoteChannelZap: true, remoteColorRed: 'off', remoteColorGreen: 'off', remoteColorYellow: 'off', remoteColorBlue: 'off' });
   let displaySettings = $state(defaultDisplaySettings());
 
   // Playback and subtitle preferences
@@ -2207,9 +2207,12 @@
   // A card's grid and its place there, taken while it still stands: the menu can take the card away for good — out of
   // the favourites, out of a library filtered by watched state, out of Continue watching — and the way back then is
   // the card now at its place (focusCardAgain). Only for a card that is its grid's direct child (data-focus-grid).
+  // `beside`: the grid after it, or before it — where focus goes when its last card was taken out and the row with it (§205).
   function gridSpot(el) {
     const grid = el?.parentElement;
-    return grid?.hasAttribute('data-focus-grid') ? { grid, index: [...grid.children].indexOf(el) } : null;
+    if (!grid?.hasAttribute('data-focus-grid')) return null;
+    const grids = [...document.querySelectorAll('[data-focus-grid]')].filter(isShown), at = grids.indexOf(grid);
+    return { grid, index: [...grid.children].indexOf(el), beside: grids[at + 1] ?? grids[at - 1] };
   }
   // The same title can sit in SEVERAL rows at once — "Continue watching" and the watchlist show it
   // together, and the two card snippets are reused across eight rows. data-item-id is therefore not
@@ -2250,10 +2253,11 @@
       // The card left a grid that is still on screen (§169): taken out of what that grid lists, not reloaded — so the
       // card now at its place, at once. Waiting for it to come back only ended on the page's first card, 0.6 s later
       // and nothing focused meanwhile (favourites, a library filtered by watched state).
-      if (el && !el.isConnected && spot?.grid.isConnected && isShown(spot.grid)) {
-        const cards = [...spot.grid.querySelectorAll(':scope > [data-item-id]')];
-        const next = cards[Math.min(spot.index, cards.length - 1)];
-        if (next) { next.focus(); dlog('[focus] card restore', why, '· the card now at its place'); return; }
+      if (el && !el.isConnected && spot) {
+        const own = spot.grid.isConnected, grid = own ? spot.grid : spot.beside;
+        const cards = grid?.isConnected && isShown(grid) ? [...grid.querySelectorAll(':scope > [data-item-id]')] : [];
+        const next = cards[own ? Math.min(spot.index, cards.length - 1) : 0];
+        if (next) { next.focus(); dlog('[focus] card restore', why, own ? '· the card now at its place' : '· the next row'); return; }
       }
       const matches = id ? [...document.querySelectorAll(`[data-item-id="${id}"]`)].filter(isShown) : [];
       if (matches.length > nth) {

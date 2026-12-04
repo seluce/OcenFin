@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Hvor langt ◄► og knappene tilbake/frem hopper. Holdt inne spoler ◄► stadig raskere.",
     seekBack: "Tilbake",
     seekForward: "Frem",
+    resumeRewind: "Hopp tilbake når du fortsetter",
+    resumeRewindDesc: "Starter 10 sekunder før stedet der du stoppet.",
     settingsNavigation: "Navigasjon",
     navEditHint: "OK plukker opp et punkt, ▲▼ flytter det, OK slipper det. Skjulte punkter vises ikke i sidepanelet.",
     navGrabbedHint: "▲▼ flytt · OK slipp",

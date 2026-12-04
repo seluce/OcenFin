@@ -1564,6 +1564,10 @@
 
         <div class="h-px bg-gray-700"></div>
 
+        {@render switchRow(i18n.t.resumeRewind, i18n.t.resumeRewindDesc, playbackPrefs.resumeRewind, () => togglePlaybackPref('resumeRewind'))}
+
+        <div class="h-px bg-gray-700"></div>
+
         <!-- Show chapter markers in the Player (a Player display element → belongs to playback) -->
         {@render switchRow(i18n.t.displayChapters, i18n.t.displayChaptersDesc, displaySettings.showChapters, () => toggleDisplay('showChapters'))}
 

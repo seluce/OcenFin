@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Di quanto saltano ◄► e i pulsanti indietro/avanti. Tenendoli premuti, ◄► scorrono sempre più veloce.",
     seekBack: "Indietro",
     seekForward: "Avanti",
+    resumeRewind: "Torna indietro alla ripresa",
+    resumeRewindDesc: "Parte 10 secondi prima del punto in cui ti eri fermato.",
     settingsNavigation: "Navigazione",
     navEditHint: "OK per prendere una voce, ▲▼ per spostarla, OK per rilasciarla. Le voci nascoste non compaiono nella barra laterale.",
     navGrabbedHint: "▲▼ sposta · OK rilascia",

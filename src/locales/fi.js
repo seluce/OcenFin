@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Kuinka pitkälle ◄► sekä taakse- ja eteenpäin-painikkeet hyppäävät. Pohjassa pidettyinä ◄► kelaavat yhä nopeammin.",
     seekBack: "Taakse",
     seekForward: "Eteenpäin",
+    resumeRewind: "Siirry taaksepäin jatkettaessa",
+    resumeRewindDesc: "Alkaa 10 sekuntia ennen kohtaa, johon jäit.",
     settingsNavigation: "Navigointi",
     navEditHint: "OK poimii kohdan, ▲▼ siirtää sitä, OK pudottaa sen. Piilotetut kohdat eivät näy sivupalkissa.",
     navGrabbedHint: "▲▼ siirrä · OK pudota",

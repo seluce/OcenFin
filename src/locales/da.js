@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Hvor langt ◄► og knapperne tilbage/frem springer. Holdt nede spoler ◄► hurtigere og hurtigere.",
     seekBack: "Tilbage",
     seekForward: "Frem",
+    resumeRewind: "Spring tilbage, når du fortsætter",
+    resumeRewindDesc: "Starter 10 sekunder før det sted, hvor du stoppede.",
     settingsNavigation: "Navigation",
     navEditHint: "OK tager et punkt op, ▲▼ flytter det, OK sætter det. Skjulte punkter vises ikke i sidepanelet.",
     navGrabbedHint: "▲▼ flyt · OK sæt",

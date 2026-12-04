@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Cât de departe sar ◄► și butoanele înapoi/înainte. Ținute apăsat, ◄► derulează tot mai repede.",
     seekBack: "Înapoi",
     seekForward: "Înainte",
+    resumeRewind: "Sari înapoi la reluare",
+    resumeRewindDesc: "Pornește cu 10 secunde înainte de locul în care te-ai oprit.",
     settingsNavigation: "Navigare",
     navEditHint: "OK pentru a prinde o intrare, ▲▼ pentru a o muta, OK pentru a o lăsa. Intrările ascunse nu apar în bara laterală.",
     navGrabbedHint: "▲▼ mută · OK lasă",

@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Hoe ver ◄► en de terugspoel-/vooruitknoppen springen. Ingedrukt gehouden spoelen ◄► steeds sneller.",
     seekBack: "Terug",
     seekForward: "Vooruit",
+    resumeRewind: "Terugspringen bij verder kijken",
+    resumeRewindDesc: "Start 10 seconden vóór het punt waar je was gestopt.",
     settingsNavigation: "Navigatie",
     navEditHint: "OK om een item op te pakken, ▲▼ om te verplaatsen, OK om neer te zetten. Verborgen items verschijnen niet in de zijbalk.",
     navGrabbedHint: "▲▼ verplaatsen · OK neerzetten",

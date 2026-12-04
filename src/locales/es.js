@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "Cuánto saltan ◄► y los botones de retroceso/avance. Si se mantienen pulsados, ◄► se desplazan cada vez más rápido.",
     seekBack: "Atrás",
     seekForward: "Adelante",
+    resumeRewind: "Retroceder al reanudar",
+    resumeRewindDesc: "Empieza 10 segundos antes del punto en que lo dejaste.",
     settingsNavigation: "Navegación",
     navEditHint: "OK para tomar un elemento, ▲▼ para moverlo, OK para soltarlo. Los elementos ocultos no aparecen en la barra lateral.",
     navGrabbedHint: "▲▼ mover · OK soltar",

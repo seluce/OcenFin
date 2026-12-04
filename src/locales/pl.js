@@ -233,6 +233,8 @@ export default {
     seekIntervalDesc: "O ile przeskakują ◄► i przyciski przewijania w tył/przód. Przytrzymane ◄► przewijają coraz szybciej.",
     seekBack: "W tył",
     seekForward: "W przód",
+    resumeRewind: "Cofnij przy wznawianiu",
+    resumeRewindDesc: "Zaczyna 10 sekund przed miejscem, w którym przerwano oglądanie.",
     settingsNavigation: "Nawigacja",
     navEditHint: "OK, aby chwycić pozycję, ▲▼, aby ją przesunąć, OK, aby upuścić. Ukryte pozycje nie pojawiają się na pasku bocznym.",
     navGrabbedHint: "▲▼ przesuń · OK upuść",
