@@ -3,6 +3,12 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## Unreleased
+
+### Internal
+
+- **Updated Svelte.** Version 5.60.1 is a small bug-fix release; nothing changes on screen.
+
 ## 2026.12.03
 
 ### Added
