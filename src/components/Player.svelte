@@ -2952,10 +2952,12 @@
 
 
   <!-- SUBTITLE OVERLAY — our own VTT renderer (native track display is unreliable on webOS).
-       Moves up when the control bar is visible so nothing is covered. -->
+       Moves up when the control bar is visible so nothing is covered: never lower than 11rem from the bottom, so it
+       rises by max(0, 11rem − X%) — as translate, so the compositor runs it over the film; a moving `bottom` laid the
+       line out and repainted it in every frame (§212). vh = % of this h-screen box. -->
   {#if currentSubtitleText}
-    <div class="absolute inset-x-0 z-[65] flex justify-center px-[8%] pointer-events-none transition-all duration-200"
-         style="bottom:{showControls ? `max(11rem, ${subBottom}%)` : `${subBottom}%`}">
+    <div class="absolute inset-x-0 z-[65] flex justify-center px-[8%] pointer-events-none transition-transform duration-200"
+         style="bottom:{subBottom}%" style:translate={showControls ? `0 min(0px, calc(${subBottom}vh - 11rem))` : '0 0'}>
       <span class="subtitle-box" data-text={currentSubtitleText} style={subStyle}>{currentSubtitleText}</span>
     </div>
   {/if}

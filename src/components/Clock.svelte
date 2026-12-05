@@ -16,8 +16,10 @@
   // and reformats the time on every change.
   $effect(() => { updateTime(); });
 
-  // The A-Z bar is w-16 (64px). Shift the clock left in the library view.
-  let rightClass = $derived(viewState === 'library' ? 'right-20' : 'right-8');
+  // The A-Z bar is w-16 (64px): in the library view the clock moves 3rem left (right-8 → where right-20 was). By
+  // translate, not by `right` — a moving `right` laid the clock out in every frame of the 300 ms, right while the library
+  // builds; translate runs on the compositor (CODE-HEALTH §212).
+  let shiftClass = $derived(viewState === 'library' ? '-translate-x-12' : '');
 
   onMount(() => {
     updateTime();
@@ -33,7 +35,7 @@
   onDestroy(() => clearInterval(ticker));
 </script>
 
-<div class="fixed top-6 z-[90] pointer-events-none select-none transition-all duration-300 {rightClass}"
+<div class="fixed top-6 right-8 z-[90] pointer-events-none select-none transition-transform duration-300 {shiftClass}"
   aria-hidden="true">
   <span class="text-2xl font-medium text-white/60 tabular-nums tracking-wide drop-shadow-md">
     {timeString}

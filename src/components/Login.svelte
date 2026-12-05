@@ -777,7 +777,7 @@
                     </div>
                   {/if}
                 </div>
-                <span class="mt-4 text-2xl text-gray-400 group-focus:text-white transition-colors">{user.Name}</span>
+                <span class="mt-4 text-2xl text-gray-400 group-focus:text-white">{user.Name}</span>
               </button>
             {/each}
           </div>

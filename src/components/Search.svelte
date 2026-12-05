@@ -248,7 +248,7 @@
        The button only exists while something is typed — its whole purpose is emptying a long entry
        without holding Backspace on the remote or leaving the view and coming back. -->
   <div class="mb-8 shrink-0 relative flex items-center bg-gray-800 rounded-2xl border-2 border-transparent
-              focus-within:border-white shadow-xl transition-colors">
+              focus-within:border-white shadow-xl">
     <svg class="w-8 h-8 absolute left-6 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
     </svg>
