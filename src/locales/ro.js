@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Redenumește playlistul",
     deletePlaylist: "Șterge playlistul",
     deletePlaylistConfirm: "Ștergi definitiv acest playlist?",
+    watchlistConvert: "Transformă în playlist",
+    watchlistConvertDo: "Transformă",
+    watchlistConvertHint: "Titlurile devin un playlist separat cu acest nume. Lista mea rămâne apoi goală; următorul titlu adăugat începe una nouă.",
+    playlistNamePlaceholder: "Numele playlistului",
+    watchlistClear: "Golește Lista mea",
+    watchlistClearConfirm: "Scoți toate titlurile din Lista mea?",
+    watchlistNameTaken: "Acest nume aparține Listei mele.",
     removeWatched: "Elimină vizionatele",
     removeWatchedConfirm: { one: "Elimini {n} titlu vizionat din listă?", few: "Elimini {n} titluri vizionate din listă?", other: "Elimini {n} de titluri vizionate din listă?" },
 

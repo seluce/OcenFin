@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "재생목록 이름 변경",
     deletePlaylist: "재생목록 삭제",
     deletePlaylistConfirm: "이 재생목록을 영구적으로 삭제할까요?",
+    watchlistConvert: "재생목록으로 전환",
+    watchlistConvertDo: "전환",
+    watchlistConvertHint: "작품들이 이 이름의 별도 재생목록이 됩니다. 이후 찜 목록은 비게 되며, 다음에 찜한 작품부터 새 목록이 시작됩니다.",
+    playlistNamePlaceholder: "재생목록 이름",
+    watchlistClear: "찜 목록 비우기",
+    watchlistClearConfirm: "찜 목록의 작품을 모두 뺄까요?",
+    watchlistNameTaken: "이 이름은 찜 목록이 사용 중입니다.",
     removeWatched: "본 작품 제거",
     removeWatchedConfirm: { other: "본 작품 {n}개를 목록에서 제거할까요?" },
 

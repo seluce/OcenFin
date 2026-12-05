@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Rename playlist",
     deletePlaylist: "Delete playlist",
     deletePlaylistConfirm: "Delete this playlist permanently?",
+    watchlistConvert: "Turn into a playlist",
+    watchlistConvertDo: "Convert",
+    watchlistConvertHint: "The titles become a playlist of their own under this name. Your watchlist is empty afterwards; the next title you add starts a new one.",
+    playlistNamePlaceholder: "Playlist name",
+    watchlistClear: "Clear watchlist",
+    watchlistClearConfirm: "Take every title off the watchlist?",
+    watchlistNameTaken: "That name belongs to the watchlist.",
     removeWatched: "Remove watched",
     removeWatchedConfirm: { one: "Remove {n} watched title from this list?", other: "Remove {n} watched titles from this list?" },
 

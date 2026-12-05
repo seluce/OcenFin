@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Renombrar lista de reproducción",
     deletePlaylist: "Eliminar lista de reproducción",
     deletePlaylistConfirm: "¿Eliminar esta lista de reproducción de forma permanente?",
+    watchlistConvert: "Convertir en lista de reproducción",
+    watchlistConvertDo: "Convertir",
+    watchlistConvertHint: "Los títulos pasan a ser una lista de reproducción propia con este nombre. Mi lista queda vacía; el próximo título añadido empieza una nueva.",
+    playlistNamePlaceholder: "Nombre de la lista",
+    watchlistClear: "Vaciar Mi lista",
+    watchlistClearConfirm: "¿Quitar todos los títulos de Mi lista?",
+    watchlistNameTaken: "Ese nombre es el de Mi lista.",
     removeWatched: "Quitar los vistos",
     removeWatchedConfirm: { one: "¿Quitar {n} título visto de esta lista?", other: "¿Quitar {n} títulos vistos de esta lista?" },
 

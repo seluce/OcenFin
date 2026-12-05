@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Lejátszási lista átnevezése",
     deletePlaylist: "Lejátszási lista törlése",
     deletePlaylistConfirm: "Véglegesen törlöd ezt a lejátszási listát?",
+    watchlistConvert: "Átalakítás lejátszási listává",
+    watchlistConvertDo: "Átalakítás",
+    watchlistConvertHint: "A címek önálló lejátszási listává válnak ezzel a névvel. A megnézendők listája ezután üres; a következő hozzáadott cím újat kezd.",
+    playlistNamePlaceholder: "Lejátszási lista neve",
+    watchlistClear: "Megnézendők ürítése",
+    watchlistClearConfirm: "Minden címet leveszel a megnézendők listájáról?",
+    watchlistNameTaken: "Ez a név a megnézendők listájáé.",
     removeWatched: "Megnézettek eltávolítása",
     removeWatchedConfirm: { one: "{n} megnézett cím eltávolítása a listáról?", other: "{n} megnézett cím eltávolítása a listáról?" },
 

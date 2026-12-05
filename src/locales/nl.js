@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Afspeellijst hernoemen",
     deletePlaylist: "Afspeellijst verwijderen",
     deletePlaylistConfirm: "Deze afspeellijst definitief verwijderen?",
+    watchlistConvert: "Omzetten naar afspeellijst",
+    watchlistConvertDo: "Omzetten",
+    watchlistConvertHint: "De titels worden een eigen afspeellijst met deze naam. Je kijklijst is daarna leeg; de volgende titel die je toevoegt, begint een nieuwe.",
+    playlistNamePlaceholder: "Naam van de afspeellijst",
+    watchlistClear: "Kijklijst leegmaken",
+    watchlistClearConfirm: "Alle titels van de kijklijst halen?",
+    watchlistNameTaken: "Deze naam hoort bij de kijklijst.",
     removeWatched: "Bekeken verwijderen",
     removeWatchedConfirm: { one: "{n} bekeken titel uit deze lijst verwijderen?", other: "{n} bekeken titels uit deze lijst verwijderen?" },
 

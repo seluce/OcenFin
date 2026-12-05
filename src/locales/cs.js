@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Přejmenovat playlist",
     deletePlaylist: "Smazat playlist",
     deletePlaylistConfirm: "Trvale smazat tento playlist?",
+    watchlistConvert: "Převést na playlist",
+    watchlistConvertDo: "Převést",
+    watchlistConvertHint: "Tituly se stanou samostatným playlistem s tímto názvem. Seznam Chci vidět bude potom prázdný; další přidaný titul založí nový.",
+    playlistNamePlaceholder: "Název playlistu",
+    watchlistClear: "Vyprázdnit Chci vidět",
+    watchlistClearConfirm: "Odebrat všechny tituly ze seznamu Chci vidět?",
+    watchlistNameTaken: "Tento název patří seznamu Chci vidět.",
     removeWatched: "Odebrat zhlédnuté",
     removeWatchedConfirm: { one: "Odebrat {n} zhlédnutý titul ze seznamu?", few: "Odebrat {n} zhlédnuté tituly ze seznamu?", other: "Odebrat {n} zhlédnutých titulů ze seznamu?" },
 

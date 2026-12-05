@@ -228,6 +228,10 @@ export default {
     renamePlaylist: "Renomear lista",
     deletePlaylist: "Excluir lista de reprodução",
     deletePlaylistConfirm: "Excluir esta lista de reprodução permanentemente?",
+    watchlistConvertHint: "Os títulos viram uma lista de reprodução própria com este nome. Minha lista fica vazia; o próximo título adicionado começa uma nova.",
+    watchlistClear: "Esvaziar Minha lista",
+    watchlistClearConfirm: "Remover todos os títulos de Minha lista?",
+    watchlistNameTaken: "Esse nome é o de Minha lista.",
 
     playbackInfo: "Informações de reprodução",
     playbackInfoDesc: "Adiciona ao player um botão que mostra como o título está sendo reproduzido (direto ou convertido, codec, taxa de bits).",

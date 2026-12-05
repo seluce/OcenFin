@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Byt namn på spellista",
     deletePlaylist: "Ta bort spellista",
     deletePlaylistConfirm: "Ta bort den här spellistan permanent?",
+    watchlistConvert: "Gör om till spellista",
+    watchlistConvertDo: "Gör om",
+    watchlistConvertHint: "Titlarna blir en egen spellista med det här namnet. Min lista är sedan tom; nästa titel du lägger till startar en ny.",
+    playlistNamePlaceholder: "Spellistans namn",
+    watchlistClear: "Töm Min lista",
+    watchlistClearConfirm: "Ta bort alla titlar från Min lista?",
+    watchlistNameTaken: "Det namnet tillhör Min lista.",
     removeWatched: "Ta bort sedda",
     removeWatchedConfirm: { one: "Ta bort {n} sedd titel från listan?", other: "Ta bort {n} sedda titlar från listan?" },
 

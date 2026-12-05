@@ -5,10 +5,21 @@
 // Removal needs the PlaylistItemId (EntryId), not the item id → entries maps
 // itemId → playlistItemId. Being a real playlist it also shows up in other clients.
 import { session } from './session.svelte.js';
+import { i18n } from './i18n.svelte.js';
 import { authHeaders, noteListAdd, LIST_MAX } from './utils.js';
 import { playableFor } from './playback.js';
 
 export const WATCHLIST_NAME = 'Watchlist';   // the playlist's fixed name on the server
+
+// A list's name as the app shows it: the watchlist under its label in the app's language, everything else as it is.
+export const listLabel = (name) => name === WATCHLIST_NAME ? i18n.t.watchlist : name;
+// The watchlist's names (§211): the server's fixed one and its label in the app's language. A playlist under either
+// would be taken for the watchlist — at the next start by name, or by the eye (a second "Merkliste" in the picker) — so
+// no playlist may be renamed or created under one.
+export function isWatchlistName(name) {
+  const n = String(name ?? '').trim().toLocaleLowerCase(i18n.lang);
+  return n === WATCHLIST_NAME.toLowerCase() || n === i18n.t.watchlist.toLocaleLowerCase(i18n.lang);
+}
 
 export const watchlist = $state({
   playlistId: null,
@@ -66,12 +77,15 @@ export async function initWatchlist(userId) {
 async function refreshEntries(userId) {
   for (let ask = 0; ask < 3; ask++) {
     if (busy) await new Promise(f => waiting.push(f));   // never called between a change's start and its end
-    if (!watchlist.playlistId) return;
+    const id = watchlist.playlistId;
+    if (!id) return;
     const seen = changes;
     const res = await fetch(
-      `${session.serverUrl}/Playlists/${watchlist.playlistId}/Items?UserId=${userId}&ImageTypeLimit=1&Limit=${LIST_MAX}`,
+      `${session.serverUrl}/Playlists/${id}/Items?UserId=${userId}&ImageTypeLimit=1&Limit=${LIST_MAX}`,
       { headers: authHeaders() }
     );
+    // Let go of meanwhile (deleted or turned into a playlist here, §211): its titles are no bookmarks any more
+    if (id !== watchlist.playlistId) return;
     // Deleted in another client: forget it, so the next bookmark creates a new one instead of every
     // add failing against a playlist that no longer exists (with the icon stuck on "saved").
     if (res.status === 404 && userId === currentUserId) {
@@ -80,7 +94,7 @@ async function refreshEntries(userId) {
     }
     if (!res.ok) return;
     const d = await res.json();
-    if (userId !== currentUserId) return;
+    if (userId !== currentUserId || id !== watchlist.playlistId) return;
     if (seen !== changes) continue;   // a bookmark changed meanwhile — the answer may be from before it
     const map = {};
     for (const it of (d.Items || [])) map[it.Id] = it.PlaylistItemId;
@@ -99,6 +113,10 @@ export function handlePlaylistDeleted(playlistId) {
   watchlist.entries = {};
   watchlist.items = [];
 }
+// The watchlist turned into a playlist of its own (§211): renamed on the server, so from the next start on it would
+// not be found by name anyway. Let go of it now, as after a delete — bookmarks off, the home screen's row gone, and
+// the next bookmark starts a new watchlist. Before, the app went on adding to the renamed list until the next start.
+export const handleWatchlistConverted = handlePlaylistDeleted;
 
 // Re-sync with the server: refreshes Played states and drops entries that were
 // removed elsewhere (e.g. edited in the playlist view). Called on dashboard load.

@@ -3,7 +3,7 @@
   import { isBackKey, focusOnMount, authHeaders, setPlayed, setFavorite } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import { session } from '../session.svelte.js';
-  import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
+  import { toggleWatchlist, inWatchlist, listLabel } from '../watchlist.svelte.js';
   import { hasEarlierEpisodes, markEarlierPlayed } from '../playback.js';
   import { onMount, onDestroy, untrack } from 'svelte';
 
@@ -119,7 +119,7 @@
   }
 
   // Title: for episodes "Series · Episode title", otherwise the name
-  let title = $derived(item?.SeriesName ? `${item.SeriesName} · ${item.Name}` : item?.Name);
+  let title = $derived(item?.SeriesName ? `${item.SeriesName} · ${item.Name}` : item?.Type === 'Playlist' ? listLabel(item.Name) : item?.Name);
 
   // The entries' icons (24×24 paths)
   const ICON = {

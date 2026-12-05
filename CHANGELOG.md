@@ -22,6 +22,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Key overview.** Settings → Remote now lists what the other buttons do: holding OK, holding ◀▶, the channel buttons
   and the playback buttons.
 - **Settings remember where you were.** Opening the settings again returns to the category you last had open.
+- **Turn the watchlist into a playlist.** Editing the watchlist now offers to keep its titles as a playlist of their own
+  and start afresh, or to clear it.
 
 ### Fixed
 
@@ -43,6 +45,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Channel buttons outside the player.** They scrolled the screen away from the selection, and the next arrow press
   jumped back.
 - **Two settings descriptions.** The channel buttons and automatic intro skipping now say what they really do.
+- **Renaming the watchlist.** A renamed watchlist went on collecting new titles until the app was restarted, and a
+  playlist could be given the watchlist's own name.
 
 ### Internal
 

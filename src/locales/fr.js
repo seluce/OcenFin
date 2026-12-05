@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Renommer la playlist",
     deletePlaylist: "Supprimer la playlist",
     deletePlaylistConfirm: "Supprimer définitivement cette playlist ?",
+    watchlistConvert: "Transformer en playlist",
+    watchlistConvertDo: "Transformer",
+    watchlistConvertHint: "Les titres deviennent une playlist à part sous ce nom. Ma liste est ensuite vide ; le prochain titre ajouté en commence une nouvelle.",
+    playlistNamePlaceholder: "Nom de la playlist",
+    watchlistClear: "Vider Ma liste",
+    watchlistClearConfirm: "Retirer tous les titres de Ma liste ?",
+    watchlistNameTaken: "Ce nom est réservé à Ma liste.",
     removeWatched: "Retirer les vus",
     removeWatchedConfirm: { one: "Retirer {n} titre vu de cette liste ?", other: "Retirer {n} titres vus de cette liste ?" },
 

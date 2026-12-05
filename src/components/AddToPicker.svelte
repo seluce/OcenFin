@@ -5,7 +5,7 @@
   import { i18n } from '../i18n.svelte.js';
   import { focusOnMount, authHeaders, noteListAdd, LIST_MAX } from '../utils.js';
   import Dialog from './Dialog.svelte';
-  import { WATCHLIST_NAME } from '../watchlist.svelte.js';
+  import { WATCHLIST_NAME, listLabel, isWatchlistName } from '../watchlist.svelte.js';
   import { session } from '../session.svelte.js';
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
@@ -21,7 +21,7 @@
   let alreadyIn = new SvelteSet();         // reactive set: .add()/.clear() trigger updates
 
   // The fixed-name watchlist playlist is shown with its localized label.
-  const displayName = (t) => t.Name === WATCHLIST_NAME ? i18n.t.watchlist : t.Name;
+  const displayName = (t) => listLabel(t.Name);
   let childrenOf = $state({});             // target ID → contained titles (deep reactivity)
   let previewWait = new SvelteSet();       // collections whose preview line is still on its way (keeps its height)
 
@@ -136,6 +136,8 @@
   async function createNew() {
     const name = newName.trim();
     if (!name || !item || busy) return;
+    // A playlist under the watchlist's name would be taken for it (§211) — refused before anything is asked
+    if (mode !== 'collection' && isWatchlistName(name)) { msg = i18n.t.watchlistNameTaken; msgError = true; return; }
     busy = true;
     // Collections still take the query form; playlists a body (12.x marks their query form obsolete),
     // private as before — the body's IsPublic defaults to TRUE.

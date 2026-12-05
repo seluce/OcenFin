@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Playlist umbenennen",
     deletePlaylist: "Playlist löschen",
     deletePlaylistConfirm: "Diese Playlist endgültig löschen?",
+    watchlistConvert: "In Playlist umwandeln",
+    watchlistConvertDo: "Umwandeln",
+    watchlistConvertHint: "Die Titel werden zu einer eigenen Playlist mit diesem Namen. Deine Merkliste ist danach leer; der nächste gemerkte Titel beginnt eine neue.",
+    playlistNamePlaceholder: "Name der Playlist",
+    watchlistClear: "Merkliste leeren",
+    watchlistClearConfirm: "Alle Titel von der Merkliste nehmen?",
+    watchlistNameTaken: "Diesen Namen trägt die Merkliste.",
     removeWatched: "Gesehene entfernen",
     removeWatchedConfirm: { one: "{n} gesehenen Titel aus der Liste entfernen?", other: "{n} gesehene Titel aus der Liste entfernen?" },
 

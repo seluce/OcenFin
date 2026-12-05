@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Nimeä soittolista uudelleen",
     deletePlaylist: "Poista soittolista",
     deletePlaylistConfirm: "Poistetaanko tämä soittolista pysyvästi?",
+    watchlistConvert: "Muuta soittolistaksi",
+    watchlistConvertDo: "Muuta",
+    watchlistConvertHint: "Nimikkeistä tulee oma soittolistansa tällä nimellä. Katselulista on sen jälkeen tyhjä; seuraava lisätty nimike aloittaa uuden.",
+    playlistNamePlaceholder: "Soittolistan nimi",
+    watchlistClear: "Tyhjennä katselulista",
+    watchlistClearConfirm: "Poistetaanko kaikki nimikkeet katselulistalta?",
+    watchlistNameTaken: "Tämä nimi kuuluu katselulistalle.",
     removeWatched: "Poista katsotut",
     removeWatchedConfirm: { one: "Poistetaanko {n} katsottu nimike listalta?", other: "Poistetaanko {n} katsottua nimikettä listalta?" },
 

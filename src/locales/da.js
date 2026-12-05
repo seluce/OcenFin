@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Omdøb playliste",
     deletePlaylist: "Slet playliste",
     deletePlaylistConfirm: "Vil du slette denne playliste permanent?",
+    watchlistConvert: "Lav om til playliste",
+    watchlistConvertDo: "Lav om",
+    watchlistConvertHint: "Titlerne bliver til en selvstændig playliste med dette navn. Se senere er derefter tom; den næste titel, du tilføjer, starter en ny.",
+    playlistNamePlaceholder: "Playlistens navn",
+    watchlistClear: "Tøm Se senere",
+    watchlistClearConfirm: "Vil du fjerne alle titler fra Se senere?",
+    watchlistNameTaken: "Det navn tilhører Se senere.",
     removeWatched: "Fjern sete",
     removeWatchedConfirm: { one: "Vil du fjerne {n} set titel fra listen?", other: "Vil du fjerne {n} sete titler fra listen?" },
 

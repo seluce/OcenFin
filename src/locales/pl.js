@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Zmień nazwę playlisty",
     deletePlaylist: "Usuń playlistę",
     deletePlaylistConfirm: "Usunąć tę playlistę na stałe?",
+    watchlistConvert: "Zamień w playlistę",
+    watchlistConvertDo: "Zamień",
+    watchlistConvertHint: "Tytuły staną się osobną playlistą o tej nazwie. Lista do obejrzenia będzie potem pusta; następny dodany tytuł zacznie nową.",
+    playlistNamePlaceholder: "Nazwa playlisty",
+    watchlistClear: "Wyczyść listę do obejrzenia",
+    watchlistClearConfirm: "Usunąć wszystkie tytuły z listy do obejrzenia?",
+    watchlistNameTaken: "Tę nazwę nosi lista do obejrzenia.",
     removeWatched: "Usuń obejrzane",
     removeWatchedConfirm: { one: "Usunąć {n} obejrzany tytuł z listy?", few: "Usunąć {n} obejrzane tytuły z listy?", many: "Usunąć {n} obejrzanych tytułów z listy?", other: "Usunąć {n} obejrzanego tytułu z listy?" },
 

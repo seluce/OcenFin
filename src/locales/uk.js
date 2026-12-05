@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Перейменувати плейлист",
     deletePlaylist: "Видалити плейлист",
     deletePlaylistConfirm: "Остаточно видалити цей плейлист?",
+    watchlistConvert: "Перетворити на плейлист",
+    watchlistConvertDo: "Перетворити",
+    watchlistConvertHint: "Усе з цього списку стане окремим плейлистом із цією назвою. Список «Дивитимусь» спорожніє, а наступне, що ви додасте, почне новий.",
+    playlistNamePlaceholder: "Назва плейлиста",
+    watchlistClear: "Очистити «Дивитимусь»",
+    watchlistClearConfirm: "Прибрати все зі списку «Дивитимусь»?",
+    watchlistNameTaken: "Ця назва належить списку «Дивитимусь».",
     removeWatched: "Видалити переглянуті",
     removeWatchedConfirm: { one: "Видалити {n} переглянутий запис зі списку?", few: "Видалити {n} переглянуті записи зі списку?", many: "Видалити {n} переглянутих записів зі списку?", other: "Видалити {n} переглянутого запису зі списку?" },
 

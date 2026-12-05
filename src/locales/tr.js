@@ -511,6 +511,13 @@ export default {
     renamePlaylist: "Oynatma listesini yeniden adlandır",
     deletePlaylist: "Oynatma listesini sil",
     deletePlaylistConfirm: "Bu oynatma listesi kalıcı olarak silinsin mi?",
+    watchlistConvert: "Oynatma listesine dönüştür",
+    watchlistConvertDo: "Dönüştür",
+    watchlistConvertHint: "Başlıklar bu adla ayrı bir oynatma listesi olur. İzleme listesi ardından boş kalır; eklenen sonraki başlık yeni bir liste başlatır.",
+    playlistNamePlaceholder: "Oynatma listesinin adı",
+    watchlistClear: "İzleme listesini boşalt",
+    watchlistClearConfirm: "Tüm başlıklar izleme listesinden çıkarılsın mı?",
+    watchlistNameTaken: "Bu ad izleme listesine ait.",
     removeWatched: "İzlenenleri kaldır",
     removeWatchedConfirm: { one: "İzlenen {n} içerik listeden kaldırılsın mı?", other: "İzlenen {n} içerik listeden kaldırılsın mı?" },
 
