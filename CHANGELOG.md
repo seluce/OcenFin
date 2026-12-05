@@ -19,6 +19,9 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Playback buttons.** Remotes and keyboards with ▶, ❚❚, ■, ◀◀ and ▶▶ now control the player, and ▶ on a title starts it.
 - **Next track on a colour button.** Two new colour button actions switch straight to the next audio or subtitle track and
   briefly show which one is now on.
+- **Key overview.** Settings → Remote now lists what the other buttons do: holding OK, holding ◀▶, the channel buttons
+  and the playback buttons.
+- **Settings remember where you were.** Opening the settings again returns to the category you last had open.
 
 ### Fixed
 
@@ -39,6 +42,7 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   more in the background the home screen loads afresh.
 - **Channel buttons outside the player.** They scrolled the screen away from the selection, and the next arrow press
   jumped back.
+- **Two settings descriptions.** The channel buttons and automatic intro skipping now say what they really do.
 
 ### Internal
 

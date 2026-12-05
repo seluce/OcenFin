@@ -85,6 +85,10 @@
         first ??= el;
       }
       target ??= main?.querySelector('[aria-busy="true"]') ? null : first;
+      // A jump bar is entered at its current entry, as spatialnav does: Settings opens on the category it had
+      // open last (§210), and focus belongs on that one, not on the first.
+      const current = target?.closest('[data-hbar]')?.querySelector('[data-hbar-current]');
+      if (current && isShown(current)) target = current;
       if (target) { stop(); target.focus(); dlog('[focus]', why, '→', (target.textContent || '').trim().slice(0, 24)); }
     };
     const step = () => {

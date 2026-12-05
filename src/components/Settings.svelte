@@ -1,3 +1,9 @@
+<script module>
+  // The category last open while the app runs, per profile (§210): Settings unmounts when it is left, so the
+  // memory lives here. Not stored — a fresh start opens at the beginning again.
+  let lastCategory = { user: null, id: 'appearance' };
+</script>
+
 <script>
   import { i18n, setLang, plural, LANGUAGES, UI_LANGUAGES } from '../i18n.svelte.js';
   import { startQuickConnect as startQC } from '../quickconnect.js';
@@ -12,7 +18,7 @@
   import { startPlatformDiagnostics } from '../diag.js';
   import { APP_VERSION } from '../version.js';
   import subPreviewArt from '../assets/subtitle-preview.webp';   // the subtitle preview's scene (§118, rastered §188)
-  import { tick, onDestroy, onMount } from 'svelte';
+  import { tick, onDestroy, onMount, untrack } from 'svelte';
 
   let {
     selectedUser,
@@ -80,6 +86,21 @@
     { pref: 'remoteColorYellow', label: i18n.t.remoteColorYellow, dot: '#facc15' },
     { pref: 'remoteColorBlue',   label: i18n.t.remoteColorBlue,   dot: '#3b82f6' },
   ]);
+  // "More keys" under the colour buttons (§210): what the remote does beyond what can be set here. Display only —
+  // nothing in it takes focus, so the last colour row brings it into view. The playback keys are drawn, not written.
+  let remoteKeyRows = $derived([
+    { lead: i18n.t.remoteKeysHoldOk,   desc: i18n.t.remoteKeysHoldOkDesc },
+    { lead: i18n.t.remoteKeysHoldSeek, desc: i18n.t.remoteKeysHoldSeekDesc },
+    { lead: i18n.t.remoteKeysChannel,  desc: i18n.t.remoteKeysChannelDesc },
+    { lead: null,                      desc: i18n.t.remoteKeysMediaDesc },
+  ]);
+  const MEDIA_KEY_ICONS = ['M8 5v14l11-7z', 'M6 5h4v14H6zM14 5h4v14h-4z', 'M6 6h12v12H6z',
+    'M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z', 'M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z'];   // ► ❚❚ ■ ◄◄ ►►
+  let remoteKeysEl = $state();
+  const revealRemoteKeys = (e) => {
+    if (focusFromPointer(e.currentTarget)) return;   // the pointer is on it: the page stays put (§70)
+    remoteKeysEl?.scrollIntoView({ block: 'nearest' });
+  };
   let remoteActionPref = $state('remoteColorRed');   // which colour the open picker is editing
   const remoteActionName = (pref) =>
     (remoteActionOptions.find(o => o.key === playbackPrefs[pref]) || remoteActionOptions[0]).name;
@@ -745,8 +766,10 @@
     { key: 'spoilerProtection', label: i18n.t.spoilerProtection },
   ]);
 
-  // Two-column navigation: pick the category on the left, content on the right (no long scrolling)
-  let activeCategory = $state('appearance');
+  // Two-column navigation: pick the category on the left, content on the right (no long scrolling). It opens on
+  // the category this profile had open last; a hidden one falls back below.
+  let activeCategory = $state(untrack(() => lastCategory.user === selectedUser?.Id ? lastCategory.id : 'appearance'));
+  $effect(() => { lastCategory = { user: selectedUser?.Id ?? null, id: activeCategory }; });
   // Profile & Account ends in "Switch user" (not on an age-restricted profile): App makes the profile picker ready while
   // it is open, as the sidebar's profile menu does. Tracks App's profile list through the call — one arriving later is
   // preloaded too.
@@ -1347,7 +1370,7 @@
 
 
     <!-- ══════════════════════════════════════════
-         REMOTE — shortcuts that only apply inside the player
+         REMOTE — the player's shortcuts, then what the other keys do
     ══════════════════════════════════════════ -->
     {#if activeCategory === 'remote'}
     <section class="flex flex-col gap-4">
@@ -1370,7 +1393,7 @@
       <div class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
         {#each remoteColorRows as row, i (row.pref)}
           {#if i > 0}<div class="h-px bg-gray-700"></div>{/if}
-          <button onclick={() => openRemoteAction(row.pref)}
+          <button onclick={() => openRemoteAction(row.pref)} onfocus={i === remoteColorRows.length - 1 ? revealRemoteKeys : undefined}
             class="flex items-center justify-between w-full p-6 hover:bg-gray-700 focus:bg-gray-700
                    focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
             <span class="flex items-center gap-4">
@@ -1379,6 +1402,23 @@
             </span>
             <span class="text-xl font-bold text-gray-300">{remoteActionName(row.pref)}</span>
           </button>
+        {/each}
+      </div>
+
+      <h2 class="text-xl font-bold text-gray-400 uppercase tracking-wider ml-2 mt-6">{i18n.t.remoteKeysTitle}</h2>
+      <div bind:this={remoteKeysEl} class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
+        {#each remoteKeyRows as row, i}
+          {#if i > 0}<div class="h-px bg-gray-700"></div>{/if}
+          <div class="flex items-center gap-6 px-6 py-5">
+            {#if row.lead}
+              <span class="w-60 shrink-0 text-xl text-white font-medium">{row.lead}</span>
+            {:else}
+              <span class="w-60 shrink-0 flex items-center gap-2 text-white" aria-hidden="true">
+                {#each MEDIA_KEY_ICONS as d}<svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d={d}/></svg>{/each}
+              </span>
+            {/if}
+            <span class="text-gray-400 text-base">{row.desc}</span>
+          </div>
         {/each}
       </div>
     </section>
