@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Altyazı aç/kapat",
     remoteActionSubtitleMenu: "Altyazı menüsü",
     remoteActionAudioMenu: "Ses menüsü",
+    remoteActionSubtitleNext: "Sonraki altyazı",
+    remoteActionAudioNext: "Sonraki ses parçası",
     remoteActionPlayPause: "Oynat/Duraklat",
     subtitleLanguage: "Varsayılan altyazı",
     subtitleSmart: "Yalnızca yabancı dilde seste",

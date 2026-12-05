@@ -1,6 +1,6 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim } from '../utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
@@ -1666,6 +1666,7 @@
     if (infoInterval)    clearInterval(infoInterval);
     if (tvAudioTimer)    clearTimeout(tvAudioTimer);
     if (tvAudioNudge)    clearTimeout(tvAudioNudge);
+    if (trackNoteTimer)  clearTimeout(trackNoteTimer);
     clearSpinner();
     clearBufferWatchdog();
     sourceLive = false;   // the destroy below empties the element — see positionTicks()
@@ -2255,6 +2256,8 @@
         return true;
       case 'subtitleMenu':
       case 'audioMenu':      openSettings(REMOTE_MENU_TABS[action]); return true;
+      case 'audioNext':      return nextTrack('audio');
+      case 'subtitleNext':   return nextTrack('subtitle');
       // Identical to the channel rocker, including the handingOff flag the prev path needs.
       case 'episodeNext':    if (!nextEpisode) return false; goToNextEpisode(true); return true;
       case 'episodePrev':    return goToPrevEpisode();
@@ -2263,27 +2266,46 @@
     }
   }
 
+  // The next track in the panel's order (orderTracks), subtitles through "off" after the last one (§209) — one press
+  // instead of the panel. A note names the track it switched to: the sound alone does not say which language it is.
+  // false when there is nothing to switch to, so the key falls through like every unavailable action.
+  let trackNote = $state(null), trackNoteTimer = null;   // { type, index } for 2.5 s
+  function nextTrack(type) {
+    const list = (type === 'audio' ? audioMenu : subtitleMenu).map(s => s.Index);
+    if (type === 'subtitle') list.unshift(-1);
+    if (list.length < 2) return false;
+    // -1 for audio is "the server's default" — the one the info overlay names as playing
+    const cur = type === 'audio' ? (selectedAudioIndex >= 0 ? selectedAudioIndex : infoAudioStream?.Index) : selectedSubtitleIndex;
+    const index = list[(list.indexOf(cur) + 1) % list.length];
+    changeTrack(type, index);
+    trackNote = { type, index };
+    clearTimeout(trackNoteTimer);
+    trackNoteTimer = setTimeout(() => { trackNote = null; }, 2500);
+    return true;
+  }
+
   // ◄► seek by the profile's steps (seekBack / seekForward); held down they scrub faster the longer they
   // are held (CODE-HEALTH §97). "Held" = a keydown with no keyup since the previous one, as for OK in
   // installEnterRepeatGuard — e.repeat alone is not trusted on webOS; the 1 s cut-off only guards against
   // a keyup that went missing. Each repeat adds speed × time since the previous event, so the scrub does
   // not depend on the TV's key-repeat rate. Everything lands in skip(), i.e. ONE seek on release.
   const SCRUB_SPEEDS = [[1.5, 120], [4, 480], [Infinity, 1200]];   // [held up to s, video s per s held]
+  // A remote's ◄◄ ►► do the same (§209): `key` names the key for the hold, `dir` the direction.
   let holdKey = null, holdSince = 0, holdLast = 0;
-  function arrowSeek(key) {
+  function arrowSeek(key, dir = key === 'ArrowLeft' ? -1 : 1) {
     const now = performance.now();
     if (holdKey === key && now - holdLast < 1000) {
       const held = (now - holdSince) / 1000;
       const dt = Math.min(0.25, (now - holdLast) / 1000);
       const speed = SCRUB_SPEEDS.find(([upTo]) => held <= upTo)[1];
-      skip((key === 'ArrowLeft' ? -1 : 1) * Math.max(1, speed * dt));
+      skip(dir * Math.max(1, speed * dt));
     } else {
       holdKey = key; holdSince = now;
-      skip(key === 'ArrowLeft' ? -seekBack : seekForward);
+      skip(dir < 0 ? -seekBack : seekForward);
     }
     holdLast = now;
   }
-  function onArrowUp(e) { if (e.key === holdKey) holdKey = null; }
+  function onSeekKeyUp(e) { if ((mediaKey(e) || e.key) === holdKey) holdKey = null; }
 
   // Slider: Left/Right seek, Up/Down leaves the bar
   // (the native value change on Up/Down is suppressed; the group navigation
@@ -2301,6 +2323,13 @@
     else if (e.key === 'ArrowUp')   { e.preventDefault(); /* upward via the FocusManager */ }
   }
 
+  // ► plays, ❚❚ pauses, a combined key toggles — a pending jump of ◄► lands first, as OK on the bar does (§209)
+  function playKey(media) {
+    if (isSeeking) commitSeek();
+    if (media === 'playpause' || (media === 'play' && !isPlaying) || (media === 'pause' && isPlaying)) togglePlay();
+    else resetControlsTimeout();
+  }
+
   function handleKeyDown(e) {
     // Handed off to the next/previous episode: this instance is about to be replaced by {#key}, so
     // it must not process input any more. Otherwise hammering the channel keys fires
@@ -2308,8 +2337,9 @@
     // there is no reason to let a corpse steer the app. Back stays global in App.svelte.
     if (handingOff) return;
     // Error overlay open: arrows/OK control only the two buttons (spatial nav + button click), Back exits.
+    const media = mediaKey(e);
     if (playbackError) {
-      if (isBackKey(e)) { e.preventDefault(); e.stopPropagation(); onExit?.(); }
+      if (isBackKey(e) || media === 'stop') { e.preventDefault(); e.stopPropagation(); onExit?.(); }
       return;
     }
     if (showSettings) {
@@ -2321,6 +2351,8 @@
       // (arrows navigate its list, OK activates an entry, Back closes).
       const tab = REMOTE_MENU_TABS[playbackPrefs[remoteColorPref(e)]];
       if (tab) { e.preventDefault(); e.stopPropagation(); openSettings(tab); }
+      // ► and ❚❚ act as the HUD's button would; the panel keeps the rest
+      else if (media === 'play' || media === 'pause' || media === 'playpause') { e.preventDefault(); e.stopPropagation(); playKey(media); }
       return;
     }
     // If the auto-play countdown is running, Back cancels it first (instead of leaving the Player)
@@ -2339,6 +2371,28 @@
     // prompt's data-focus-trap) — not to the playback bar, and without showing the HUD.
     if (outroPromptShowing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'
                             || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      return;
+    }
+    // ── Playback keys (§209) ──────────────────────────────────────────────────────────────
+    // A conventional remote's ► ❚❚ ■ ◄◄ ►► and a keyboard's ⏮ ⏭: what the HUD's own buttons do. ◄◄ ►► seek like ◄►
+    // (held, faster), ■ leaves like Back, ⏮ ⏭ go through the same guards as the channel rocker. While "still watching?"
+    // is up only ► answers it — the prompt's button is a ►.
+    if (media) {
+      e.preventDefault(); e.stopPropagation();
+      if (showStillWatching) { if (media === 'play' || media === 'playpause') resumeFromStillWatching(); return; }
+      const hidden = !showControls;
+      if (media === 'stop') onExit?.();
+      else if (media === 'ff' || media === 'rew') {
+        resetControlsTimeout();
+        if (hidden) seekBarEl?.focus();   // as ◄► with the HUD hidden: OK then applies the jump
+        arrowSeek(media, media === 'ff' ? 1 : -1);
+      }
+      else if (media === 'next') { if (nextEpisode) goToNextEpisode(true); }
+      else if (media === 'prev') goToPrevEpisode();
+      else {
+        playKey(media);
+        if (hidden && !overlayActive) playPauseBtn?.focus();   // as OK with the HUD hidden: another OK resumes
+      }
       return;
     }
     // ── Remote shortcuts ──────────────────────────────────────────────────────────────────
@@ -2455,7 +2509,7 @@
   style:--sub-dim={subDim < 1 ? subDim : undefined}
   onpointermove={resetControlsTimeout}
   onkeydown={handleKeyDown}
-  onkeyup={onArrowUp}
+  onkeyup={onSeekKeyUp}
 >
 
   <video
@@ -2526,6 +2580,19 @@
             class="bg-gray-700 text-white font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600 transition-colors">
             {i18n.t.back}
           </button>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- The track a colour key switched to (nextTrack, §209) — upper middle, clear of the HUD, the panel and the prompts -->
+  {#if trackNote}
+    {@const l = trackNames.get(trackNote.index)}
+    <div transition:uiFade class="absolute inset-x-0 top-[18%] z-[55] flex justify-center pointer-events-none">
+      <div class="bg-black/85 border border-gray-700 rounded-xl px-8 py-4 shadow-2xl text-center max-w-[60%]">
+        <div class="text-gray-400 uppercase tracking-wider text-sm font-bold mb-1">{trackNote.type === 'audio' ? i18n.t.audio : i18n.t.subtitles}</div>
+        <div class="text-2xl text-white font-bold">
+          {#if trackNote.index === -1}{i18n.t.subtitleOff}{:else}{l?.main}{#if l?.tech}<span class="text-gray-400 font-medium">{' · ' + l.tech}</span>{/if}{/if}
         </div>
       </div>
     </div>

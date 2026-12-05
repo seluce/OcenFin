@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Tekstitys päälle/pois",
     remoteActionSubtitleMenu: "Tekstitysvalikko",
     remoteActionAudioMenu: "Äänivalikko",
+    remoteActionSubtitleNext: "Seuraava tekstitys",
+    remoteActionAudioNext: "Seuraava ääniraita",
     remoteActionPlayPause: "Toista/tauko",
     subtitleLanguage: "Ensisijainen tekstitys",
     subtitleSmart: "Vain vieraskielisellä äänellä",

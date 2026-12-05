@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Subtítulos activados/desactivados",
     remoteActionSubtitleMenu: "Menú de subtítulos",
     remoteActionAudioMenu: "Menú de audio",
+    remoteActionSubtitleNext: "Subtítulo siguiente",
+    remoteActionAudioNext: "Pista de audio siguiente",
     remoteActionPlayPause: "Reproducir/Pausa",
     subtitleLanguage: "Subtítulos predeterminados",
     subtitleSmart: "Solo con audio en otro idioma",

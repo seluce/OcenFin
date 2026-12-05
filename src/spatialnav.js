@@ -13,6 +13,7 @@
 //   • Modals ([data-focus-trap]): only this group is navigable (no leaving).
 //   • Sliders (type=range): Left/Right control them, Up/Down leaves them.
 //   • Pointer (Magic Remote): moving it onto an element focuses that element (see onPointerMove).
+//   • Channel rocker (PageUp/PageDown): a screen of rows in a poster grid, nothing elsewhere (see pageKey).
 // ============================================================
 
 import { perfEnabled, perfSample, sinceContentChange } from './utils.js';
@@ -259,6 +260,36 @@ function focusEl(el) {
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+// ── The channel rocker outside the Player (§209) ───────────────────────────────────────────
+// webOS reports CH ▲▼ as PageUp/PageDown (33/34). Left to the browser, they scrolled the page a screen and left focus
+// behind, off-screen — the next arrow jumped back. In a poster grid (data-focus-grid, not a row) the rocker now moves
+// focus a screen's worth of rows in the same column, and the page by exactly as much, so the card stays where the eye
+// is; at the end, onto the first or last row. Anywhere else it does nothing. The Player answers it itself (next/previous
+// episode) and stops it before it gets here. Only offsetTop is read: the cards are the grid's direct children in
+// row-by-row order (as for gridNeighbours), and a scaled focused card does not move its layout box.
+function pageKey(e) {
+  const active = document.activeElement;
+  const grid = active?.parentElement;
+  if (!grid?.hasAttribute('data-focus-grid') || grid.getAttribute('data-focus-grid') === 'row') return;
+  const cards = [...grid.children].filter(el => el.matches(FOCUSABLE));
+  const i = cards.indexOf(active);
+  if (i < 0) return;
+  let cols = 1;
+  while (cols < cards.length && cards[cols].offsetTop === cards[0].offsetTop) cols++;
+  if (cols >= cards.length) return;                            // a single row
+  const box = scrollableAncestor(active) || document.scrollingElement;
+  const rows = Math.max(1, Math.floor(box.clientHeight / (cards[cols].offsetTop - cards[0].offsetTop)));
+  const col = i % cols, last = cards.length - 1;
+  let t = i + (e.keyCode === 34 ? 1 : -1) * rows * cols;
+  if (t > last) t = Math.min(last, last - (last % cols) + col);  // the last row, same column (or its last card)
+  if (t < 0) t = col;
+  if (Math.floor(t / cols) === Math.floor(i / cols)) return;   // already in the first or last row
+  const target = cards[t];
+  box.scrollTop += target.offsetTop - active.offsetTop;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 // Entry point of a group on transition, in this order: [data-enter-first] → [data-group-current] →
 // the last focused element (if still visible) → [data-enter-first-fresh] → geometrically nearest
 // in the direction → nearest overall. The steps below say why each comes where it does.
@@ -358,6 +389,13 @@ export function createFocusManager(isEnabled) {
   }
 
   function onKeyDown(e) {
+    if (e.keyCode === 33 || e.keyCode === 34) {
+      const a = document.activeElement;
+      if (a?.tagName === 'TEXTAREA' || (a?.tagName === 'INPUT' && a.type !== 'range' && !a.readOnly)) return;   // the caret's
+      e.preventDefault();
+      if (typeof isEnabled !== 'function' || isEnabled()) pageKey(e);
+      return;
+    }
     if (!ARROWS.includes(e.key)) return;
     if (typeof isEnabled === 'function' && !isEnabled()) return;
 

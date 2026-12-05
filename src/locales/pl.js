@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Napisy wł./wył.",
     remoteActionSubtitleMenu: "Menu napisów",
     remoteActionAudioMenu: "Menu audio",
+    remoteActionSubtitleNext: "Następne napisy",
+    remoteActionAudioNext: "Następna ścieżka dźwiękowa",
     remoteActionPlayPause: "Odtwarzanie/Pauza",
     subtitleLanguage: "Domyślne napisy",
     subtitleSmart: "Tylko przy obcojęzycznym dźwięku",

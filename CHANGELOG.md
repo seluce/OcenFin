@@ -14,6 +14,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   finished and are watching again.
 - **Watched together, marked for both.** What you finish watching on a shared profile is now also marked as watched in
   the two linked profiles; a new switch under Watch Together turns this off.
+- **Channel buttons page through grids.** In the library, favourites, collections and on person pages, CH ▲▼ now jump a
+  screen at a time and take the selection along.
+- **Playback buttons.** Remotes and keyboards with ▶, ❚❚, ■, ◀◀ and ▶▶ now control the player, and ▶ on a title starts it.
+- **Next track on a colour button.** Two new colour button actions switch straight to the next audio or subtitle track and
+  briefly show which one is now on.
 
 ### Fixed
 
@@ -32,6 +37,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   For you both leave them out.
 - **Home screen up to date.** A film you have just finished appears in Recently Watched at once, and after an hour or
   more in the background the home screen loads afresh.
+- **Channel buttons outside the player.** They scrolled the screen away from the selection, and the next arrow press
+  jumped back.
 
 ### Internal
 

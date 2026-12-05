@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Titulky zap/vyp",
     remoteActionSubtitleMenu: "Nabídka titulků",
     remoteActionAudioMenu: "Nabídka zvuku",
+    remoteActionSubtitleNext: "Další titulky",
+    remoteActionAudioNext: "Další zvuková stopa",
     remoteActionPlayPause: "Přehrát/Pozastavit",
     subtitleLanguage: "Výchozí titulky",
     subtitleSmart: "Jen u cizojazyčného zvuku",

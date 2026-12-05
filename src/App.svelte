@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed } from './utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -1028,6 +1028,7 @@
 
     // Global back key (webOS remote)
     window.addEventListener('keydown', handleGlobalBack);
+    window.addEventListener('keydown', handlePlayKey);   // a remote's ► on a card or a title page (§209)
     // Held OK must never turn into a series of sign-in attempts (see utils.js).
     installEnterRepeatGuard();
     // D-pad navigation (group focus model) — active everywhere. The Player is its
@@ -1893,6 +1894,37 @@
     else if (viewState === 'search')   { backToDashboard('search');    e.preventDefault(); }
     else if (viewState === 'favorites') { backToDashboard('favorites'); e.preventDefault(); }
     else if (viewState === 'dashboard') { openExitConfirm();           e.preventDefault(); }
+  }
+
+  // A remote's ► outside the Player (§209) — LG's plain IR remote, a universal one, a keyboard; the Magic Remote has no
+  // such key. On a title's card it starts that title as the card menu's Play does (a series its next episode), on a
+  // title page with focus on none of its cards the page's Play button. The card holds only its id, so the title is
+  // asked for first; nothing while a dialog is open, for a card that is no title (a library, a person, a collection),
+  // or when focus moved on before the answer came.
+  const PLAY_KEY_TYPES = new Set(['Movie', 'Episode', 'Series', 'Season', 'Video']);
+  let playKeyBusy = false;
+  async function handlePlayKey(e) {
+    const media = mediaKey(e);
+    if (media !== 'play' && media !== 'playpause') return;
+    if (initializing || appPhase !== 'app' || viewState === 'player' || pinAsk || contextItem || showSyncPlay || showExitConfirm) return;
+    if (document.querySelector('[data-focus-trap]')) return;
+    e.preventDefault();
+    const card = document.activeElement?.closest?.('[data-focus-group="main"] [data-item-id]');
+    if (!card) {
+      const play = viewState === 'details' && document.querySelector('[data-primary-action]');
+      if (play && isShown(play)) play.click();
+      return;
+    }
+    if (playKeyBusy || e.repeat) return;
+    playKeyBusy = true;
+    const id = card.dataset.itemId, user = activeUserId;
+    try {
+      const res = await fetch(`${session.serverUrl}/Items/${id}?UserId=${user}`, { headers: authHeaders() });
+      const item = res.ok ? await res.json() : null;
+      const still = () => document.activeElement === card && activeUserId === user && !pinAsk;
+      if (item && PLAY_KEY_TYPES.has(item.Type) && still()) await playFromCard(item, card, cardOrdinal(card, id), still);
+    } catch (err) { dlog('[keys] play key:', err?.message || err); }
+    playKeyBusy = false;
   }
 
   // Closes the app — only ever after OUR exit dialog. LG's Back-button guide: an app with its own

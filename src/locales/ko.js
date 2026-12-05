@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "자막 켜기/끄기",
     remoteActionSubtitleMenu: "자막 메뉴",
     remoteActionAudioMenu: "오디오 메뉴",
+    remoteActionSubtitleNext: "다음 자막",
+    remoteActionAudioNext: "다음 오디오 트랙",
     remoteActionPlayPause: "재생/일시정지",
     subtitleLanguage: "기본 자막",
     subtitleSmart: "외국어 음성일 때만",

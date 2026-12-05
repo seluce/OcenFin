@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Felirat be/ki",
     remoteActionSubtitleMenu: "Feliratmenü",
     remoteActionAudioMenu: "Hangmenü",
+    remoteActionSubtitleNext: "Következő felirat",
+    remoteActionAudioNext: "Következő hangsáv",
     remoteActionPlayPause: "Lejátszás/szünet",
     subtitleLanguage: "Felirat nyelve",
     subtitleSmart: "Csak idegen nyelvű hangnál",

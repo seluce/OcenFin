@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Untertitel ein/aus",
     remoteActionSubtitleMenu: "Untertitel-Menü",
     remoteActionAudioMenu: "Audio-Menü",
+    remoteActionSubtitleNext: "Nächster Untertitel",
+    remoteActionAudioNext: "Nächste Tonspur",
     remoteActionPlayPause: "Wiedergabe/Pause",
     subtitleLanguage: "Standard-Untertitel",
     subtitleSmart: "Nur bei fremdsprachigem Ton",

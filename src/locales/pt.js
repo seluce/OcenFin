@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Legendas ligadas/desligadas",
     remoteActionSubtitleMenu: "Menu de legendas",
     remoteActionAudioMenu: "Menu de áudio",
+    remoteActionSubtitleNext: "Legenda seguinte",
+    remoteActionAudioNext: "Faixa de áudio seguinte",
     remoteActionPlayPause: "Reproduzir/Pausa",
     subtitleLanguage: "Legendas predefinidas",
     subtitleSmart: "Só com áudio noutro idioma",

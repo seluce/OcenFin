@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Субтитры вкл./выкл.",
     remoteActionSubtitleMenu: "Меню субтитров",
     remoteActionAudioMenu: "Меню звука",
+    remoteActionSubtitleNext: "Следующие субтитры",
+    remoteActionAudioNext: "Следующая звуковая дорожка",
     remoteActionPlayPause: "Воспроизведение/Пауза",
     subtitleLanguage: "Субтитры по умолчанию",
     subtitleSmart: "Только для иноязычного звука",

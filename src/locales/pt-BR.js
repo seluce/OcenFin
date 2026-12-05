@@ -116,6 +116,8 @@ export default {
     remoteColorButtonsDesc: "Ativos apenas durante a reprodução. Fora dela, os botões coloridos não fazem nada.",
     remoteButtonAction: "Ação do botão",
     remoteActionPlayPause: "Reproduzir/Pausar",
+    remoteActionSubtitleNext: "Próxima legenda",
+    remoteActionAudioNext: "Próxima faixa de áudio",
     subtitleLanguage: "Legendas padrão",
     subtitlePositionDesc: "Só para legendas de texto. Bem embaixo, cabem quase sempre na barra preta dos filmes muito largos.",
     positionLowest: "Bem embaixo",

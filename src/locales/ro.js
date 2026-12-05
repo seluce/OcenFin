@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Subtitrare pornită/oprită",
     remoteActionSubtitleMenu: "Meniu subtitrări",
     remoteActionAudioMenu: "Meniu audio",
+    remoteActionSubtitleNext: "Subtitrarea următoare",
+    remoteActionAudioNext: "Pista audio următoare",
     remoteActionPlayPause: "Redare/Pauză",
     subtitleLanguage: "Subtitrare implicită",
     subtitleSmart: "Doar pentru audio într-o limbă străină",

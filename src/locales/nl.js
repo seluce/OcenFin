@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Ondertitels aan/uit",
     remoteActionSubtitleMenu: "Ondertitelmenu",
     remoteActionAudioMenu: "Audiomenu",
+    remoteActionSubtitleNext: "Volgende ondertitels",
+    remoteActionAudioNext: "Volgend audiospoor",
     remoteActionPlayPause: "Afspelen/Pauze",
     subtitleLanguage: "Standaard ondertitels",
     subtitleSmart: "Alleen bij anderstalige audio",

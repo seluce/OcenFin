@@ -130,6 +130,14 @@ export function isBackKey(e) {
   return false;
 }
 
+// The playback keys of a conventional remote (LG's plain IR remote, a universal one) and of a keyboard (§209). The
+// Magic Remote has none of them. webOS sends its own codes (415 ► … 412 ◄◄, LG's Magic Remote guide) and may leave
+// e.key "Unidentified", so the code counts first; 176–179 are a keyboard's media keys.
+const MEDIA_KEYS = { 415: 'play', 19: 'pause', 179: 'playpause', 413: 'stop', 178: 'stop', 417: 'ff', 412: 'rew', 176: 'next', 177: 'prev' };
+const MEDIA_KEY_NAMES = { MediaPlay: 'play', MediaPause: 'pause', Pause: 'pause', MediaPlayPause: 'playpause', MediaStop: 'stop',
+  MediaFastForward: 'ff', MediaRewind: 'rew', MediaTrackNext: 'next', MediaTrackPrevious: 'prev' };
+export const mediaKey = (e) => MEDIA_KEYS[e.keyCode] || MEDIA_KEY_NAMES[e.key] || null;
+
 // Svelte attachment (factory): focuses the element on mount (for webOS D-pad navigation)
 export function focusOnMount(enabled = true) {
   return (node) => { if (enabled) node.focus(); };

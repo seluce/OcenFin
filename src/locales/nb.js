@@ -288,6 +288,8 @@ export default {
     remoteActionSubtitleToggle: "Undertekster på/av",
     remoteActionSubtitleMenu: "Undertekstmeny",
     remoteActionAudioMenu: "Lydmeny",
+    remoteActionSubtitleNext: "Neste undertekst",
+    remoteActionAudioNext: "Neste lydspor",
     remoteActionPlayPause: "Spill av/Pause",
     subtitleLanguage: "Standard undertekster",
     subtitleSmart: "Bare ved lyd på et annet språk",
