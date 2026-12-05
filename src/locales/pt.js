@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Perfil partilhado",
     sharedWatchingDesc: "Combina dois perfis e oculta o que um de vocês já terminou.",
     sharedWatchingPick: "Escolha os dois perfis a combinar.",
+    sharedMarkWatched: "Marcar como visto nos vossos perfis",
+    sharedMarkWatchedDesc: "O que terminarem de ver aqui também fica marcado como visto nos perfis escolhidos acima.",
     selectProfile: "Escolher perfil",
     sharedMemberReady: "Pronto",
     sharedNeedsLogin: "Início de sessão necessário",

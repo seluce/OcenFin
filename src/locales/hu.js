@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Közös profil",
     sharedWatchingDesc: "Két profil összevonása: elrejti, amit bármelyikőtök már végignézett.",
     sharedWatchingPick: "Válaszd ki az összevonandó két profilt.",
+    sharedMarkWatched: "Megjelölés megnézettként a profiljaitokban",
+    sharedMarkWatchedDesc: "Amit itt végignéztek, az a fent kiválasztott profilokban is megnézettként lesz megjelölve.",
     selectProfile: "Profil kiválasztása",
     sharedMemberReady: "Kész",
     sharedNeedsLogin: "Bejelentkezés szükséges",

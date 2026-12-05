@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Спільний профіль",
     sharedWatchingDesc: "Об’єднує два профілі: приховує те, що хтось із вас уже додивився.",
     sharedWatchingPick: "Виберіть два профілі для об’єднання.",
+    sharedMarkWatched: "Позначати переглянутим у ваших профілях",
+    sharedMarkWatchedDesc: "Те, що ви тут додивитеся, позначиться переглянутим і в профілях, вибраних вище.",
     selectProfile: "Вибрати профіль",
     sharedMemberReady: "Готово",
     sharedNeedsLogin: "Потрібен вхід",

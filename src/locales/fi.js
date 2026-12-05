@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Yhteinen profiili",
     sharedWatchingDesc: "Yhdistä kaksi profiilia: piilota se, minkä jompikumpi teistä on jo katsonut loppuun.",
     sharedWatchingPick: "Valitse yhdistettävät kaksi profiilia.",
+    sharedMarkWatched: "Merkitse katsotuksi myös omiin profiileihinne",
+    sharedMarkWatchedDesc: "Se, minkä katsotte täällä loppuun, merkitään katsotuksi myös yllä valituissa profiileissa.",
     selectProfile: "Valitse profiili",
     sharedMemberReady: "Valmis",
     sharedNeedsLogin: "Kirjautuminen vaaditaan",

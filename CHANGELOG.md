@@ -12,6 +12,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Collections in the search.** Searching for a film series now finds its collection as well as the films.
 - **Rewatched shows in Next Up.** A new switch in the home screen settings makes Next Up carry on with a show you have
   finished and are watching again.
+- **Watched together, marked for both.** What you finish watching on a shared profile is now also marked as watched in
+  the two linked profiles; a new switch under Watch Together turns this off.
 
 ### Fixed
 
@@ -26,6 +28,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   no longer interrupts what is playing.
 - **Watched marks.** Marking a series, season or episode as watched on its page now updates the episodes below and the
   Play button at once.
+- **Shared profile.** Titles you watched together on the shared profile itself now count as seen, so New for us and
+  For you both leave them out.
 - **Home screen up to date.** A film you have just finished appears in Recently Watched at once, and after an hour or
   more in the background the home screen loads afresh.
 

@@ -296,8 +296,9 @@
 
   // ── Watch together ──────────────────────────────────────────
   let sharedWatchMode = $state(false);
+  // What the two watched together on THIS profile counts too (§208) — its own mark comes with every title
   let visibleLibraryItems = $derived((sharedWatchMode && partnerPlayedIds)
-                           ? currentItems.filter(i => !partnerPlayedIds.has(i.Id))
+                           ? currentItems.filter(i => !partnerPlayedIds.has(i.Id) && !i.UserData?.Played)
                            : currentItems);
   function toggleSharedWatch() {
     sharedWatchMode = !sharedWatchMode;

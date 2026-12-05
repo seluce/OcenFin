@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Společný profil",
     sharedWatchingDesc: "Spojí dva profily: skryje, co už jeden z vás dokoukal.",
     sharedWatchingPick: "Vyberte dva profily, které chcete spojit.",
+    sharedMarkWatched: "Označit jako zhlédnuté ve vašich profilech",
+    sharedMarkWatchedDesc: "Co tu dokoukáte, se označí jako zhlédnuté i v profilech vybraných výše.",
     selectProfile: "Vybrat profil",
     sharedMemberReady: "Připraveno",
     sharedNeedsLogin: "Je třeba se přihlásit",

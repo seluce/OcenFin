@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Gedeeld profiel",
     sharedWatchingDesc: "Combineert twee profielen en verbergt wat een van jullie al heeft uitgekeken.",
     sharedWatchingPick: "Kies de twee te combineren profielen.",
+    sharedMarkWatched: "Als bekeken markeren in jullie profielen",
+    sharedMarkWatchedDesc: "Wat jullie hier uitkijken, wordt ook in de hierboven gekozen profielen als bekeken gemarkeerd.",
     selectProfile: "Profiel kiezen",
     sharedMemberReady: "Klaar",
     sharedNeedsLogin: "Inloggen vereist",

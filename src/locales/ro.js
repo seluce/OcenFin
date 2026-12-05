@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Profil comun",
     sharedWatchingDesc: "Combină două profiluri: ascunde ce a terminat deja oricare dintre voi.",
     sharedWatchingPick: "Alege cele două profiluri de combinat.",
+    sharedMarkWatched: "Marchează ca vizionat în profilurile voastre",
+    sharedMarkWatchedDesc: "Ce terminați de văzut aici este marcat ca vizionat și în profilurile alese mai sus.",
     selectProfile: "Alege profilul",
     sharedMemberReady: "Gata",
     sharedNeedsLogin: "Autentificare necesară",

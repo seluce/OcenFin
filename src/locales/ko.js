@@ -414,6 +414,8 @@ export default {
     sharedWatching: "공유 프로필",
     sharedWatchingDesc: "두 프로필을 합칩니다. 둘 중 한 사람이라도 끝까지 본 작품은 숨깁니다.",
     sharedWatchingPick: "합칠 두 프로필을 선택하세요.",
+    sharedMarkWatched: "각자의 프로필에도 본 작품으로 표시",
+    sharedMarkWatchedDesc: "여기서 끝까지 본 작품은 위에서 선택한 프로필에도 본 작품으로 표시됩니다.",
     selectProfile: "프로필 선택",
     sharedMemberReady: "준비됨",
     sharedNeedsLogin: "로그인 필요",

@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Ortak profil",
     sharedWatchingDesc: "İki profili birleştirir ve ikinizden birinin bitirdiklerini gizler.",
     sharedWatchingPick: "Birleştirilecek iki profili seçin.",
+    sharedMarkWatched: "Profillerinizde de izlendi olarak işaretle",
+    sharedMarkWatchedDesc: "Burada sonuna kadar izlediğiniz, yukarıda seçilen profillerde de izlendi olarak işaretlenir.",
     selectProfile: "Profil seç",
     sharedMemberReady: "Hazır",
     sharedNeedsLogin: "Giriş gerekli",

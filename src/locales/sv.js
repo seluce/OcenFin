@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Delad profil",
     sharedWatchingDesc: "Kombinerar två profiler och döljer det som någon av er redan har sett klart.",
     sharedWatchingPick: "Välj de två profilerna som ska kombineras.",
+    sharedMarkWatched: "Markera som sedd i era profiler",
+    sharedMarkWatchedDesc: "Det ni ser klart här markeras som sett även i profilerna som valts ovan.",
     selectProfile: "Välj profil",
     sharedMemberReady: "Klar",
     sharedNeedsLogin: "Inloggning krävs",

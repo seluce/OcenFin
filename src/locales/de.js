@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Gemeinsames Profil",
     sharedWatchingDesc: "Zwei Profile zusammenführen: blendet aus, was einer von euch schon zu Ende gesehen hat.",
     sharedWatchingPick: "Wähle die zwei Profile, die zusammengeführt werden.",
+    sharedMarkWatched: "In euren Profilen als gesehen markieren",
+    sharedMarkWatchedDesc: "Was ihr hier zu Ende seht, wird auch in den oben gewählten Profilen als gesehen markiert.",
     selectProfile: "Profil w\u00e4hlen",
     sharedMemberReady: "Bereit",
     sharedNeedsLogin: "Anmeldung n\u00f6tig",

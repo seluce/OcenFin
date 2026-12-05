@@ -35,6 +35,7 @@
     remoteCommand = null, // admin remote control (dashboard) (from App)
     onExit, onPrev, onNext, onSyncplay, onLibChanged,   // callback props (instead of events)
     onPlayState,          // reports the playback status to App (for the screensaver: paused → allowed)
+    onFinished,           // (item) — watched to the end, after the Stopped report (a shared profile's members, §208)
   } = $props();
 
   // May this profile manage collections? (Policy.EnableCollectionManagement comes with the login user.
@@ -1839,6 +1840,7 @@
   // been emptied, and bailing out on it would mean never telling the server where we stopped.
   async function reportPlaybackStopped(keepalive = false) {
     if (!playSessionId) return;
+    const ticks = positionTicks(), runtime = runtimeSeconds();
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing/Stopped`, {
         method: "POST",
@@ -1846,11 +1848,14 @@
         keepalive,
         body: JSON.stringify({
           ItemId: item.Id,
-          PositionTicks: positionTicks(),
+          PositionTicks: ticks,
           PlaySessionId: playSessionId
         })
       });
     } catch { }
+    // The server's own rule for "watched" (90 % by default; the outro reports the end) — App asks the server whether it
+    // agreed before it acts on it
+    if (runtime > 0 && ticks >= runtime * 9000000) onFinished?.(item);
   }
 
   // Save the current position immediately (even paused) — `keepalive` lets the request survive the app suspend/

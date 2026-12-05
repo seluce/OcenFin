@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Shared profile",
     sharedWatchingDesc: "Combine two profiles: hide what either of you has already finished.",
     sharedWatchingPick: "Choose the two profiles to combine.",
+    sharedMarkWatched: "Mark as watched in your profiles",
+    sharedMarkWatchedDesc: "What you finish watching here is also marked as watched in the profiles chosen above.",
     selectProfile: "Choose profile",
     sharedMemberReady: "Ready",
     sharedNeedsLogin: "Sign-in required",

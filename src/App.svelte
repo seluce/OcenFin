@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl } from './utils.js';
+  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -344,8 +344,9 @@
     libraryFilters   = asObject(p.libraryFilters); // remembered filters per library (Library checks each field)
     sharedProfile    = p.sharedProfile && Array.isArray(p.sharedProfile.members)
                        ? { enabled: !!p.sharedProfile.enabled,
-                           members: [p.sharedProfile.members[0] || null, p.sharedProfile.members[1] || null] }
-                       : { enabled: false, members: [] };
+                           members: [p.sharedProfile.members[0] || null, p.sharedProfile.members[1] || null],
+                           markWatched: p.sharedProfile.markWatched !== false }
+                       : { enabled: false, members: [], markWatched: true };
     librarySharedOn  = false;   // filter starts off per session
     partnersPlayedIds = null;
     partnersPlayedCache = {};   // partner cache belongs to the old session
@@ -552,7 +553,8 @@
   // ── Watch together ─────────────────────────────────────────────────────────
   // The logged-in (shared) profile references two other profiles. Their tokens
   // live in sharedTokens (jellyfin_shared_tokens_v1); here only ID + name are remembered.
-  let sharedProfile     = $state({ enabled: false, members: [] });  // members: [{ id, name }]
+  // markWatched: what is finished here gets the members' own watched mark too (§208)
+  let sharedProfile     = $state({ enabled: false, members: [], markWatched: true });  // members: [{ id, name }]
   // Set of item IDs watched by AT LEAST ONE member (a union — the loop below adds every member's
   // watched items to one Set). Library hides exactly these, which is the documented behaviour:
   // "hides movies or series that one of you has already seen", i.e. what is left is new to both.
@@ -1347,6 +1349,30 @@
     if (librarySharedOn) loadPartnersPlayedIds(currentLibrary?.Id);
     return 'ok';
   }
+  function toggleSharedMark() {
+    sharedProfile = { ...sharedProfile, markWatched: !sharedProfile.markWatched };
+    saveUserPrefs();
+  }
+
+  // Played to the end on the shared profile (the Player's onFinished). The server decides "watched" — read back, the
+  // Player's 90 % only says when to ask. Then the members get Jellyfin's own mark in their profiles (switch, on by
+  // default): their phone and PC know it, their Next Up goes on. Only ever set, never taken away (§208).
+  async function onPlayerFinished(it) {
+    if (!sharedReady || !it?.Id || !['Movie', 'Episode'].includes(it.Type)) return;
+    const user = activeUserId, members = sharedProfile.members.filter(m => m?.id && memberToken(m));
+    try {
+      const res = await fetch(`${session.serverUrl}/Items/${it.Id}?UserId=${user}`, { headers: authHeaders() });
+      const ud = res.ok ? (await res.json()).UserData : null;
+      if (!ud?.Played || activeUserId !== user) return;
+      // The card it was opened from shows it at once, "Für uns neu" leaves it out, "For you both" at its next refresh
+      for (const s of sharedSuggestions) if (s.Id === it.Id) s.UserData = ud;
+      if (currentDetailItem?.Id === it.Id) currentDetailItem.UserData = ud;
+      if (!sharedProfile.markWatched || !members.length) return;
+      const ok = await Promise.all(members.map(m => setPlayed(it.Id, m.id, true, memberToken(m))));
+      partnersPlayedCache = {};   // the members' watched lists changed
+      dlog('[Shared] finished', it.Name, '→ marked for', members.filter((m, i) => ok[i]).map(m => m.name).join(', ') || 'nobody');
+    } catch (e) { dlog('[Shared] finished — no mark:', e?.message); }
+  }
 
   function removeSharedMember(slot) {
     const members = [sharedProfile.members[0] || null, sharedProfile.members[1] || null];
@@ -1467,7 +1493,7 @@
 
   // Suggestions that match the SHARED preference and that no one has watched yet (§197).
   // Each member's WATCHED titles with their genres → genre weights (only genres ALL like) and the
-  // union of watched IDs; the first member's UNWATCHED titles are the pool, ranked by genre score.
+  // union of watched IDs; this profile's UNWATCHED titles are the pool (§208), ranked by genre score.
   // All of it in one go, side by side: the server filters (IsPlayed), so nobody's whole catalogue
   // travels any more — before, every member's full catalogue came with pictures and user data.
   async function loadSharedSuggestions() {
@@ -1480,21 +1506,22 @@
     const asked = sharedProfile.members.filter(m => m?.id && memberToken(m));
     // The whole address at every call, not pieced together in here: the api-audit reads only literal
     // addresses, and a parameter Jellyfin 13 drops must show up there (§197).
-    const ask = async (m, what, url) => {
-      const t0 = Date.now();
+    const ask = async (m, what, url) => {   // m null = this profile
+      const t0 = Date.now(), who = m?.name ?? selectedUser?.Name;
       try {
-        const res = await fetch(url, { headers: authHeaders(memberToken(m)) });
-        if (!res.ok) { dlog('[Shared]', what, m.name, '· HTTP', res.status); return null; }
+        const res = await fetch(url, { headers: authHeaders(m ? memberToken(m) : undefined) });
+        if (!res.ok) { dlog('[Shared]', what, who, '· HTTP', res.status); return null; }
         const items = (await res.json()).Items || [];
-        dlog('[Shared]', what, m.name, '→', items.length, 'titles ·', Date.now() - t0, 'ms');
+        dlog('[Shared]', what, who, '→', items.length, 'titles ·', Date.now() - t0, 'ms');
         return items;
       } catch { return null; }
     };
-    // The pool: the first member's unwatched titles, with the poster the card shows. Started ones
-    // stay in it on purpose. No user data — the row shows none of a member's progress anyway.
+    // The pool: THIS profile's unwatched titles, with the poster the card shows — what the two watched together here is
+    // out, and only what this profile may open is in (§208; it was the first member's). Started ones stay in it on
+    // purpose. No user data: the row shows no state; a mark made here writes Played in, see onResumeRefreshed.
     const [pool, ...watchedLists] = await Promise.all([
-      asked.length ? ask(asked[0], 'suggestion pool',
-        `${session.serverUrl}/Items?UserId=${asked[0].id}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=false` +
+      asked.length ? ask(null, 'suggestion pool',
+        `${session.serverUrl}/Items?UserId=${myUser}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=false` +
         `&Fields=Genres&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=false&Limit=100000&EnableTotalRecordCount=false`) : null,
       ...asked.map(m => ask(m, 'watched',
         `${session.serverUrl}/Items?UserId=${m.id}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=true` +
@@ -1540,7 +1567,7 @@
       .filter(x => x.score > 0)
       .sort((a, b) => b.score - a.score || (b.it.CommunityRating || 0) - (a.it.CommunityRating || 0))
       .slice(0, 12)   // uniform dashboard row length (ROW_LIMIT in Dashboard.svelte)
-      .map(x => ({ ...x.it, UserData: {} }));   // clear UserData → no progress bar of a member
+      .map(x => ({ ...x.it, UserData: {} }));
     sharedSugDoneKey = myKey;
     dlog('[Shared] suggestions:', sharedSuggestions.length);
   }
@@ -1651,6 +1678,7 @@
     // afresh; from any other page the home screen does at its next visit.
     if (away >= CONTENT_OLD_MS && appPhase === 'app') {
       dlog('[Lifecycle] back after', Math.round(away / 60000), 'min → content afresh');
+      sharedSuggestions = []; _loadedSugKey = null; sharedSugDoneKey = '';   // "For you both" too
       if (viewState === 'dashboard') { clearCache(); refocusView(); } else apiCache.dashboard = null;
     }
     hiddenSince = 0;
@@ -2793,7 +2821,13 @@
           <Dashboard
             {selectedUser} {apiCache} {reduceAnimations}
             {resumeStale}
-            onResumeRefreshed={() => resumeStale = false}
+            onResumeRefreshed={() => {
+              resumeStale = false;
+              // A title of "For you both" marked as watched (card menu, title page, played to the end) leaves the row
+              // HERE, in the home screen's own refresh, which hands focus to the neighbour (§208). Taken out at once,
+              // Back from its page found no card and fell to the banner.
+              if (sharedSuggestions.some(s => s.UserData?.Played)) sharedSuggestions = sharedSuggestions.filter(s => !s.UserData?.Played);
+            }}
             showHero={displaySettings.hero}
             paused={showScreensaver}
             dashboardBackdrop={displaySettings.dashboardBackdrop}
@@ -2835,6 +2869,7 @@
             publicUsers={users} {sharedProfile} {sharedTokens}
             clientAuthHeader={SHARED_QC_AUTH_HEADER}
             onSharedToggle={toggleSharedEnabled}
+            onSharedMarkToggle={toggleSharedMark}
             onSharedSetMember={setSharedMember}
             onSharedRemoveMember={removeSharedMember}
             onToggleSave={toggleCurrentUserSave}
@@ -2976,6 +3011,7 @@
           onNext={(payload) => handleNextEpisode(payload)}
           onPrev={(episode) => handlePrevEpisode(episode)}
           onSyncplay={openSyncPlay}
+          onFinished={onPlayerFinished}
         />
         {/await}
         </ViewBoundary>

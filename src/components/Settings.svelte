@@ -30,6 +30,7 @@
     sharedTokens        = {},      // own token store for watch together
     clientAuthHeader    = '',      // auth header without a user reference — watch together's Quick Connect (own DeviceId, App)
     onSharedToggle       = () => {},
+    onSharedMarkToggle   = () => {},
     onSharedSetMember    = async () => 'error',   // (slot, user, pw, presetToken)
                                                  //   → 'ok'|'needPassword'|'sameUser'|'offline'|'error'
     onSharedRemoveMember = () => {},
@@ -1256,6 +1257,10 @@
                 {/each}
               </div>
             </div>
+            <!-- Only once someone is chosen: it writes into THEIR profiles (§208) -->
+            {#if sharedSetUp}
+              {@render switchRow(i18n.t.sharedMarkWatched, i18n.t.sharedMarkWatchedDesc, sharedProfile.markWatched, onSharedMarkToggle, 'border-t border-gray-700')}
+            {/if}
           {/if}
         </div>
       {/if}

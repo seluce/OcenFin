@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Delt profil",
     sharedWatchingDesc: "Kombinerer to profiler og skjuler det en av dere allerede har sett ferdig.",
     sharedWatchingPick: "Velg de to profilene som skal kombineres.",
+    sharedMarkWatched: "Merk som sett i profilene deres",
+    sharedMarkWatchedDesc: "Det dere ser ferdig her, merkes også som sett i profilene valgt ovenfor.",
     selectProfile: "Velg profil",
     sharedMemberReady: "Klar",
     sharedNeedsLogin: "Innlogging kreves",

@@ -176,6 +176,8 @@ export default {
 
     // Settings — Security
     sharedWatching: "Perfil compartilhado",
+    sharedMarkWatched: "Marcar como assistido nos perfis de vocês",
+    sharedMarkWatchedDesc: "O que vocês terminarem de assistir aqui também fica marcado como assistido nos perfis escolhidos acima.",
     sharedNeedsLogin: "Login necessário",
     sharedQuickConnect: "Confirmar no outro celular",
     sharedInvalidChoice: "Este perfil não serve aqui: é o seu ou já foi escolhido.",

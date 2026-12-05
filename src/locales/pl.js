@@ -414,6 +414,8 @@ export default {
     sharedWatching: "Wspólny profil",
     sharedWatchingDesc: "Łączy dwa profile i ukrywa to, co któreś z was już ukończyło.",
     sharedWatchingPick: "Wybierz dwa profile do połączenia.",
+    sharedMarkWatched: "Oznaczaj jako obejrzane w waszych profilach",
+    sharedMarkWatchedDesc: "To, co tu obejrzycie do końca, zostanie oznaczone jako obejrzane także w profilach wybranych powyżej.",
     selectProfile: "Wybierz profil",
     sharedMemberReady: "Gotowy",
     sharedNeedsLogin: "Wymagane logowanie",
