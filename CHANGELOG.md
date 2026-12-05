@@ -25,6 +25,13 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Turn the watchlist into a playlist.** Editing the watchlist now offers to keep its titles as a playlist of their own
   and start afresh, or to clear it.
 
+### Changed
+
+- **Smoother side menu.** Opening and closing the menu now costs the TV far less work, and moving through its entries no
+  longer stutters.
+- **Instant highlight.** Buttons and list entries in the settings, the player and the dialogs now light up at once when you
+  move to them instead of fading in, which keeps every press light.
+
 ### Fixed
 
 - **Selection when a row empties.** Marking the only title of a home screen row as watched now moves the selection to the

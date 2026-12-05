@@ -265,7 +265,7 @@
       <button onclick={reset} aria-label={i18n.t.clearSearch} {@attach hint()}
         class="mr-4 shrink-0 w-14 h-14 rounded-full flex items-center justify-center text-gray-400
                hover:bg-gray-700 hover:text-white focus:bg-gray-700 focus:text-white
-               focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+               focus:outline-none focus:ring-4 focus:ring-white">
         <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/>
         </svg>
@@ -283,7 +283,7 @@
         {#each searchHistory as term (term)}
           <button onclick={() => useHistory(term)}
             class="max-w-[22rem] truncate bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-gray-300 focus:text-white
-                   px-6 py-3 rounded-full font-bold focus:outline-none focus:ring-4 focus:ring-blue-500 transition-all border border-gray-700">
+                   px-6 py-3 rounded-full font-bold focus:outline-none focus:ring-4 focus:ring-blue-500 border border-gray-700">
             {term}
           </button>
         {/each}
@@ -291,7 +291,7 @@
              last term (previously top right in the header, which you couldn't reach). -->
         <button onclick={clearHistory}
           class="flex items-center gap-2 bg-gray-800 hover:bg-red-900/80 focus:bg-red-900/80 text-gray-400 hover:text-red-200 focus:text-red-200
-                 px-6 py-3 rounded-full text-sm font-bold transition-all focus:outline-none focus:ring-4 focus:ring-red-500 border border-gray-700 shrink-0">
+                 px-6 py-3 rounded-full text-sm font-bold focus:outline-none focus:ring-4 focus:ring-red-500 border border-gray-700 shrink-0">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
           </svg>

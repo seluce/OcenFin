@@ -932,7 +932,7 @@
 {#snippet switchRow(label, desc, on, onclick, cls = '')}
   <button {onclick} aria-pressed={!!on}
     class="flex items-center justify-between gap-6 w-full p-6 {cls} hover:bg-gray-700 focus:bg-gray-700
-           focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+           focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
     <div>
       <span class="text-2xl text-white font-medium block">{label}</span>
       {#if desc}<span class="text-gray-400 mt-1 block text-sm">{desc}</span>{/if}
@@ -945,7 +945,7 @@
 {#snippet pinRow(label, desc, mode)}
   <button onclick={() => openPin(mode)} data-pin-row
     class="flex items-center justify-between w-full p-6 hover:bg-gray-700 focus:bg-gray-700
-           focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+           focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
     <div>
       <span class="text-2xl text-white font-medium block">{label}</span>
       <span class="text-gray-400 mt-1 block text-sm">{desc}</span>
@@ -991,7 +991,7 @@
     {#each categories as cat (cat.id)}
       <button onclick={() => activeCategory = cat.id}
         data-hbar-current={activeCategory === cat.id ? '' : null}
-        class="flex items-center gap-4 px-4 py-4 rounded-xl text-left font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+        class="flex items-center gap-4 px-4 py-4 rounded-xl text-left font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                {activeCategory === cat.id ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-800 focus:bg-gray-800'}">
         <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d={cat.icon}/>
@@ -1025,7 +1025,7 @@
         <!-- Language -->
         <button onclick={() => openModal('lang')}
           class="flex items-center justify-between w-full p-6 hover:bg-gray-700 focus:bg-gray-700
-                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
           <div>
             <span class="text-2xl text-white font-medium block">{i18n.t.language}</span>
             <span class="text-gray-400 mt-1 block text-sm">{i18n.t.languageDesc}</span>
@@ -1044,7 +1044,7 @@
           <div class="flex gap-3">
             {#each UI_SIZES as pct}
               <button onclick={() => setUiSize(pct)}
-                class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+                class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                        {displaySettings.uiSize === pct ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                 {percent.format(pct / 100)}
               </button>
@@ -1063,7 +1063,7 @@
           <div class="flex gap-3">
             {#each [['system', i18n.t.fontSystem, ''], ['arimo', 'Arimo', "'Arimo', sans-serif"], ['noto', 'Noto Sans', "'Noto Sans', sans-serif"]] as [val, label, fam]}
               <button onclick={() => setUiFont(val)}
-                class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+                class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                        {(displaySettings.uiFont || 'system') === val ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}"
                 style={fam ? `font-family: ${fam}` : ''}>
                 {label}
@@ -1084,7 +1084,7 @@
           <div class="flex gap-3 flex-wrap">
             {#each themeSwatches as sw}
               <button onclick={() => setTheme(sw.id)} aria-label={sw.label} {@attach hint()}
-                class="w-14 h-14 rounded-full focus:outline-none focus:ring-4 focus:ring-white transition-all
+                class="w-14 h-14 rounded-full focus:outline-none focus:ring-4 focus:ring-white transition-transform
                        {(displaySettings.theme || 'blue') === sw.id ? 'ring-4 ring-white scale-110' : 'hover:scale-105'}"
                 style="background-color: {sw.color}">
                 {#if (displaySettings.theme || 'blue') === sw.id}
@@ -1112,7 +1112,7 @@
           <div class="flex gap-3">
             {#each [['auto', i18n.t.clockAuto],['24h', i18n.t.clock24h],['12h', i18n.t.clock12h]] as [val, label]}
               <button onclick={() => setClockFormat(val)}
-                class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+                class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                        {(displaySettings.clockFormat || 'auto') === val ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                 {label}
               </button>
@@ -1183,7 +1183,7 @@
               <div class="flex gap-3">
                 {#each [[1, i18n.t.rowsOne],[2, i18n.t.rowsTwo]] as [val, label]}
                   <button onclick={() => setRecRows(val)}
-                    class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+                    class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                            {(displaySettings.recommendationRows || 1) === val ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                     {label}
                   </button>
@@ -1214,7 +1214,7 @@
               <div class="flex gap-3">
                 {#each [['both', i18n.t.themeMusicBoth], ['movies', i18n.t.movies], ['series', i18n.t.series]] as [key, label]}
                   <button onclick={() => setThemeScope(key)}
-                    class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+                    class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                            {(playbackPrefs.themeMusicScope || 'both') === key ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                     {label}
                   </button>
@@ -1227,11 +1227,11 @@
               <div class="flex items-center gap-3 shrink-0">
                 <button onclick={() => stepThemeVolume(-5)}
                   class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
-                         focus:outline-none focus:ring-4 focus:ring-white transition-all">&minus;</button>
+                         focus:outline-none focus:ring-4 focus:ring-white">&minus;</button>
                 <span class="text-lg font-bold text-gray-300 w-16 text-center tabular-nums">{playbackPrefs.themeMusicVolume ?? 40}&nbsp;%</span>
                 <button onclick={() => stepThemeVolume(5)}
                   class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
-                         focus:outline-none focus:ring-4 focus:ring-white transition-all">+</button>
+                         focus:outline-none focus:ring-4 focus:ring-white">+</button>
               </div>
             </div>
           {/if}
@@ -1321,7 +1321,7 @@
             </button>
             <!-- Choose icon -->
             <button onclick={() => openIconPicker(entry)} data-icon-btn={entry.id} aria-label={i18n.t.chooseIcon} {@attach hint()}
-              class="p-3 rounded-xl text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="p-3 rounded-xl text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white">
               <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d={entry.icon}/></svg>
             </button>
             <!-- Visibility -->
@@ -1331,7 +1331,7 @@
               </div>
             {:else}
               <button onclick={() => toggleHidden(entry)} aria-label={entry.hidden ? i18n.t.navShow : i18n.t.navHide} {@attach hint()}
-                class="p-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white transition-colors
+                class="p-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white
                        {entry.hidden ? 'text-gray-500 hover:text-white focus:text-white' : 'text-blue-400 hover:text-white focus:text-white'}">
                 {#if entry.hidden}
                   <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.243 4.243L9.88 9.88"/></svg>
@@ -1357,7 +1357,7 @@
             <div bind:this={iconGridEl} class="grid grid-cols-5 gap-3 max-h-[58vh] overflow-y-auto hide-scrollbar p-2">
               {#each NAV_ICON_KEYS as key}
                 <button onclick={() => pickIcon(key)} aria-label={key}
-                  class="aspect-square flex items-center justify-center rounded-xl bg-gray-700 hover:bg-gray-600 focus:bg-blue-600 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                  class="aspect-square flex items-center justify-center rounded-xl bg-gray-700 hover:bg-gray-600 focus:bg-blue-600 focus:outline-none focus:ring-4 focus:ring-white">
                   <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d={NAV_ICON_PALETTE[key]}/></svg>
                 </button>
               {/each}
@@ -1395,7 +1395,7 @@
           {#if i > 0}<div class="h-px bg-gray-700"></div>{/if}
           <button onclick={() => openRemoteAction(row.pref)} onfocus={i === remoteColorRows.length - 1 ? revealRemoteKeys : undefined}
             class="flex items-center justify-between w-full p-6 hover:bg-gray-700 focus:bg-gray-700
-                   focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+                   focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
             <span class="flex items-center gap-4">
               <span class="w-5 h-5 rounded-full shrink-0" style="background:{row.dot}"></span>
               <span class="text-2xl text-white font-medium">{row.label}</span>
@@ -1444,7 +1444,7 @@
             <div class="flex gap-3">
               {#each timeoutOptions as opt}
                 <button onclick={() => updateScreensaver({ timeout: opt.value })}
-                  class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+                  class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                          {screensaverSettings.timeout === opt.value ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                   {opt.label}
                 </button>
@@ -1459,7 +1459,7 @@
             <div class="flex gap-3">
               {#each [['clock', i18n.t.screensaverModeClock, i18n.t.screensaverModeClockDesc], ['art', i18n.t.screensaverModeArt, i18n.t.screensaverModeArtDesc]] as [val, label, desc]}
                 <button onclick={() => updateScreensaver({ mode: val })}
-                  class="flex-1 text-left p-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-white transition-all
+                  class="flex-1 text-left p-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-white
                          {screensaverSettings.mode === val ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                   <span class="block font-bold text-lg">{label}</span>
                   <span class="block text-sm mt-0.5 {screensaverSettings.mode === val ? 'text-white/80' : 'text-gray-400'}">{desc}</span>
@@ -1477,7 +1477,7 @@
               <div class="grid grid-cols-2 gap-3">
                 {#each [['random', i18n.t.screensaverArtRandom], ['favorites', i18n.t.screensaverArtFavorites], ['watched', i18n.t.screensaverArtWatched], ['unwatched', i18n.t.screensaverArtUnwatched]] as [val, label]}
                   <button onclick={() => updateScreensaver({ artSource: val })}
-                    class="py-3 rounded-xl font-bold text-base focus:outline-none focus:ring-4 focus:ring-white transition-all
+                    class="py-3 rounded-xl font-bold text-base focus:outline-none focus:ring-4 focus:ring-white
                            {screensaverSettings.artSource === val ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                     {label}
                   </button>
@@ -1491,7 +1491,7 @@
               <div class="flex gap-3">
                 {#each [[0.45, i18n.t.brightnessDim], [0.65, i18n.t.brightnessMedium], [0.85, i18n.t.brightnessBright]] as [val, label]}
                   <button onclick={() => updateScreensaver({ brightness: val })}
-                    class="flex-1 py-3 rounded-xl font-bold text-base focus:outline-none focus:ring-4 focus:ring-white transition-all
+                    class="flex-1 py-3 rounded-xl font-bold text-base focus:outline-none focus:ring-4 focus:ring-white
                            {screensaverSettings.brightness === val ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                     {label}
                   </button>
@@ -1505,7 +1505,7 @@
           <div class="h-px bg-gray-700"></div>
           <button onclick={() => { if (!isRepeatedEnter()) onPreviewScreensaver?.(); }}
             class="flex items-center justify-between w-full px-6 py-5 hover:bg-gray-700 focus:bg-gray-700
-                   focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left last:rounded-b-2xl">
+                   focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left last:rounded-b-2xl">
             <div>
               <span class="text-2xl text-white font-medium block">{i18n.t.screensaverPreview}</span>
               <span class="text-gray-400 mt-0.5 block text-sm">{i18n.t.screensaverPreviewDesc}</span>
@@ -1531,7 +1531,7 @@
         <!-- Default audio language -->
         <button onclick={() => openModal('audioLang')}
           class="flex items-center justify-between w-full p-6 hover:bg-gray-700 focus:bg-gray-700
-                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
           <span class="text-2xl text-white font-medium">{i18n.t.audioLanguage}</span>
           <span class="text-xl font-bold text-gray-300">{audioLangName}</span>
         </button>
@@ -1581,7 +1581,7 @@
             <div class="flex gap-3 mt-4">
               {#each [2, 3, 4] as n}
                 <button onclick={() => setStillWatchingEpisodes(n)}
-                  class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+                  class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                          {(playbackPrefs.stillWatchingEpisodes || 3) === n ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                   {plural('episodeCount', n)}
                 </button>
@@ -1605,7 +1605,7 @@
             <div class="flex gap-3">
               {#each steps as sec}
                 <button onclick={() => setSeek(key, sec)}
-                  class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+                  class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                          {displaySettings[key] === sec ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                   {sec}s
                 </button>
@@ -1649,7 +1649,7 @@
         <!-- Default subtitle: which track is chosen automatically -->
         <button onclick={() => openModal('subtitleLang')}
           class="flex items-center justify-between w-full p-6 hover:bg-gray-700 focus:bg-gray-700
-                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl">
+                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl">
           <span class="text-2xl text-white font-medium">{i18n.t.subtitleLanguage}</span>
           <span class="text-xl font-bold text-gray-300">{subtitleLangName}</span>
         </button>
@@ -1699,11 +1699,11 @@
                   <div class="flex items-center gap-3 shrink-0">
                     <button onclick={(e) => stepSubStyle(row, -row.step, e.currentTarget)}
                       class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
-                             focus:outline-none focus:ring-4 focus:ring-white transition-all">&minus;</button>
+                             focus:outline-none focus:ring-4 focus:ring-white">&minus;</button>
                     <span class="text-lg font-bold text-gray-300 w-16 text-center tabular-nums whitespace-nowrap">{row.labelOf(row.value)}</span>
                     <button onclick={(e) => stepSubStyle(row, row.step, e.currentTarget)}
                       class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
-                             focus:outline-none focus:ring-4 focus:ring-white transition-all">+</button>
+                             focus:outline-none focus:ring-4 focus:ring-white">+</button>
                   </div>
                 </div>
               {:else}
@@ -1712,7 +1712,7 @@
               <div class="flex gap-3">
                 {#each row.options as [val, label, fam]}
                   <button onclick={(e) => pickSubStyle(row, val, label, e.currentTarget)}
-                    class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white transition-all
+                    class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                            {row.value === val ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}"
                     style={fam ? `font-family: ${fam}` : ''}>
                     {label}
@@ -1769,11 +1769,11 @@
           </div>
           <div class="flex gap-3 shrink-0">
             <button onclick={openAvatarModal}
-              class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white">
               {i18n.t.customize}
             </button>
             <button onclick={saveProfileImage} disabled={!hasEditedAvatar}
-              class="px-6 py-3 rounded-xl font-bold text-base focus:outline-none focus:ring-4 focus:ring-white transition-colors
+              class="px-6 py-3 rounded-xl font-bold text-base focus:outline-none focus:ring-4 focus:ring-white
                      {avatarSaved ? 'bg-green-600 text-white' : 'bg-blue-600 text-white disabled:opacity-50'}">
               {avatarSaved ? i18n.t.saved : avatarSaving ? i18n.t.saving : i18n.t.save}
             </button>
@@ -1794,12 +1794,12 @@
             <!-- Toggle: recently watched titles ↔ symbols -->
             <div class="flex gap-2 bg-gray-900/60 p-1 rounded-xl">
               <button onclick={() => avatarTab = 'recent'}
-                class="flex-1 py-2.5 rounded-lg font-bold text-sm focus:outline-none focus:ring-4 focus:ring-white transition-colors
+                class="flex-1 py-2.5 rounded-lg font-bold text-sm focus:outline-none focus:ring-4 focus:ring-white
                        {avatarTab === 'recent' ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700'}">
                 {i18n.t.avatarTabRecent}
               </button>
               <button onclick={() => avatarTab = 'symbols'}
-                class="flex-1 py-2.5 rounded-lg font-bold text-sm focus:outline-none focus:ring-4 focus:ring-white transition-colors
+                class="flex-1 py-2.5 rounded-lg font-bold text-sm focus:outline-none focus:ring-4 focus:ring-white
                        {avatarTab === 'symbols' ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700'}">
                 {i18n.t.avatarTabSymbols}
               </button>
@@ -1826,7 +1826,7 @@
                 <div class="grid grid-cols-6 gap-3 max-h-[42vh] overflow-y-auto hide-scrollbar p-2 scroll-py-3 content-start">
                   {#each recentTitles as t (t.id)}
                     <button onclick={() => { avatarPoster = t; hasEditedAvatar = true; }} aria-label={t.name} {@attach hint()}
-                      class="aspect-square rounded-xl overflow-hidden focus:outline-none focus:ring-4 focus:ring-white transition-all
+                      class="aspect-square rounded-xl overflow-hidden focus:outline-none focus:ring-4 focus:ring-white
                              {avatarPoster?.id === t.id ? 'ring-4 ring-blue-500' : 'hover:opacity-80'}">
                       <img src={t.imageUrl} alt={t.name} class="w-full h-full object-cover" loading="lazy" decoding="async" />
                     </button>
@@ -1842,7 +1842,7 @@
                 <div class="grid grid-cols-6 gap-3 flex-1 max-h-[42vh] overflow-y-auto hide-scrollbar p-2 scroll-py-3 content-start">
                   {#each AVATAR_ICON_KEYS as key}
                     <button onclick={() => { avatarIcon = key; hasEditedAvatar = true; }} aria-label={key}
-                      class="aspect-square flex items-center justify-center rounded-xl focus:outline-none focus:ring-4 focus:ring-white transition-all
+                      class="aspect-square flex items-center justify-center rounded-xl focus:outline-none focus:ring-4 focus:ring-white
                              {effectiveIcon === key ? 'bg-blue-600' : 'bg-gray-700 hover:bg-gray-600'}">
                       <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d={AVATAR_ICONS[key]}/></svg>
                     </button>
@@ -1851,14 +1851,14 @@
                 <div class="grid grid-cols-2 gap-2.5 shrink-0 p-2 content-start">
                   {#each AVATAR_COLORS as color}
                     <button onclick={() => { avatarColor = color; hasEditedAvatar = true; }}
-                      class="w-10 h-10 rounded-full focus:outline-none focus:ring-4 focus:ring-white transition-all {effectiveColor === color ? 'ring-2 ring-white scale-110' : ''}"
+                      class="w-10 h-10 rounded-full focus:outline-none focus:ring-4 focus:ring-white transition-transform {effectiveColor === color ? 'ring-2 ring-white scale-110' : ''}"
                       style="background:{color}" aria-label={i18n.t.customize}></button>
                   {/each}
                 </div>
               </div>
             {/if}
             <button onclick={() => avatarModalOpen = false}
-              class="w-full py-3 rounded-xl font-bold text-base bg-blue-600 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="w-full py-3 rounded-xl font-bold text-base bg-blue-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
               {i18n.t.close}
             </button>
           </div>
@@ -1883,7 +1883,7 @@
         <!-- Change password -->
         <button onclick={() => openModal('password')}
           class="flex items-center justify-between w-full p-6 hover:bg-gray-700 focus:bg-gray-700
-                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
           <div>
             <span class="text-2xl text-white font-medium block">{i18n.t.changePassword}</span>
             <span class="text-gray-400 mt-1 block text-sm">{i18n.t.changePwDesc}</span>
@@ -1898,7 +1898,7 @@
         <!-- Quick Connect (authorize a device) -->
         <button onclick={() => openModal('quickConnect')}
           class="flex items-center justify-between w-full p-6 hover:bg-gray-700 focus:bg-gray-700
-                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+                 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
           <div>
             <span class="text-2xl text-white font-medium block">{i18n.t.quickConnect}</span>
             <span class="text-gray-400 mt-1 block text-sm">{i18n.t.qcDesc}</span>
@@ -1927,11 +1927,11 @@
               </div>
               <div class="flex gap-3 shrink-0">
                 <button onclick={() => openPin('change')} data-pin-row
-                  class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                  class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white">
                   {i18n.t.change}
                 </button>
                 <button onclick={() => openPin('remove')}
-                  class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                  class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white">
                   {i18n.t.remove}
                 </button>
               </div>
@@ -1939,7 +1939,7 @@
             <div class="h-px bg-gray-700"></div>
             <button onclick={() => openModal('pinKids')}
               class="flex items-center justify-between gap-6 w-full p-6 hover:bg-gray-700 focus:bg-gray-700
-                     focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left first:rounded-t-2xl last:rounded-b-2xl">
+                     focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
               <div class="min-w-0">
                 <span class="text-2xl text-white font-medium block">{i18n.t.pinKids}</span>
                 <span class="text-gray-400 mt-1 block text-sm">{kidNames || (limitedUsers.length ? i18n.t.pinKidsNoProfile : i18n.t.pinKidsNone)}</span>
@@ -2006,11 +2006,11 @@
           </div>
           <div class="flex gap-3 shrink-0">
             <button onclick={() => onSwitchUser?.()}
-              class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white">
               {i18n.t.switchUser}
             </button>
             <button onclick={() => onLogout?.()}
-              class="px-5 py-3 rounded-xl font-bold text-base bg-red-900/60 text-red-100 hover:bg-red-900 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="px-5 py-3 rounded-xl font-bold text-base bg-red-900/60 text-red-100 hover:bg-red-900 focus:outline-none focus:ring-4 focus:ring-white">
               {i18n.t.logout}
             </button>
           </div>
@@ -2034,7 +2034,7 @@
       <!-- Show log: in-app log viewer (no ares inspect needed) -->
       <button onclick={openLog}
         class="flex items-center justify-between w-full px-6 py-5 bg-gray-800/80 border border-gray-700 rounded-2xl
-               hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left">
+               hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left">
         <div class="pr-4">
           <span class="text-2xl text-white font-medium block">{i18n.t.logShow}</span>
           <span class="text-gray-400 mt-0.5 block text-sm">{i18n.t.logShowDesc}</span>
@@ -2045,7 +2045,7 @@
       <!-- Help / FAQ: QR to the wiki (scan with a phone) -->
       <button onclick={openWikiQr}
         class="flex items-center justify-between w-full px-6 py-5 bg-gray-800/80 border border-gray-700 rounded-2xl
-               hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-all text-left">
+               hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left">
         <div class="pr-4">
           <span class="text-2xl text-white font-medium block">{i18n.t.helpFaq}</span>
           <span class="text-gray-400 mt-0.5 block text-sm">{i18n.t.helpFaqHint}</span>
@@ -2059,7 +2059,7 @@
       <!-- TV (collapsed by default): panel capabilities (deviceInfo) + codec probe -->
       <div class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
         <button onclick={() => toggleStatus('tv')} onfocus={scrollGroupIntoView}
-          class="flex items-center justify-between w-full p-6 rounded-t-2xl {openStatus.tv ? '' : 'rounded-b-2xl'} hover:bg-gray-700/50 focus:bg-gray-700/50 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-colors text-left gap-4">
+          class="flex items-center justify-between w-full p-6 rounded-t-2xl {openStatus.tv ? '' : 'rounded-b-2xl'} hover:bg-gray-700/50 focus:bg-gray-700/50 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left gap-4">
           <span class="text-sm text-gray-300 uppercase tracking-wider font-bold flex items-center gap-3">
             <svg class="w-4 h-4 shrink-0 transition-transform {openStatus.tv ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             {i18n.t.statusTv}
@@ -2108,7 +2108,7 @@
       <!-- App & Server -->
       <div class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
         <button onclick={() => toggleStatus('runtime')} onfocus={scrollGroupIntoView}
-          class="flex items-center justify-between w-full p-6 rounded-t-2xl {openStatus.runtime ? '' : 'rounded-b-2xl'} hover:bg-gray-700/50 focus:bg-gray-700/50 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-colors text-left">
+          class="flex items-center justify-between w-full p-6 rounded-t-2xl {openStatus.runtime ? '' : 'rounded-b-2xl'} hover:bg-gray-700/50 focus:bg-gray-700/50 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left">
           <span class="text-sm text-gray-300 uppercase tracking-wider font-bold flex items-center gap-3">
             <svg class="w-4 h-4 shrink-0 transition-transform {openStatus.runtime ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             {i18n.t.statusGroupApp}
@@ -2137,7 +2137,7 @@
       <!-- Components — relevant when reporting playback/subtitle issues -->
       <div class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
         <button onclick={() => toggleStatus('components')} onfocus={scrollGroupIntoView}
-          class="flex items-center justify-between w-full p-6 rounded-t-2xl {openStatus.components ? '' : 'rounded-b-2xl'} hover:bg-gray-700/50 focus:bg-gray-700/50 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white transition-colors text-left">
+          class="flex items-center justify-between w-full p-6 rounded-t-2xl {openStatus.components ? '' : 'rounded-b-2xl'} hover:bg-gray-700/50 focus:bg-gray-700/50 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left">
           <span class="text-sm text-gray-300 uppercase tracking-wider font-bold flex items-center gap-3">
             <svg class="w-4 h-4 shrink-0 transition-transform {openStatus.components ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             {i18n.t.statusGroupComponents}
@@ -2184,13 +2184,13 @@
           <!-- not `disabled` while sending: a disabled button drops its focus; sendLog() guards instead -->
           <button onclick={sendLog}
             class="px-5 py-3 rounded-xl font-bold bg-blue-600 text-white
-                   focus:outline-none focus:ring-4 focus:ring-white transition-colors">{logSend?.state === 'sending' ? i18n.t.logSending : i18n.t.logSendButton}</button>
+                   focus:outline-none focus:ring-4 focus:ring-white">{logSend?.state === 'sending' ? i18n.t.logSending : i18n.t.logSendButton}</button>
           <button bind:this={qrBtnEl} onclick={showLogQr}
             class="px-5 py-3 rounded-xl font-bold bg-blue-600 text-white
-                   focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.logQrButton}</button>
+                   focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.logQrButton}</button>
           <button onclick={() => showLog = false} {@attach focusOnMount()}
             class="px-5 py-3 rounded-xl font-bold bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white
-                   focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.close}</button>
+                   focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.close}</button>
         </div>
       </div>
 
@@ -2207,7 +2207,7 @@
           <p class="text-gray-400 text-lg text-center max-w-md">{i18n.t.logQrHint}</p>
           <button onclick={hideQr} {@attach focusOnMount()}
             class="px-6 py-3 rounded-xl font-bold bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white
-                   focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.logBackToText}</button>
+                   focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.logBackToText}</button>
         </div>
       {:else}
         <pre bind:this={logEl} class="flex-1 min-h-0 overflow-auto hide-scrollbar bg-black/50 rounded-xl p-5 text-sm text-gray-300
@@ -2215,17 +2215,17 @@
         <div class="flex items-center justify-between gap-3 shrink-0">
           <div class="flex gap-3">
             <button onclick={() => scrollLog(-1)} aria-label="↑"
-              class="px-5 py-3 rounded-xl bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="px-5 py-3 rounded-xl bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
             </button>
             <button onclick={() => scrollLog(1)} aria-label="↓"
-              class="px-5 py-3 rounded-xl bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="px-5 py-3 rounded-xl bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
             </button>
           </div>
           <button onclick={clearLog}
             class="px-6 py-3 rounded-xl font-bold bg-red-900/40 hover:bg-red-900/70 focus:bg-red-900/70 text-red-100
-                   focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.clear}</button>
+                   focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.clear}</button>
         </div>
       {/if}
     </div>
@@ -2247,7 +2247,7 @@
       <p class="text-gray-400 text-lg max-w-md">{i18n.t.helpFaqHint}</p>
       <button onclick={() => showWikiQr = false} {@attach focusOnMount()}
         class="px-6 py-3 rounded-xl font-bold bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white
-               focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.close}</button>
+               focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.close}</button>
     </div>
   </Dialog>
 {/if}
@@ -2277,7 +2277,7 @@
           {#each UI_LANGUAGES as l (l.key)}
             <button onclick={() => setLanguage(l.key)}
               data-modal-current={i18n.lang === l.key ? '' : null}
-              class="w-full text-left px-5 py-3 text-xl font-bold whitespace-nowrap text-white rounded-xl transition-colors
+              class="w-full text-left px-5 py-3 text-xl font-bold whitespace-nowrap text-white rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-white
                      {i18n.lang === l.key ? 'bg-blue-600' : 'bg-gray-900 hover:bg-gray-700 focus:bg-gray-700'}">
               {l.flag}&nbsp; {l.name}
@@ -2291,7 +2291,7 @@
           <!-- Blue = the value in force, ring = focus (same rule as the language modal above). -->
           <button onclick={() => { picker.set(opt.key); closeModal(); }}
             data-modal-current={picker.value === opt.key ? '' : null}
-            class="w-full text-left {picker.grid ? 'px-5 py-3' : 'p-5'} text-xl font-bold text-white rounded-xl transition-colors
+            class="w-full text-left {picker.grid ? 'px-5 py-3' : 'p-5'} text-xl font-bold text-white rounded-xl
                    focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white
                    {picker.value === opt.key ? 'bg-blue-600' : 'bg-gray-900 hover:bg-gray-700 focus:bg-gray-700'}">
             {opt.name}
@@ -2327,7 +2327,7 @@
           <button type="button" onclick={() => showCurrentPw = !showCurrentPw}
             aria-label={showCurrentPw ? i18n.t.hidePassword : i18n.t.showPassword} {@attach hint()}
             class="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-white focus:text-white
-                   focus:outline-none focus:ring-2 focus:ring-white transition-colors">
+                   focus:outline-none focus:ring-2 focus:ring-white">
             {#if showCurrentPw}
               <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg>
             {:else}
@@ -2344,7 +2344,7 @@
           <button type="button" onclick={() => showNewPw = !showNewPw}
             aria-label={showNewPw ? i18n.t.hidePassword : i18n.t.showPassword} {@attach hint()}
             class="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-white focus:text-white
-                   focus:outline-none focus:ring-2 focus:ring-white transition-colors">
+                   focus:outline-none focus:ring-2 focus:ring-white">
             {#if showNewPw}
               <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg>
             {:else}
@@ -2386,7 +2386,7 @@
         <div class="flex flex-col gap-2 max-h-[42vh] overflow-y-auto hide-scrollbar">
           {#each pickableUsers(sharedPickerSlot) as u (u.Id)}
             <button onclick={() => chooseSharedUser(u)}
-              class="w-full text-left p-5 text-xl font-bold text-white rounded-xl transition-colors
+              class="w-full text-left p-5 text-xl font-bold text-white rounded-xl
                      bg-gray-900 hover:bg-blue-600 focus:bg-blue-600
                      focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white">
               {u.Name}
@@ -2401,13 +2401,13 @@
         <div class="h-px bg-gray-700"></div>
         <div class="flex flex-col gap-2">
           <button onclick={startSharedQuickConnect}
-            class="w-full text-left p-5 text-xl font-bold text-gray-300 rounded-xl transition-colors
+            class="w-full text-left p-5 text-xl font-bold text-gray-300 rounded-xl
                    bg-transparent border border-gray-600 hover:bg-gray-700 focus:bg-gray-700
                    focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white">
             {i18n.t.sharedQuickConnect}
           </button>
           <button onclick={openSharedManual}
-            class="w-full text-left p-5 text-xl font-bold text-gray-300 rounded-xl transition-colors
+            class="w-full text-left p-5 text-xl font-bold text-gray-300 rounded-xl
                    bg-transparent border border-gray-600 hover:bg-gray-700 focus:bg-gray-700
                    focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white">
             {i18n.t.manualLogin}

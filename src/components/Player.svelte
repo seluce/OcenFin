@@ -2573,11 +2573,11 @@
           : i18n.t.playbackErrorHint}</p>
         <div class="flex gap-4 mt-2">
           <button onclick={retryPlayback} {@attach focusOnMount()}
-            class="bg-white text-black font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200 transition-colors">
+            class="bg-white text-black font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
             {i18n.t.retry}
           </button>
           <button onclick={() => onExit?.()}
-            class="bg-gray-700 text-white font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600 transition-colors">
+            class="bg-gray-700 text-white font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.back}
           </button>
         </div>
@@ -2668,7 +2668,7 @@
         <button onclick={(e) => { e.stopPropagation(); controlOpener = e.currentTarget; onSyncplay?.(); }}
           aria-label={i18n.t.syncPlay} {@attach hint()}
           class="text-white/90 hover:text-blue-300 focus:text-white focus:bg-blue-600 rounded-lg p-2
-                 focus:outline-none focus:ring-2 focus:ring-white transition-colors">
+                 focus:outline-none focus:ring-2 focus:ring-white">
           <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z"/>
           </svg>
@@ -2732,7 +2732,7 @@
           {/if}
           <button onclick={(e) => { e.stopPropagation(); cycleTimeMode(); }}
             class="text-xl font-mono text-right tabular-nums cursor-pointer rounded-md px-2 py-1
-                   transition-colors hover:text-blue-300
+                   hover:text-blue-300
                    focus:text-white focus:bg-blue-600 focus:ring-2 focus:ring-white focus:outline-none">
             {rightTimeLabel}
           </button>
@@ -2817,7 +2817,7 @@
                Only visible when enabled AND an auto-advance is active (otherwise pointless). -->
           {#if playbackPrefs.sleepButton && autoAdvanceOn}
             <button onclick={(e) => { e.stopPropagation(); toggleStopAfter(); }} aria-label={isFilm(item) ? i18n.t.stopAfterFilm : i18n.t.stopAfterEpisode} {@attach hint()}
-              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
+              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
                      {stopAfterThis ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
               <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
@@ -2826,7 +2826,7 @@
           {/if}
           <!-- Favorite -->
           <button onclick={toggleFavorite} aria-label={isFavorite ? i18n.t.removeFavorite : i18n.t.addFavorite} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors {isFavorite ? 'text-red-500' : 'text-gray-400 hover:text-white focus:text-white'}">
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white {isFavorite ? 'text-red-500' : 'text-gray-400 hover:text-white focus:text-white'}">
             <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
             </svg>
@@ -2834,21 +2834,21 @@
 
           <!-- Add to playlist -->
           <button onclick={(e) => { e.stopPropagation(); openPicker('playlist'); }} aria-label={i18n.t.addToPlaylist} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors text-gray-400 hover:text-white focus:text-white">
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white text-gray-400 hover:text-white focus:text-white">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6h13M3 12h9m-9 6h9m4-3v6m3-3h-6"/></svg>
           </button>
 
           {#if canManageCollections}
           <!-- Add to collection -->
           <button onclick={(e) => { e.stopPropagation(); openPicker('collection'); }} aria-label={i18n.t.addToCollection} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors text-gray-400 hover:text-white focus:text-white">
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white text-gray-400 hover:text-white focus:text-white">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
           </button>
           {/if}
 
           <!-- AUDIO — icon only (replaces the gear) -->
           <button onclick={(e) => { e.stopPropagation(); openSettings('audio'); }} aria-label={i18n.t.audio} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
                    {showSettings && settingsTab === 'audio' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
@@ -2857,7 +2857,7 @@
 
           <!-- SUBTITLES — icon only -->
           <button onclick={(e) => { e.stopPropagation(); openSettings('subtitle'); }} aria-label={i18n.t.subtitles} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
                    {showSettings && settingsTab === 'subtitle' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/>
@@ -2868,7 +2868,7 @@
           <!-- PLAYBACK INFO — only when enabled in the settings -->
           {#if playbackPrefs.showPlaybackInfo}
             <button onclick={(e) => { e.stopPropagation(); toggleInfoOverlay(); }} aria-label={i18n.t.playbackInfo} {@attach hint()}
-              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
+              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
                      {showInfoOverlay ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
               <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="9"/>
@@ -2904,7 +2904,7 @@
             {#each audioMenu as stream (stream.Index)}
               {@const l = trackNames.get(stream.Index)}
               <button onclick={() => changeTrack('audio', stream.Index)}
-                class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white transition-colors
+                class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedAudioIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                 {l?.main}{#if l?.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}
               </button>
@@ -2913,7 +2913,7 @@
             {/each}
           {:else}
             <button onclick={() => changeTrack('subtitle', -1)}
-              class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white transition-colors
+              class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                      {selectedSubtitleIndex === -1 ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
               {i18n.t.subtitleOff}
             </button>
@@ -2921,7 +2921,7 @@
               {@const l = trackNames.get(stream.Index)}
               <button onclick={() => changeTrack('subtitle', stream.Index)}
                 onfocus={() => prefetchSubtitle(stream)} onmouseenter={() => prefetchSubtitle(stream)}
-                class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white transition-colors
+                class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedSubtitleIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                 {l?.main}{#if l?.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}
               </button>
@@ -2935,10 +2935,10 @@
               <span class="text-sm text-gray-300 font-medium">{i18n.t.subtitleOffset}</span>
               <div class="flex items-center gap-2">
                 <button onclick={() => adjustSubtitleOffset(-0.5)} aria-label={formatOffset(-0.5)}
-                  class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700 transition-colors">−</button>
+                  class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700">−</button>
                 <span class="text-sm font-mono text-white w-16 text-center tabular-nums">{formatOffset(subtitleOffset)}</span>
                 <button onclick={() => adjustSubtitleOffset(0.5)} aria-label={formatOffset(0.5)}
-                  class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700 transition-colors">+</button>
+                  class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700">+</button>
               </div>
             </div>
           {/if}
@@ -3007,13 +3007,13 @@
         <div class="flex gap-3">
           <button onclick={() => goToNextEpisode(true)} {@attach focusOnMount()}
             class="flex-1 bg-white text-black font-bold text-lg py-3 rounded-lg flex items-center justify-center gap-2
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200 transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
             <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             {i18n.t.playNow}
           </button>
           <button onclick={cancelCountdown}
             class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-lg
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600 transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.cancel}
           </button>
         </div>
@@ -3040,13 +3040,13 @@
         <div class="flex gap-3">
           <button onclick={() => goToNextEpisode(true, upNext)} {@attach focusOnMount()}
             class="flex-1 bg-white text-black font-bold text-lg py-3 rounded-lg flex items-center justify-center gap-2
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200 transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
             <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             {i18n.t.playNow}
           </button>
           <button onclick={() => outroDismissed = true}
             class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-lg
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600 transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.cancel}
           </button>
         </div>
@@ -3068,7 +3068,7 @@
         <h2 class="text-3xl font-bold text-white">{i18n.t.stillWatching}</h2>
         <button onclick={resumeFromStillWatching} {@attach focusOnMount()}
           class="bg-white text-black font-bold text-xl px-10 py-4 rounded-xl flex items-center gap-3
-                 focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200 transition-colors">
+                 focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
           <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           {i18n.t.continueWatching}
         </button>

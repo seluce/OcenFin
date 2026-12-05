@@ -146,7 +146,7 @@
 {#snippet entry(onclick, label, d, { tint = 'text-gray-400', solid = false, filled = false, busy = false, focus = false } = {})}
   <button {onclick} {@attach focus}
     class="flex items-center gap-4 px-4 py-3.5 rounded-xl text-left text-white text-lg
-           hover:bg-white/10 focus:bg-white/15 focus:outline-none transition-colors {busy ? 'opacity-60' : ''}">
+           hover:bg-white/10 focus:bg-white/15 focus:outline-none {busy ? 'opacity-60' : ''}">
     <svg class="w-6 h-6 shrink-0 {tint}" fill={solid || filled ? 'currentColor' : 'none'} stroke={solid ? 'none' : 'currentColor'} stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
       <path stroke-linecap="round" stroke-linejoin="round" {d}/>
     </svg>

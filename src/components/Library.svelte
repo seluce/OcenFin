@@ -1013,7 +1013,7 @@
     <div class="flex gap-3 mb-6 px-2 py-3 overflow-x-auto hide-scrollbar">
       <button onclick={() => toggleFilter('isFavorite')}
         class="shrink-0 flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap
-               focus:outline-none focus:ring-4 focus:ring-white transition-all focus:scale-105
+               focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105
                {activeFilters.isFavorite ? 'bg-red-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}">
         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
         {i18n.t.filterFavorites}
@@ -1021,7 +1021,7 @@
       {#each sortOptions as opt}
         <button onclick={() => setSort(opt)}
           class="shrink-0 flex items-center gap-1.5 px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap
-                 focus:outline-none focus:ring-4 focus:ring-white transition-all focus:scale-105
+                 focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105
                  {currentSort.by === opt.by ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}">
           {i18n.t[opt.key]}
           {#if currentSort.by === opt.by && opt.by !== 'Random'}
@@ -1186,7 +1186,7 @@
           <div class="flex flex-wrap gap-3">
             {#each [['isFavorite', i18n.t.filterFavorites],['isNotPlayed', i18n.t.filterUnplayed],['isPlayed', i18n.t.filterPlayed]] as [key, label]}
               <button onclick={() => toggleFilter(key)}
-                class="px-5 py-2 rounded-full font-bold text-lg border-2 transition-all focus:outline-none focus:ring-4 focus:ring-white
+                class="px-5 py-2 rounded-full font-bold text-lg border-2 focus:outline-none focus:ring-4 focus:ring-white
                        {activeFilters[key] ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-900 border-gray-700 text-gray-400 hover:bg-gray-700 hover:text-white'}">
                 {label}
               </button>
@@ -1202,7 +1202,7 @@
               <div class="flex flex-wrap gap-3">
                 {#each row as group (group.key)}
                   <button onclick={() => toggleRating(group)}
-                    class="min-w-[4.5rem] px-5 py-2 rounded-full font-bold text-lg tabular-nums border-2 transition-all focus:outline-none focus:ring-4 focus:ring-white
+                    class="min-w-[4.5rem] px-5 py-2 rounded-full font-bold text-lg tabular-nums border-2 focus:outline-none focus:ring-4 focus:ring-white
                            {ratingSelected(group) ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-900 border-gray-700 text-gray-400 hover:bg-gray-700 hover:text-white'}">
                     {group.label}
                   </button>
@@ -1219,7 +1219,7 @@
               <div class="flex flex-wrap gap-3">
                 {#each groups as group (group.label)}
                   <button onclick={() => toggleLanguage(kind, group)}
-                    class="px-5 py-2 rounded-full font-bold text-lg border-2 transition-all focus:outline-none focus:ring-4 focus:ring-white
+                    class="px-5 py-2 rounded-full font-bold text-lg border-2 focus:outline-none focus:ring-4 focus:ring-white
                            {langSelected(sel, group) ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-900 border-gray-700 text-gray-400 hover:bg-gray-700 hover:text-white'}">
                     {group.label}
                   </button>
@@ -1235,7 +1235,7 @@
             <div class="flex flex-wrap gap-3">
               {#each availableGenres as genre (genre)}
                 <button onclick={() => toggleGenre(genre.Name)}
-                  class="px-5 py-2 rounded-full font-bold text-lg border-2 transition-all focus:outline-none focus:ring-4 focus:ring-white
+                  class="px-5 py-2 rounded-full font-bold text-lg border-2 focus:outline-none focus:ring-4 focus:ring-white
                          {selectedGenres.includes(genre.Name) ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-900 border-gray-700 text-gray-400 hover:bg-gray-700 hover:text-white'}">
                   {genre.Name}
                 </button>
@@ -1256,7 +1256,7 @@
         {/if}
         <button onclick={closeFilterMenu} bind:this={filterDoneBtn}
           class="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold text-xl py-5 rounded-xl
-                 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                 focus:outline-none focus:ring-4 focus:ring-white">
           {i18n.t.filterClose}
         </button>
       </div>

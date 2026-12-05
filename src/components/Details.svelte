@@ -1681,7 +1681,7 @@
       {@attach focusOnMount()}
       aria-label={i18n.t.close}
       class="absolute top-6 right-8 z-10 text-white/80 hover:text-white focus:text-white
-             bg-black/50 rounded-full p-3 focus:outline-none focus:ring-4 focus:ring-white transition-colors"
+             bg-black/50 rounded-full p-3 focus:outline-none focus:ring-4 focus:ring-white"
     >
       <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>

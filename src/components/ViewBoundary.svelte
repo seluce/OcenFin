@@ -42,12 +42,12 @@
         <p class="text-gray-400">{i18n.t.viewFailedDesc.replace('{where}', `${i18n.t.settings} › ${i18n.t.statusSection}`)}</p>
         <div class="flex gap-4 mt-2">
           <button onclick={retry} {@attach focusOnMount()}
-            class="bg-white text-black font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200 transition-colors">
+            class="bg-white text-black font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
             {i18n.t.retry}
           </button>
           {#if onBack}
             <button onclick={() => onBack()}
-              class="bg-gray-700 text-white font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600 transition-colors">
+              class="bg-gray-700 text-white font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
               {i18n.t.back}
             </button>
           {/if}

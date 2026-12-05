@@ -41,14 +41,14 @@
       </div>
       <button onclick={() => onLeave?.()} {@attach focusOnMount()}
         class="w-full bg-red-800 hover:bg-red-700 focus:bg-red-700 text-white font-bold text-xl py-4 rounded-xl
-               focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+               focus:outline-none focus:ring-4 focus:ring-white">
         {i18n.t.leaveGroup}
       </button>
     {:else}
       <!-- Not in a group: create or join -->
       <button onclick={() => onCreate?.()} {@attach focusOnMount()}
         class="w-full bg-blue-600 text-white font-bold text-xl py-4 rounded-xl
-               focus:outline-none focus:ring-4 focus:ring-white transition-colors flex items-center justify-center gap-3">
+               focus:outline-none focus:ring-4 focus:ring-white flex items-center justify-center gap-3">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
         </svg>
@@ -71,7 +71,7 @@
               </div>
               <button onclick={() => onJoin?.(g.GroupId)}
                 class="shrink-0 bg-gray-700 hover:bg-blue-600 focus:bg-blue-600 text-white font-bold px-6 py-2.5 rounded-lg
-                       focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.joinGroup}</button>
+                       focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.joinGroup}</button>
             </div>
           {/each}
         {:else}
@@ -84,7 +84,7 @@
 
     <button onclick={() => onClose?.()}
       class="w-full bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-gray-300 font-bold py-3 rounded-xl
-             focus:outline-none focus:ring-4 focus:ring-white transition-colors mt-2">
+             focus:outline-none focus:ring-4 focus:ring-white mt-2">
       {i18n.t.close}
     </button>
   </div>

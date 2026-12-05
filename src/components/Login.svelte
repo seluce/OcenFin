@@ -483,7 +483,7 @@
                 {@attach focusOnMount(i === 0)}
                 class="flex-1 flex items-center justify-between p-5 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
                        border border-gray-600 hover:border-blue-500 focus:border-blue-500
-                       rounded-xl text-left focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                       rounded-xl text-left focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <div class="overflow-hidden">
                   <span class="text-xl font-bold text-white block truncate">{server.name}</span>
@@ -502,7 +502,7 @@
                 onclick={() => removeServer(server.id)}
                 data-remove-server={server.id}
                 aria-label={i18n.t.remove} {@attach hint()}
-                class="p-3 text-gray-600 hover:text-red-400 focus:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-500 rounded-lg transition-colors"
+                class="p-3 text-gray-600 hover:text-red-400 focus:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-500 rounded-lg"
               >
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
@@ -527,14 +527,14 @@
               onclick={() => pendingServer && connectToServer(pendingServer)}
               {@attach focusOnMount()}
               class="flex-1 bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white font-bold py-3 rounded-lg
-                     focus:outline-none focus:ring-2 focus:ring-white transition-colors"
+                     focus:outline-none focus:ring-2 focus:ring-white"
             >
               {i18n.t.serverRetry}
             </button>
             <button
               onclick={backToServerList}
               class="flex-1 bg-transparent border border-gray-600 hover:bg-gray-800 focus:bg-gray-800 text-gray-300 font-bold py-3 rounded-lg
-                     focus:outline-none focus:ring-2 focus:ring-white transition-colors"
+                     focus:outline-none focus:ring-2 focus:ring-white"
             >
               {i18n.t.backToServers}
             </button>
@@ -560,7 +560,7 @@
         bind:this={addServerBtn}
         {@attach focusOnMount(savedServers.length === 0)}
         onclick={() => { showAddServer = !showAddServer; if (showAddServer) discoverJellyfinServers(); }}
-        class="w-full flex items-center justify-center gap-3 py-4 rounded-xl border-2 transition-all
+        class="w-full flex items-center justify-center gap-3 py-4 rounded-xl border-2
                focus:outline-none focus:ring-4 focus:ring-blue-300 font-bold text-lg
                {showAddServer ? 'bg-gray-800 border-blue-600 text-blue-400' : 'bg-transparent border-gray-700 text-gray-400 hover:border-blue-500 hover:text-blue-400'}"
       >
@@ -578,7 +578,7 @@
             onclick={discoverJellyfinServers}
             disabled={isDiscovering}
             class="w-full flex items-center justify-center gap-3 bg-blue-600 disabled:bg-blue-900
-                   text-white font-bold text-lg py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-300 transition-colors"
+                   text-white font-bold text-lg py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-300"
           >
             {#if isDiscovering}
               <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
@@ -599,7 +599,7 @@
                 <button
                   onclick={() => addAndConnectServer(d.url)}
                   class="flex items-center justify-between p-4 bg-gray-900 hover:bg-gray-700 focus:bg-gray-700
-                         border border-gray-600 hover:border-blue-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-left"
+                         border border-gray-600 hover:border-blue-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-left"
                 >
                   <div>
                     <span class="text-lg font-bold text-white block">{d.name}</span>
@@ -639,7 +639,7 @@
               onclick={() => addAndConnectServer(newServerUrl)}
               disabled={!newServerUrl.trim() || isConnecting}
               class="bg-gray-700 hover:bg-gray-600 disabled:opacity-40 text-white font-bold px-6 rounded-xl
-                     focus:outline-none focus:ring-4 focus:ring-white transition-colors"
+                     focus:outline-none focus:ring-4 focus:ring-white"
             >
               {isConnecting ? '…' : 'OK'}
             </button>
@@ -673,7 +673,7 @@
           <QuickConnectPanel code={qcCode} qrSvg={qcQrSvg} class="mb-8" />
           <button onclick={cancelQuickConnect} {@attach focusOnMount()}
             class="w-full bg-gray-700 hover:bg-gray-600 text-gray-300 font-bold py-4 rounded-xl
-                   focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white">
             {i18n.t.cancel}
           </button>
         </div>
@@ -698,13 +698,13 @@
           <!-- Alternative: Quick Connect (if the password shouldn't be saved/typed) -->
           <button onclick={startQuickConnect}
             class="w-full flex items-center justify-center gap-2 bg-gray-700 hover:bg-gray-600 text-gray-200 font-bold text-lg py-3.5 rounded-xl mb-4
-                   focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
             {i18n.t.quickConnect}
           </button>
           <button onclick={closePasswordForm}
             class="w-full bg-gray-700/50 hover:bg-gray-600 text-gray-300 hover:text-white font-bold text-lg py-3.5 rounded-xl
-                   focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white">
             {i18n.t.back}
           </button>
           {#if loginError}<p class="text-red-400 mt-4 font-semibold">{loginError}</p>{/if}
@@ -741,7 +741,7 @@
           </button>
           <button onclick={() => showManualLogin = false}
             class="w-full bg-gray-700/50 hover:bg-gray-600 text-gray-300 hover:text-white font-bold text-lg py-3.5 rounded-xl
-                   focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white">
             {i18n.t.back}
           </button>
           {#if loginError}<p class="text-red-400 mt-4 font-semibold">{loginError}</p>{/if}
@@ -796,7 +796,7 @@
             onclick={() => { showManualLogin = true; loginError = ''; }}
             class="flex items-center gap-3 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
                    border border-gray-700 hover:border-gray-500 text-gray-300 hover:text-white
-                   font-bold text-lg px-8 py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-white transition-all"
+                   font-bold text-lg px-8 py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-white"
           >
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
@@ -808,7 +808,7 @@
             onclick={startQuickConnect}
             class="flex items-center gap-3 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
                    border border-gray-700 hover:border-blue-500 text-gray-300 hover:text-blue-300
-                   font-bold text-lg px-8 py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-500 transition-all"
+                   font-bold text-lg px-8 py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-500"
           >
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
@@ -821,7 +821,7 @@
         <button
           onclick={onSwitchServer}
           class="text-gray-400 hover:text-white focus:text-white focus:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-white
-                 text-lg font-medium mt-2 px-5 py-2 rounded-lg transition-colors"
+                 text-lg font-medium mt-2 px-5 py-2 rounded-lg"
         >
           ← {i18n.t.switchServer}
         </button>

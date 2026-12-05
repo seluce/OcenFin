@@ -82,14 +82,14 @@
       </div>
       <button onclick={() => onClose?.()}
         class="shrink-0 px-5 py-3 rounded-xl font-bold bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white
-               focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.close}</button>
+               focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.close}</button>
     </div>
 
     <!-- Language: the app's own languages; the search runs again on every pick -->
     <div class="flex flex-wrap gap-2">
       {#each LANGUAGES as l (l.key)}
         <button onclick={() => search(l.key)} {@attach focusOnMount(l.key === lang)}
-          class="px-4 py-2 rounded-lg text-sm font-bold focus:outline-none focus:ring-2 focus:ring-white transition-colors
+          class="px-4 py-2 rounded-lg text-sm font-bold focus:outline-none focus:ring-2 focus:ring-white
                  {l.key === lang ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
           {l.name}
         </button>

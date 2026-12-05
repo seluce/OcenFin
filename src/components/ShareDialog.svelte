@@ -28,7 +28,7 @@
       <h2 class="text-3xl text-white font-bold">{i18n.t.share}</h2>
       <button onclick={onClose} {@attach focusOnMount()}
         class="px-5 py-3 rounded-xl font-bold bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white
-               focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.close}</button>
+               focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.close}</button>
     </div>
     {#if svg}
       <div class="rounded-xl bg-white p-3 [&>svg]:block [&>svg]:w-full [&>svg]:h-full"
