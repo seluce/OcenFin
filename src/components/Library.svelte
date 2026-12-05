@@ -303,6 +303,9 @@
     sharedWatchMode = !sharedWatchMode;
     onSharedWatchToggle?.(sharedWatchMode);
   }
+  // Titles left out can leave a page that does not fill the screen: nothing scrolls then, so nothing asked for the next
+  // one — the list stood at what the first 75 titles had left, or said there was nothing (§207).
+  $effect(() => { if (sharedWatchMode && visibleLibraryItems && libraryScrollContainer?.clientHeight) untrack(handleLibraryScroll); });
 
   // ── View cache (own LRU, at most 5 libraries) ──────────────
   const MAX_CACHED_VIEWS = 5;
@@ -561,12 +564,13 @@
 
   // Index of the first title of a letter in the (filtered) full list – via a count query.
   async function letterStartIndex(libraryId, letter) {
-    if (!letter || letter === '#') return 0;
+    const up = currentSort.order === 'Ascending';
+    if (!letter || (letter === '#' && up)) return 0;
     let q;
-    if (currentSort.order === 'Ascending') {
+    if (up) {
       q = `&NameLessThan=${encodeURIComponent(letter)}`;
     } else {
-      const next = String.fromCharCode(letter.charCodeAt(0) + 1);
+      const next = letter === '#' ? 'A' : String.fromCharCode(letter.charCodeAt(0) + 1);   // Z–A: the digits come last
       q = `&NameStartsWithOrGreater=${encodeURIComponent(next)}`;
     }
     const url = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${libraryId}&Limit=1&StartIndex=0${q}${getFilterQuery()}`;
@@ -806,7 +810,7 @@
         if (kids[mid].getBoundingClientRect().bottom > 150) { idx = mid; hi = mid - 1; }
         else lo = mid + 1;
       }
-      const item = idx >= 0 ? currentItems[idx] : null;
+      const item = idx >= 0 ? visibleLibraryItems[idx] : null;
       if (item) {
         // ?? '' rather than a bare [0]: this runs on every scroll settle, and a title without a
         // usable name would throw inside the timeout on each one.
@@ -1084,7 +1088,7 @@
       {/if}
     </div>
 
-    {#if sharedWatchMode && !isLoading && currentItems.length > 0 && visibleLibraryItems.length === 0}
+    {#if sharedWatchMode && !isLoading && currentItems.length > 0 && visibleLibraryItems.length === 0 && firstLoadedIndex + currentItems.length >= totalLibraryItems}
       <div class="text-center text-gray-400 py-24 text-lg">{i18n.t.watchTogetherEmpty}</div>
     {/if}
     {#if loadFailed}
@@ -1096,7 +1100,7 @@
         </button>
       </div>
     <!-- Empty state: empty library or 0 hits due to active filters — instead of a mute empty grid -->
-    {:else if !isLoading && currentItems.length === 0}
+    {:else if !isLoading && currentItems.length === 0 && !firstLoadedIndex}
       <div class="flex flex-col items-center justify-center py-24 text-center">
         <!-- The funnel only when a filter emptied it; an empty library shows its own icon (sidebar, home tile). -->
         <svg class="w-16 h-16 text-gray-700 mb-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d={hasFilters ? FUNNEL_ICON : libraryIcon(library, displaySettings.navIcons)}/></svg>

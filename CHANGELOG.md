@@ -17,6 +17,17 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **Selection when a row empties.** Marking the only title of a home screen row as watched now moves the selection to the
   next row instead of up to the banner.
+- **Buttons dead in the end credits.** After dismissing the next episode or film, OK and the up and down keys did
+  nothing until the end.
+- **Joining a SyncPlay group.** Joining a group that was already playing now opens its film or episode.
+- **Shared profile in the library.** "New for us" stopped after the first few titles; it now shows all of them.
+- **Text subtitles.** Characters such as "&" were shown as code, and a long caption hid the dialogue spoken under it.
+- **Play on this device.** A title sent from another Jellyfin app now starts where that app says, and adding to the queue
+  no longer interrupts what is playing.
+- **Watched marks.** Marking a series, season or episode as watched on its page now updates the episodes below and the
+  Play button at once.
+- **Home screen up to date.** A film you have just finished appears in Recently Watched at once, and after an hour or
+  more in the background the home screen loads afresh.
 
 ### Internal
 

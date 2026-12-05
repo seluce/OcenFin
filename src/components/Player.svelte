@@ -398,7 +398,9 @@
   // and the 'play' event (attachSource calls play() before the metadata) flushes a Progress report
   // right then. With 0 that report wiped the server's resume point on every resumed start, and Back
   // during the spinner sent Stopped at 0 — the title lost its place and left Continue watching.
-  let lastPosition = startTicks / 10000000;   // seconds
+  // The point that was LEFT, not startTicks: that one starts 10 s earlier, and every start given up during the spinner
+  // moved the resume point back by them (§207).
+  let lastPosition = untrack(() => item.UserData?.PlaybackPositionTicks || 0) / 10000000;   // seconds
   let sourceLive   = false;
 
   // Moving on FROM the outro means the episode is finished — even though the player deliberately
@@ -834,7 +836,7 @@
   // Render external text subtitles ourselves: fetch the VTT (Jellyfin allows CORS) and
   // parse it instead of setting a <track>. A cross-origin <track> is blocked by the browser,
   // and webOS renders native cues unreliably anyway. This way we have full control.
-  let subtitleCues = $state([]);           // [{ start, end, text }] in seconds
+  let subtitleCues = $state.raw([]);       // [{ start, end, text }] in seconds
   // Subtitle offset: applies to ALL THREE render paths — our own text overlay (VTT/SRT/ASS-to-VTT),
   // ASS via libass (JASSUB), and graphic tracks (PGS/VobSub) via libbitsub. Each shifts natively, so
   // no overlay is ever rebuilt: JASSUB and libbitsub read their timeOffset on every frame.
@@ -1220,6 +1222,10 @@
     if (p.length === 2) return (+p[0]) * 60 + parseFloat(p[1]);
     return parseFloat(t);
   }
+  // "Tom &amp; Jerry": the server escapes the text when it writes the VTT, tags it does not know (<font face=…>) included —
+  // so decoded first, tags out after. A <textarea> decodes and reads no tags itself.
+  const entityBox = document.createElement('textarea');
+  const unescapeText = (s) => s.includes('&') ? (entityBox.innerHTML = s, entityBox.value) : s;
   function parseVtt(text) {
     const cues = [];
     const blocks = text.replace(/\r/g, '').split('\n\n');
@@ -1230,30 +1236,21 @@
       const times = lines[tlIdx].split('-->');
       const start = parseVttTime(times[0].trim().split(/\s+/)[0]);
       const end   = parseVttTime(times[1].trim().split(/\s+/)[0]);
-      const txt = lines.slice(tlIdx + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+      const txt = unescapeText(lines.slice(tlIdx + 1).join('\n')).replace(/<[^<>]+>/g, '').trim();
       if (txt && !isNaN(start) && !isNaN(end)) cues.push({ start, end, text: txt });
     }
     return cues;
   }
 
-  // Derive the active cue from the current time (reactive, follows currentTime). Cues are
-  // start-sorted (enforced in applyExternalSubtitleIfNeeded), so a monotonic cursor finds the
-  // cue in O(1) per tick — the old find() re-scanned the whole array on every timeupdate,
-  // walking ALL cues during dialogue gaps and near the end of long films. The cursor is a
-  // plain let, not state: it only memoizes where the last lookup ended, and both loops
-  // re-validate against the actual time, so seeks in either direction and a swapped cue
-  // array simply walk it back to the right place.
-  let _cueCursor = 0;
+  // What is on screen at the current time: cues may overlap — a translated sign under a line of dialogue —, so all that
+  // run, each text once, the last three at most (karaoke turned into plain text runs dozens). Sorted by start.
   let currentSubtitleText = $derived.by(() => {
-    const cues = subtitleCues;
-    if (!cues.length) return '';
-    const t = currentTime - subtitleOffset;
-    let i = Math.min(_cueCursor, cues.length - 1);
-    while (i > 0 && t < cues[i].start) i--;              // backward seek → walk back
-    while (i < cues.length && t > cues[i].end) i++;      // playback advanced → skip ended cues
-    _cueCursor = Math.min(i, cues.length - 1);
-    const c = cues[i];
-    return c && t >= c.start && t <= c.end ? c.text : '';
+    const t = currentTime - subtitleOffset, on = new Set();
+    for (const c of subtitleCues) {
+      if (c.start > t) break;
+      if (t < c.end) on.add(c.text);
+    }
+    return [...on].slice(-3).join('\n');
   });
 
   async function applyExternalSubtitleIfNeeded(index, ms) {
@@ -1273,9 +1270,14 @@
       if (!res.ok || myToken !== subtitleFetchToken) return;   // superseded or error
       const text = await res.text();
       if (myToken !== subtitleFetchToken) return;
-      // Start-sorted: parseVtt keeps file order (chronological for every sane VTT), but the
-      // cue-cursor lookup RELIES on the order, so make it a guarantee instead of a hope.
-      subtitleCues = parseVtt(text).sort((a, b) => a.start - b.start);
+      // Start-sorted: parseVtt keeps file order, and the lookup relies on it. A cue that reaches a moment into the next
+      // is careless timing, not two lines at once — it ends there.
+      const cues = parseVtt(text).sort((a, b) => a.start - b.start);
+      cues.forEach((c, i) => {
+        const next = cues[i + 1];
+        if (next && next.start > c.start && c.end - next.start < 0.3) c.end = Math.min(c.end, next.start);
+      });
+      subtitleCues = cues;
       dlog('[OcenFin] subtitles loaded:', subtitleCues.length, 'cues');
     } catch (e) { dlog('[OcenFin] subtitle fetch error:', e?.message); }
   }
@@ -1341,10 +1343,11 @@
   let outroPromptActive = $derived(duration > 0 && currentTime > 0 && (
     showSkipCredits || (duration - currentTime) <= OUTRO_FALLBACK
   ));
-  // An interactive overlay is open → OK should trigger its focused button, not pause.
-  let overlayActive = $derived(!!activeSkip || showStillWatching || (outroPromptActive && !!upNext));
   // Exactly then ONE outro decision prompt is visible (timer OR manual) → trap focus there.
   let outroPromptShowing = $derived(!showStillWatching && !!upNext && (nextCountdown !== null || (outroPromptActive && !outroDismissed)));
+  // An interactive overlay is open → OK should trigger its focused button, not pause. A dismissed prompt is none: the
+  // credits kept OK, ▲ and ▼ dead until their end (§207).
+  let overlayActive = $derived(!!activeSkip || showStillWatching || outroPromptShowing);
   // !showStillWatching is essential: when the countdown expires it sets nextCountdown back to null,
   // which would re-trigger this effect and restart the countdown behind the open prompt.
   $effect(() => { if (playbackPrefs.autoPlayNext && !stopAfterThis && nextEpisode && !playbackPrefs.autoSkipCredits

@@ -358,9 +358,41 @@
     };
   }
 
-  // After playback or a watched mark: fetch ONLY Resume + NextUp fresh and merge them into the cache — the
-  // instant display from the cache stays, but the one row that actually changed is
-  // correct again (progress/new title). No full reload, the hero stays put (no reshuffle).
+  // History: recently watched movies/episodes. Fetch more (40), since series are then
+  // collapsed to one entry each (buffer for a good mix).
+  const askHistory = (uId, opts) => fetch(`${session.serverUrl}/Items?UserId=${uId}&SortBy=DatePlayed&SortOrder=Descending&Filters=IsPlayed` +
+    `&IncludeItemTypes=Movie,Episode&Recursive=true&Limit=40&Fields=${FIELDS}&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts);
+  async function takeHistory(res, uId, opts, cache) {
+    const d = await res.json();
+    // Twice the row: historyRow drops what Up next/Continue watching show, and the row should stay full.
+    // Still capped BEFORE the enrichment, which looks the series up in one request.
+    let items = dedupeHistory(d.Items || []).slice(0, ROW_LIMIT * 2);
+    // Show series with a real year range like in the library ("2016 – 2019" / "2024 – today"):
+    // load the real series info (year/status/EndDate) once for all series entries.
+    const seriesIds = items.filter(i => i.Type === 'Series').map(i => i.Id);
+    if (seriesIds.length) {
+      try {
+        const r2 = await fetch(`${session.serverUrl}/Items?UserId=${uId}&Ids=${seriesIds.join(',')}&EnableImages=false&EnableTotalRecordCount=false`, opts);
+        // Enrichment only — on an error response keep the items we already have rather than
+        // letting res.json() throw and lose the whole row.
+        const info = r2.ok ? new Map(((await r2.json()).Items || []).map(s => [s.Id, s])) : new Map();
+        items = items.map(i => {
+          const s = i.Type === 'Series' ? info.get(i.Id) : null;
+          // Take the REAL series' UserData along: the pseudo-entries from dedupeHistory have
+          // none — without it the watched tick stays blind for fully watched series.
+          return s ? { ...i, ProductionYear: s.ProductionYear, Status: s.Status, EndDate: s.EndDate, UserData: s.UserData } : i;
+        });
+      } catch { /* enrichment optional — if it fails, only the title remains */ }
+    }
+    const refocus = holdFocus();
+    recentlyWatched = items;
+    cache.recentlyWatched = recentlyWatched;
+    tick().then(refocus);
+  }
+
+  // After playback or a watched mark: fetch ONLY the rows it changes — Resume, NextUp and the history (§207: a film just
+  // seen was missing there until the next start) — and merge them into the cache. The instant display from the cache
+  // stays. No full reload, the hero stays put (no reshuffle).
   async function refreshResume() {
     const cache = myCache;
     try {
@@ -381,6 +413,10 @@
       if (cache) { cache.continueWatching = continueWatching; cache.nextUp = nextUp; }
       onResumeRefreshed?.();
       tick().then(refocus);
+      if (showHistory && cache) {
+        const res = await askHistory(uId, opts);
+        if (res.ok && alive) await takeHistory(res, uId, opts, cache);
+      }
     } catch { /* the flag stays set → the next dashboard visit tries again */ }
   }
 
@@ -607,9 +643,7 @@
         `&SortBy=DateCreated&SortOrder=Descending&Limit=${ROW_LIMIT}&Fields=${HERO_FIELDS}&ImageTypeLimit=1&EnableTotalRecordCount=false`;
       const pLatestMovies = asked.latest ? fetch(latestQuery('Movie'), opts) : none;
       const pLatestSeries = asked.latest ? fetch(latestQuery('Series'), opts) : none;
-      // History: recently watched movies/episodes. Fetch more (40), since series are then
-      // collapsed to one entry each (buffer for a good mix).
-      const pHistory      = asked.history ? fetch(`${session.serverUrl}/Items?UserId=${uId}&SortBy=DatePlayed&SortOrder=Descending&Filters=IsPlayed&IncludeItemTypes=Movie,Episode&Recursive=true&Limit=40&Fields=${fields}&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts) : none;
+      const pHistory      = asked.history ? askHistory(uId, opts) : none;
       // Collections (BoxSets)
       const pCollections  = asked.collections ? fetch(`${session.serverUrl}/Items?UserId=${uId}&IncludeItemTypes=BoxSet&Recursive=true&SortBy=SortName&Fields=ChildCount&ImageTypeLimit=1&Limit=50&EnableTotalRecordCount=false`, opts) : none;
 
@@ -649,31 +683,7 @@
       }).catch(() => {}).then(() => answer('collections'));
 
 
-      // Load history + collapse by series
-      const pHist = pHistory.then(r => r.json()).then(async d => {
-        // Twice the row: historyRow drops what Up next/Continue watching show, and the row should stay full.
-        // Still capped BEFORE the enrichment, which looks the series up in one request.
-        let items = dedupeHistory(d.Items || []).slice(0, ROW_LIMIT * 2);
-        // Show series with a real year range like in the library ("2016 – 2019" / "2024 – today"):
-        // load the real series info (year/status/EndDate) once for all series entries.
-        const seriesIds = items.filter(i => i.Type === 'Series').map(i => i.Id);
-        if (seriesIds.length) {
-          try {
-            const r2 = await fetch(`${session.serverUrl}/Items?UserId=${uId}&Ids=${seriesIds.join(',')}&EnableImages=false&EnableTotalRecordCount=false`, opts);
-            // Enrichment only — on an error response keep the items we already have rather than
-            // letting res.json() throw and lose the whole row.
-            const info = r2.ok ? new Map(((await r2.json()).Items || []).map(s => [s.Id, s])) : new Map();
-            items = items.map(i => {
-              const s = i.Type === 'Series' ? info.get(i.Id) : null;
-              // Take the REAL series' UserData along: the pseudo-entries from dedupeHistory have
-              // none — without it the watched tick stays blind for fully watched series.
-              return s ? { ...i, ProductionYear: s.ProductionYear, Status: s.Status, EndDate: s.EndDate, UserData: s.UserData } : i;
-            });
-          } catch { /* enrichment optional — if it fails, only the title remains */ }
-        }
-        recentlyWatched = items;
-        cache.recentlyWatched = recentlyWatched;
-      }).catch(() => {}).then(() => answer('history'));
+      const pHist = pHistory.then(r => takeHistory(r, uId, opts, cache)).catch(() => {}).then(() => answer('history'));
 
       // Update secondary sections independently — the fastest comes first; each has its own
       // .catch so a single error doesn't block the rest.

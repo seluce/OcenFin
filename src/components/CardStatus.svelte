@@ -17,7 +17,8 @@
     unplayed = false,  // show a series' or season's unwatched episodes
   } = $props();
 
-  let open = $derived(unplayed && (item?.Type === 'Series' || item?.Type === 'Season')
+  // Marked as watched here, the card still has the count from before — the tick wins (§207)
+  let open = $derived(unplayed && !item?.UserData?.Played && (item?.Type === 'Series' || item?.Type === 'Season')
     ? (item?.UserData?.UnplayedItemCount || 0) : 0);
   let progress = $derived(item ? itemProgress(item) : 0);
 </script>

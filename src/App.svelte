@@ -738,7 +738,8 @@
   async function syncLeave() { await leaveSyncGroup(session.serverUrl, session.token); syncJoined = false; syncMyGroupId = null; syncQueue = null; syncCommand = null; _lastSyncQueueItem = null; await syncRefresh(); }
 
   // Auto-load: open the item the group is playing programmatically in the Player (jumps to the group position via Ready→Unpause).
-  async function openItemInPlayer(itemId) {
+  // `ticks`: start there instead of at the profile's own resume point ("play on this device" says where).
+  async function openItemInPlayer(itemId, ticks = null) {
     if (!itemId) return;
     // Not under the parental PIN's lock (§173): the player opened behind it, sound and all, with nobody known in front
     // of the TV — "play on this device" from a phone, a group's next title. Also checked after the request below.
@@ -751,8 +752,13 @@
       const res = await fetch(`${session.serverUrl}/Items/${itemId}?UserId=${selectedUser.Id}`, { headers: authHeaders() });
       if (res.ok) {
         const item = await res.json();
+        if (ticks != null) item.UserData = { ...item.UserData, PlaybackPositionTicks: ticks };
         if (pinAsk?.lock) dlog('[pin] held — the profile is locked:', itemId);
-        else { playFromOutside(item); dlog('[SyncPlay] auto-load →', currentDetailItem?.Name); }
+        else {
+          if (showSyncPlay) { syncReturnEl = null; closeSyncPlay(); }   // it would lie over the player; focus is the player's
+          playFromOutside(item);
+          dlog('[SyncPlay] auto-load →', currentDetailItem?.Name);
+        }
       }
     } catch {}
     _syncOpeningId = null;
@@ -835,7 +841,7 @@
       const type = msg.Data?.Type;
       // Anchor my own membership authoritatively on the socket (GroupId), not on the name.
       if (type === 'GroupJoined') { syncJoined = true; syncMyGroupId = msg.Data?.GroupId || syncMyGroupId; measureClockOffset(session.serverUrl, session.token); syncRefresh(); }
-      else if (['GroupLeft', 'NotInGroup', 'GroupDoesNotExist'].includes(type)) { syncJoined = false; syncMyGroupId = null; syncQueue = null; syncCommand = null; syncRefresh(); }
+      else if (['GroupLeft', 'NotInGroup', 'GroupDoesNotExist'].includes(type)) { syncJoined = false; syncMyGroupId = null; syncQueue = null; syncCommand = null; _lastSyncQueueItem = null; syncRefresh(); }
       else if (['UserJoined', 'UserLeft'].includes(type)) syncRefresh();
       else if (type === 'PlayQueue') {
         // Current group queue state (which item, which position) → passed on to the Player.
@@ -845,9 +851,11 @@
           ? { itemId: entry.ItemId, playlistItemId: entry.PlaylistItemId, positionTicks: q.StartPositionTicks || 0, isPlaying: !!q.IsPlaying }
           : null;
         dlog('[SyncPlay] PlayQueue', syncQueue);
-        // New group item → open automatically (only once per item; not again after manually leaving).
+        // New group item → open automatically (only once per item; not again after manually leaving). syncJoined, not
+        // syncMyGroup: this comes right behind GroupJoined, before the group list is here — joining a group that was
+        // already playing opened nothing, and the group waited for this TV (§207).
         const qid = syncQueue?.itemId || null;
-        if (syncMyGroup && qid && qid !== _lastSyncQueueItem && !pinAsk?.lock) {   // under the lock: not taken (§173)
+        if (syncJoined && qid && qid !== _lastSyncQueueItem && !pinAsk?.lock) {   // under the lock: not taken (§173)
           _lastSyncQueueItem = qid;
           openItemInPlayer(qid);
         }
@@ -870,9 +878,12 @@
         showRemoteMessage(a.Header, a.Text, parseInt(a.TimeoutMs, 10) || 0);
       } else if (name) dlog('[remote] GeneralCommand not supported:', name);
     } else if (msg.MessageType === 'Play') {
-      // Admin "Play on this device" → open the first item.
-      const itemId = msg.Data?.ItemIds?.[0];
-      if (itemId) openItemInPlayer(itemId);
+      // "Play on this device" (another Jellyfin app, the dashboard): the chosen title, from where it says — no position
+      // means from the beginning. "Add to queue" must not cut off what is playing; there is no queue to add to.
+      const { ItemIds, StartIndex, StartPositionTicks, PlayCommand } = msg.Data || {};
+      const itemId = ItemIds?.[StartIndex || 0];
+      if (viewState === 'player' && ['PlayNext', 'PlayLast'].includes(PlayCommand)) dlog('[remote] not supported while playing:', PlayCommand);
+      else if (itemId) openItemInPlayer(itemId, StartPositionTicks || 0);
     }
   }
   // Open the socket once logged in — covers regular login AND auto-recovery on reload.
@@ -1616,6 +1627,7 @@
   // background (the TV off, another app in front) or ten minutes without input while nothing plays — a film is never
   // interrupted, the time it plays counts as use.
   const PAUSE_LOCK_MS = 10 * 60 * 1000;
+  const CONTENT_OLD_MS = 60 * 60 * 1000;
   let viewerUnknown = $state(true);     // until a profile is entered, or the restored one turns out to be a child's
   let quietSince = Date.now();
   let hiddenSince = 0;
@@ -1632,7 +1644,15 @@
   function onVisibility() {
     suppressTheme('background', document.hidden);   // another app in front: the title page's theme pauses (§195)
     if (document.hidden) { hiddenSince = Date.now(); return; }
-    if (hiddenSince && Date.now() - hiddenSince >= PAUSE_LOCK_MS) lockProfile('back from the background');
+    const away = hiddenSince ? Date.now() - hiddenSince : 0;
+    if (away >= PAUSE_LOCK_MS) lockProfile('back from the background');
+    // An hour or more behind another app: the home screen and the library still stood as they were left, without what was
+    // added or watched elsewhere since — for days, as long as the TV kept the app (§207). On the home screen both load
+    // afresh; from any other page the home screen does at its next visit.
+    if (away >= CONTENT_OLD_MS && appPhase === 'app') {
+      dlog('[Lifecycle] back after', Math.round(away / 60000), 'min → content afresh');
+      if (viewState === 'dashboard') { clearCache(); refocusView(); } else apiCache.dashboard = null;
+    }
     hiddenSince = 0;
     quietSince = Date.now();
   }
@@ -2267,7 +2287,8 @@
       }
       // Fewer occurrences than remembered: either rows are still coming in, or the one it sat in is
       // gone (row switched off, watchlist changed). Wait the window out before settling for another.
-      if (++tries < 12) { setTimeout(attempt, 50); return; }   // wait up to ~600 ms for the reload
+      // wait up to ~600 ms for the reload — up to 3 s for a home screen that loads afresh
+      if (++tries < 12 || (tries < 60 && document.querySelector('[data-focus-group="main"] [aria-busy="true"]'))) { setTimeout(attempt, 50); return; }
       if (matches.length) {
         matches[0].focus();
         dlog('[focus] card restore', why, '· occurrence', nth, 'gone, took the first of', matches.length);

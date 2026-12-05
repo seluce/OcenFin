@@ -881,6 +881,13 @@
       // The home screen's Continue watching and Up next follow — a series or season marked here takes its
       // episode out of Continue watching, an episode moves Up next on (CODE-HEALTH §140)
       onProgressChanged?.();
+      // The rest of the page follows, as on the server (§207): a series' or season's mark reaches everything in the row
+      // below, an episode's its own card there, and Play names the next episode afresh.
+      if (fullItem === shown) {
+        for (const it of relatedItems) if (shown.Type !== 'Episode' || it.Id === shown.Id)
+          it.UserData = { ...it.UserData, Played: willBePlayed, PlaybackPositionTicks: 0 };
+        if (asked.next) loadNextToPlay(shown, detailToken);
+      }
     } else {
       // Roll back — an error ANSWER counts too: the tick used to stay although the server had refused
       shown.UserData = was;
