@@ -238,7 +238,8 @@
 
 </script>
 
-<div class="p-10 pt-16 h-full flex flex-col ambient">
+<!-- -ml-24 + pl-34: the page and its glow run under the sidebar's rail to the screen's edge (§217) -->
+<div class="-ml-24 p-10 pl-34 pt-16 h-full flex flex-col ambient">
 
   <!-- SEARCH FIELD — the field's chrome (background, rounding, border) sits on the WRAPPER, so the
        clear button can be a real sibling of the input and still look like it is inside the field.

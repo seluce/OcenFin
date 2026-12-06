@@ -779,7 +779,7 @@
        own height again, so the content sits above it instead of sliding underneath. Shown only
        while the banner is fully away (heroHandoff); the fade is opacity, run by the compositor. -->
   {#if dashboardBackdrop && previewBackdrop}
-    <div style="opacity:{bgOpacity}" class="sticky top-0 h-screen w-full -mb-[100vh] z-0 pointer-events-none overflow-hidden transition-opacity duration-300">
+    <div style="opacity:{bgOpacity}" class="sticky top-0 h-screen -ml-24 w-[calc(100%+6rem)] -mb-[100vh] z-0 pointer-events-none overflow-hidden transition-opacity duration-300">
       {#key previewBackdrop}
         <img src={previewBackdrop} alt="" class="w-full h-full object-cover object-top preview-fade" />
       {/key}
@@ -905,9 +905,9 @@
   <!-- Hero skeleton: reserves the banner height + hints at the title/text/button. ONE snippet for both
        loading phases (initial skeleton AND heroLoading) so nothing shifts up from the first paint. -->
   {#snippet heroSkeleton()}
-    <div class="relative -mx-10 -mt-16 mb-2 h-[48vh] min-h-[320px] overflow-hidden bg-gradient-to-br from-gray-800/40 via-gray-900/70 to-gray-900">
+    <div class="relative -ml-34 -mr-10 -mt-16 mb-2 h-[48vh] min-h-[320px] overflow-hidden bg-gradient-to-br from-gray-800/40 via-gray-900/70 to-gray-900">
       <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/40 to-transparent"></div>
-      <div class="absolute bottom-0 left-0 p-10 pb-8 max-w-3xl flex flex-col gap-3 {reduceAnimations ? '' : 'animate-pulse'}">
+      <div class="absolute bottom-0 left-24 p-10 pb-8 max-w-3xl flex flex-col gap-3 {reduceAnimations ? '' : 'animate-pulse'}">
         <div class="h-14 w-80 max-w-[60%] bg-white/10 rounded-lg"></div>
         <div class="h-4 w-44 bg-white/10 rounded"></div>
         <div class="h-3.5 w-full max-w-xl bg-white/10 rounded"></div>
@@ -945,7 +945,10 @@
            48vh (and the skeleton's) is the ceiling: the most at which the first row still fits below the whole banner
            at every UI size — Continue watching first at 120 % with 13 px to spare; any more and the start scrolls the
            banner away (heroHandoff, §146). -->
-      <div data-hero transition:uiFade class="relative -mx-10 -mt-16 mb-2 h-[48vh] min-h-[320px] overflow-hidden bg-gray-900">
+      <!-- -ml-34: the page's own padding AND the rail's (§217) — the picture runs to the screen's edge, under the sidebar's
+           icons; the left gradient starts a little short of opaque there, so it shows through dimly, and the text keeps its
+           place (left-24). -->
+      <div data-hero transition:uiFade class="relative -ml-34 -mr-10 -mt-16 mb-2 h-[48vh] min-h-[320px] overflow-hidden bg-gray-900">
         <!-- Full-bleed backdrop: crossfade — the PREVIOUS image stays as a base,
              the new one fades in on top (no more dip-to-black). Blurhash → sharp. -->
         {#if prevHeroIndex >= 0 && prevHeroIndex !== heroIndex && heroItems[prevHeroIndex] && getHeroBackdrop(heroItems[prevHeroIndex])}
@@ -959,11 +962,11 @@
           {/if}
         {/key}
         <!-- Gradients: left for text legibility, bottom for a seamless transition into the rows below -->
-        <div class="absolute inset-0 bg-gradient-to-r from-gray-900 via-gray-900/50 to-transparent"></div>
+        <div class="absolute inset-0 bg-gradient-to-r from-gray-900/85 via-gray-900/50 to-transparent"></div>
         <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/50 to-transparent"></div>
 
         <!-- Content -->
-        <div class="absolute bottom-0 left-0 p-10 pb-8 max-w-3xl flex flex-col gap-3">
+        <div class="absolute bottom-0 left-24 p-10 pb-8 max-w-3xl flex flex-col gap-3">
           {#if getHeroLogo(heroCurrent)}
             <img src={getHeroLogo(heroCurrent)} alt={getItemTitle(heroCurrent)}
               class="max-h-[130px] max-w-[60%] object-contain object-left drop-shadow-lg" />

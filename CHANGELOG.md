@@ -39,6 +39,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   accent colour stand out more; the start screen matches it.
 - **Audio and subtitles as chips.** On a title's page, the version, audio and subtitle choice is now a slim row of chips
   under the buttons instead of a boxed form; the lists open as before.
+- **Side menu without its own column.** Pictures and backgrounds now run through to the left edge under the menu's icons,
+  and a short accent line marks the current entry instead of a blue square.
 
 ### Fixed
 

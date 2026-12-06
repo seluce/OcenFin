@@ -979,8 +979,9 @@
   </div>
 {/snippet}
 
-<!-- ambient on the whole page, not the content column: there it began hard at the category bar's edge -->
-<div class="flex h-full ambient">
+<!-- ambient on the whole page, not the content column: there it began hard at the category bar's edge; from the screen's
+     edge, under the sidebar's rail (-ml-24, §217) -->
+<div class="-ml-24 pl-24 flex h-full ambient">
 
   <!-- LEFT: category navigation. data-hbar: enter via Left/Right, Up/Down moves
        within; when entering from the right, focus lands on the active category (data-hbar-current). -->

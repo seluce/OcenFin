@@ -1129,14 +1129,16 @@
   {#if l}{#if l.name}{l.name}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{:else}{l.tech}{/if}{#if l.extra}<span class="opacity-70">{' · ' + l.extra}</span>{/if}{/if}
 {/snippet}
 
-<div bind:this={rootEl} class="flex flex-col h-full relative overflow-hidden" style:background-color={tint?.bg}>
+<!-- -ml-24: the page (its title colour too) and its backdrop run under the sidebar's rail to the screen's edge (§217); its
+     three states keep their place by pl-24 -->
+<div bind:this={rootEl} class="-ml-24 flex flex-col h-full relative overflow-hidden" style:background-color={tint?.bg}>
   {#if isLoading}
-    <div class="flex-1 flex items-center justify-center">
+    <div class="flex-1 flex items-center justify-center pl-24">
       <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
     </div>
 
   {:else if loadError}
-    <div class="flex-1 flex flex-col items-center justify-center gap-6 p-10 text-center" data-focus-group="details-top">
+    <div class="flex-1 flex flex-col items-center justify-center gap-6 p-10 pl-34 text-center" data-focus-group="details-top">
       <p class="text-2xl text-gray-300 font-semibold max-w-xl">{i18n.t.itemLoadFailed}</p>
       <button onclick={() => { if (!handleBackKey()) onClose?.(); }} {@attach focusOnMount()}
         class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-8 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
@@ -1149,15 +1151,15 @@
     <!-- scroll-padding-top: spatial navigation scrolls with block:'nearest', which parks an
          element flush against the top edge — the back button would sit at the very screen
          edge with its ring-4 focus ring clipped. Same value as in Library/Settings. -->
-    <div bind:this={scrollEl} class="flex-1 overflow-y-auto hide-scrollbar [scroll-padding-top:4rem]">
+    <div bind:this={scrollEl} class="flex-1 overflow-y-auto hide-scrollbar pl-24 [scroll-padding-top:4rem]">
 
       <!-- ════ CINEMATIC HERO BANNER — the backdrop scrolls along, fading into the page colour (title tint, else app gray) at bottom/left ════ -->
       <div class="relative">
         {#if detailsBackdrop && getItemBackdropUrl(fullItem)}
-          <div class="absolute inset-0 z-0 max-h-[95vh] overflow-hidden" style:--color-gray-900={tint?.bg}>
+          <div class="absolute inset-y-0 right-0 -left-24 z-0 max-h-[95vh] overflow-hidden" style:--color-gray-900={tint?.bg}>
             <img src={getItemBackdropUrl(fullItem)} {@attach blurUp(itemBlurHash(fullItem, 'Backdrop'))} alt="" class="w-full h-full object-cover object-top" />
             <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/60 to-gray-900/20"></div>
-            <div class="absolute inset-0 bg-gradient-to-r from-gray-900 via-gray-900/40 to-transparent"></div>
+            <div class="absolute inset-0 bg-gradient-to-r from-gray-900/85 via-gray-900/40 to-transparent"></div>
           </div>
         {/if}
 

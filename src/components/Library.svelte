@@ -942,9 +942,9 @@
 
 <div bind:this={rootEl} class="flex h-full w-full relative">
 
-  <!-- Backdrop preview -->
+  <!-- Backdrop preview — from the screen's edge, under the sidebar's rail (§217) -->
   {#if previewBackdrop}
-    <div class="absolute inset-0 z-0 pointer-events-none">
+    <div class="absolute inset-y-0 right-0 -left-24 z-0 pointer-events-none">
       {#key previewBackdrop}
         <img src={previewBackdrop} alt="" class="w-full h-full object-cover object-top preview-fade" />
       {/key}

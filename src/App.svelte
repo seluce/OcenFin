@@ -2822,7 +2822,7 @@
        PHASE: MAIN APP
   ============================================================ -->
   {:else if appPhase === 'app'}
-    <div class="flex h-full w-full">
+    <div class="flex h-full w-full relative">
 
       <Sidebar
         {selectedUser}
@@ -2849,8 +2849,10 @@
       />
 
       <!-- lookahead(): the views' lazy pictures a screen ahead — webOS 25 starts one inside a scrolling box only once it is
-           on screen (§185). -->
-      <div data-focus-group="main" data-enter-first-fresh {@attach lookahead()} class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative [scroll-padding-top:5rem]">
+           on screen (§185). The content area starts at the screen's edge, UNDER the sidebar's rail (§217); pl-24 keeps the
+           views where they were. A view whose picture or ground should run under the rail reaches into that padding itself
+           (-ml-24 / -left-24) — the banner, the title page, the backdrop previews, the ambient pages. -->
+      <div data-focus-group="main" data-enter-first-fresh {@attach lookahead()} class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative pl-24 [scroll-padding-top:5rem]">
 
         <!-- Every view sits in a ViewBoundary (§155): one that throws while it builds gives way to a message with
              Retry/Back instead of a half-drawn screen. Inside each branch, so the next view starts with a fresh one. -->

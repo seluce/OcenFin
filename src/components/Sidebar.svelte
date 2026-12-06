@@ -18,6 +18,10 @@
   } = $props();
 
   let isExpanded      = $state(false);
+  // The rail's ground and the edge's line (§217): opaque at once when the bar opens, clear only once the closing bar has
+  // nearly stopped — by the CURVE, not by a delay or a shorter duration: everything ends with the movement at 300 ms, so
+  // the layers are dropped in one step (ending apart, they were repainted twice — +8 ms paint per three openings).
+  const groundFade = $derived(isExpanded ? 'opacity-100 ease-[cubic-bezier(0.16,1,0.3,1)]' : 'opacity-0 ease-[cubic-bezier(0.7,0,0.84,0)]');
   let showProfileMenu = $state(false);
   let profileButton;   // for focus return after closing the menu (bind:this)
 
@@ -61,9 +65,9 @@
 
 <svelte:window onclick={() => showProfileMenu = false} />
 
-<!-- Fixed placeholder (w-24): keeps the flex layout constant so the content does NOT
-     reflow on expand (the main source of jank). The visible bar sits
-     absolutely on top and overlaps the content when expanded (like modern TV apps).
+<!-- The rail (w-24) lies OVER the content area, which starts under it (CODE-HEALTH §217): closed it is only its icons, the
+     page and its pictures run through to the screen's edge, and the content keeps its place by the content area's own
+     padding (App: main's pl-24). Open, the bar overlaps the content (like modern TV apps) — nothing reflows.
      The sidebar expands on focus/hover of its child buttons (a container-level enhancement) and
      delegates D-pad keys to the nav manager. It stays a <nav> landmark; an interactive role would
      misrepresent a navigation region that holds multiple buttons. It is also the focus group, so
@@ -74,7 +78,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <nav
   data-focus-group="sidebar"
-  class="h-full w-24 shrink-0 relative z-40"
+  class="absolute inset-y-0 left-0 w-24 z-40"
   onfocusin={() => isExpanded = true}
   onfocusout={handleFocusOut}
   onpointermove={(e) => { if (!isExpanded && (e.movementX || e.movementY)) isExpanded = true; }}
@@ -83,17 +87,25 @@
 >
   <!-- Opening and closing MOVE things, nothing changes its size (CODE-HEALTH §212). The bar is a w-72 panel that clips
        its content (overflow-clip, not hidden: a hidden box scrolls, and focusing a row would scroll it sideways); closed,
-       it sits 12rem to the left, so its last 6rem — the border included — are the visible column. Its content is pushed
-       back by the same 12rem and stays put on screen while the panel's edge travels over it. Both are transforms with the
-       same timing, so the compositor runs the 300 ms on its own: the old width transition laid out, painted and layerized
-       the page in every frame of it. The edge shadow (a gradient, never a blurred box-shadow) travels with the edge. -->
+       it sits 12rem to the left, so its last 6rem are the rail. Its content is pushed back by the same 12rem and stays put
+       on screen while the panel's edge travels over it. Both are transforms with the same timing, so the compositor runs
+       the 300 ms on its own: the old width transition laid out, painted and layerized the page in every frame of it.
+       Closed, the rail has no ground of its own (§217). The ground sits in the content layer, which stands still on
+       screen: right of the rail it is opaque at once and the travelling edge uncovers it. The strip under the rail and
+       the edge's line stay opaque for the whole movement, so the bar closes exactly as it did with a ground of its own
+       (fading them WITH the movement left the labels' first letters standing on the picture, Ferris saw it on closing):
+       they fade in at once when the bar opens and fade out only once it has nearly stopped (the labels are at ~7 % by
+       then) — see groundFade. The edge shadow (a gradient, never a blurred box-shadow) travels with the edge and fades
+       with the movement, as before. -->
   <div class="absolute inset-y-0 left-24 w-6 bg-gradient-to-r from-black/35 to-transparent pointer-events-none
               transition-[transform,opacity] duration-300 ease-in-out {isExpanded ? 'opacity-100' : 'opacity-0'}"
        style:transform={isExpanded ? 'translateX(12rem)' : 'translateX(0)'} aria-hidden="true"></div>
-  <div class="absolute top-0 left-0 h-full w-72 overflow-clip bg-gray-900 border-r border-gray-800 transition-transform duration-300 ease-in-out"
+  <div class="absolute top-0 left-0 h-full w-72 overflow-clip transition-transform duration-300 ease-in-out"
        style:transform={isExpanded ? 'translateX(0)' : 'translateX(-12rem)'}>
   <div class="h-full w-full flex flex-col pt-8 pb-8 transition-transform duration-300 ease-in-out"
        style:transform={isExpanded ? 'translateX(0)' : 'translateX(12rem)'}>
+  <div class="absolute inset-y-0 left-0 w-24 -z-10 bg-gray-900 transition-opacity duration-300 {groundFade}" aria-hidden="true"></div>
+  <div class="absolute inset-y-0 left-24 right-0 -z-10 bg-gray-900" aria-hidden="true"></div>
 
   <!-- LOGO + NAME (above the profile) — hideable via a setting -->
   <!-- ml-1.5 centres the mark on the column axis the avatar and the nav icons share (3rem): same px-5
@@ -130,16 +142,13 @@
   </button>
 
   <!-- NAV BUTTONS -->
-  <!-- A row is always full width. Its right END travels with the panel's edge: .sb-cap, a 2rem box that moves with the
-       panel (translateX(-12rem) against the content's +12rem), paints the bar's own grey around a transparent rounded
-       hole (.sb-hole) — and, on focus, the ring's end around it. So the closed bar shows the same pill as before, and
-       while it opens the pill grows with the edge — without the row ever changing its width. The label fades as before.
-       No colour transition on the rows: a 150 ms fade restyled and repainted the page in every frame of every step
-       through the menu (CODE-HEALTH §212). -->
-  <!-- The active row deliberately has NO box-shadow. It used to carry shadow-lg shadow-blue-600/30: a BLURRED shadow
-       on an element whose width animated was re-rasterized on every frame of the expand on the B4 (§17). The focus
-       ring stays — ring-4 has no blur radius, so it rasterizes cheaply. Cost of dropping it: the active row is flat
-       blue instead of blue with a soft glow. -->
+  <!-- The current entry is a white icon with a short accent bar beside it (§217) — no filled square, which on a rail
+       without its own ground would float over the page as a blue tile. A row is always full width; it shows a fill and
+       the ring only while the bar is OPEN (a class that follows isExpanded, not a fade): opening, the focused row's fill
+       is cut by the panel's travelling edge and is round once the bar stands; closed with focus left in it (the pointer
+       went away), the icon alone is white. The label fades as before. No colour transition on the rows: a 150 ms fade
+       restyled and repainted the page in every frame of every step through the menu (CODE-HEALTH §212). Nothing here
+       has a blurred shadow (§17). -->
   <!-- flex-1 + min-h-0 + overflow-y-auto: with more entries than space, the list scrolls
        so even the bottom entry (e.g. Settings) always stays reachable. -->
   <!-- py-2 + scroll-my-2 on the buttons: the focus ring (ring-4) extends beyond the button
@@ -152,22 +161,23 @@
         data-group-current={activeNavId === navItem.id ? '' : null}
         onfocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest' })}
         class="group relative w-full flex items-center gap-6 px-4 py-3.5 rounded-xl focus:outline-none shrink-0 scroll-my-2
-               {activeNavId === navItem.id
-                 ? 'bg-blue-600 text-white focus:ring-4 focus:ring-white'
-                 : 'text-gray-400 hover:bg-gray-800 hover:text-white focus:bg-gray-800 focus:text-white focus:ring-4 focus:ring-white'}"
+               {activeNavId === navItem.id ? 'text-white' : 'text-gray-400 focus:text-white'}
+               {isExpanded ? 'hover:bg-gray-800 hover:text-white focus:bg-gray-800 focus:ring-4 focus:ring-white' : ''}"
       >
+        {#if activeNavId === navItem.id}
+          <span class="absolute left-1 top-1/2 -translate-y-1/2 h-7 w-1 rounded-full bg-blue-500" aria-hidden="true"></span>
+        {/if}
         <svg class="w-8 h-8 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={navItem.icon}/>
         </svg>
         <div class="overflow-hidden whitespace-nowrap transition-opacity duration-300 {isExpanded ? 'opacity-100' : 'opacity-0'}">
           <span class="text-xl font-semibold">{navItem.label}</span>
         </div>
-        <span class="sb-cap transition-transform duration-300 ease-in-out" aria-hidden="true"
-              style:transform={isExpanded ? 'translateX(0)' : 'translateX(-12rem)'}><span class="sb-hole"></span></span>
       </button>
     {/each}
   </div>
   </div>
+  <div class="absolute inset-y-0 right-0 w-px bg-gray-800 transition-opacity duration-300 {groundFade}" aria-hidden="true"></div>
   </div>
 
   <!-- PROFILE DROPDOWN — outside the panel, whose clip would cut it. As wide as it was inside the open bar: its text's
@@ -202,12 +212,3 @@
   {/if}
 
 </nav>
-
-<style>
-  /* The cap covers the row from 1rem left of its end to 1rem past it (the panel's edge), 4px above and below for the
-     ring; the hole is the row's own box, so its grey surround — the bar's colour — draws the row's rounded end. */
-  .sb-cap { position: absolute; top: -4px; bottom: -4px; right: -1rem; width: 2rem; overflow: clip; pointer-events: none; }
-  .sb-hole { position: absolute; top: 4px; bottom: 4px; left: -4rem; right: 1rem; border-radius: var(--radius-xl);
-             box-shadow: 0 0 0 3rem var(--color-gray-900); }
-  :global(.group:focus) .sb-hole { box-shadow: 0 0 0 4px #fff, 0 0 0 3rem var(--color-gray-900); }
-</style>
