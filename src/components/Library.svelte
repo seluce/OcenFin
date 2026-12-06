@@ -1132,7 +1132,7 @@
       <div {@attach placeInfo} class="absolute bg-gray-900 border border-white/20 rounded-2xl p-7 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
         style="left:{info.x}px;top:{info.top}px;width:{info.w}px">
         <h2 class="text-3xl leading-[1.3] -my-[0.05em] font-bold text-white line-clamp-2">{info.item.Name}</h2>
-        <TitleMeta item={info.item} class="flex items-center flex-wrap gap-x-3 gap-y-2 mt-3 text-lg font-semibold text-gray-200" />
+        <TitleMeta item={info.item} class="flex items-center flex-wrap gap-x-[0.5em] gap-y-2 mt-3 text-lg text-gray-200" />
         {#if info.extra.Genres.length}
           <div class="mt-2 text-base text-gray-400 truncate">{info.extra.Genres.join(' · ')}</div>
         {/if}

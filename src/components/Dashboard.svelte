@@ -972,7 +972,7 @@
           {/if}
           <!-- The same meta line as the library's preview and the title page (TitleMeta, §141), with the genres at its
                end. It does not wrap: the genres shorten instead, so the banner keeps its height from title to title. -->
-          <TitleMeta item={heroCurrent} genres={heroCurrent.Genres} class="flex items-center gap-3 min-w-0 text-gray-300 font-semibold" />
+          <TitleMeta item={heroCurrent} genres={heroCurrent.Genres} class="flex items-center gap-x-[0.5em] min-w-0 text-gray-200" />
           {#if heroCurrent.Overview}
             <p class="text-gray-300 text-lg line-clamp-2 max-w-2xl drop-shadow">{heroCurrent.Overview}</p>
           {/if}

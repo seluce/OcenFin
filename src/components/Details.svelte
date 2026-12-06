@@ -545,6 +545,9 @@
     const date = d && !isNaN(d) ? d.toLocaleDateString(i18n.lang, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
     return code || date || fullItem.ProductionYear ? { code, date } : null;
   });
+  let metaLead = $derived(episodeMeta
+    ? [episodeMeta.code, episodeMeta.date || (fullItem.ProductionYear ? String(fullItem.ProductionYear) : '')].filter(Boolean)
+    : null);
   // A started title says how much is left, in the words of the Continue watching pill (minutesLeft, utils.js), in the
   // meta row before "ends at" — on the Resume button it pushed the icon buttons onto a second line (§137).
   let resumeLeft = $derived(minutesLeft(fullItem));
@@ -1090,13 +1093,6 @@
 
 <!-- The meta line's parts that only the title page has (TitleMeta): an episode's number and air date in place of the
      year, and after the running time what is left of a started title and when it would end -->
-{#snippet episodeLead()}
-  {#if episodeMeta.code}<span class="text-blue-400 whitespace-nowrap">{episodeMeta.code}</span>{/if}
-  {#if episodeMeta.date}<span class="whitespace-nowrap">{episodeMeta.date}</span>{:else if fullItem.ProductionYear}<span>{fullItem.ProductionYear}</span>{/if}
-{/snippet}
-{#snippet endsAt()}
-  <span class="text-base font-normal text-gray-400 ml-1">{resumeLeft ? `${resumeLeft} ${i18n.t.mins} ${i18n.t.remaining} · ` : ''}{endsAtLabel(fullItem, use24h)}</span>
-{/snippet}
 
 <!-- An audio or subtitle track: language, forced/SDH/original and what its title adds, then codec or format dimmer (tracklabel.js, §138) -->
 <!-- A track that turns the playback into a transcode, said before it is picked (playbackPlan's rule, §149) -->
@@ -1234,8 +1230,9 @@
 
           <!-- META — the line the banner and the library's preview show too (TitleMeta, §141); an episode leads with its
                number and air date (§136), a film or episode adds time left and "ends at" after its running time -->
-          <TitleMeta item={fullItem} lead={episodeMeta ? episodeLead : null} extra={endsAt}
-            class="max-w-4xl flex items-center flex-wrap gap-4 text-lg font-semibold text-gray-200 mb-6 [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]" />
+          <TitleMeta item={fullItem} lead={metaLead}
+            extra={[resumeLeft ? `${resumeLeft} ${i18n.t.mins} ${i18n.t.remaining}` : '', endsAtLabel(fullItem, use24h)].filter(Boolean)}
+            class="max-w-4xl flex items-center flex-wrap gap-x-[0.5em] gap-y-2 text-lg text-gray-200 mb-6 [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]" />
 
           {#if techBadges.length}
             <!-- Technical capabilities of the selected version (reactive: see techBadges) -->

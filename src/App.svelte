@@ -369,7 +369,8 @@
   $effect.pre(() => { if (typeof document !== 'undefined') {
     document.documentElement.style.fontSize = `${asUiSize(displaySettings.uiSize) / 5}px`;   // 100 % = 20px
     document.documentElement.setAttribute('data-theme', displaySettings.theme || 'blue');
-    // UI font: set on the root, everything inherits (font-mono spots deliberately stay mono).
+    // UI font: set on the root, everything inherits. Only the Quick Connect code (typed off the screen: 0 and O, 1 and l
+    // must differ) and the diagnostic log stay font-mono; times and numbers use tabular-nums in the UI font (§214).
     // 'system' → remove the inline style → Chromium/webOS default as before. Does NOT apply to
     // ASS subtitles (their own fonts from the script), but does apply to the VTT display.
     const fonts = { arimo: "'Arimo', sans-serif", noto: "'Noto Sans', sans-serif" };

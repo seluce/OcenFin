@@ -33,6 +33,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   move to them instead of fading in, which keeps every press light.
 - **Gentle motion.** Menus and dialogs now open with a slight zoom, hearts, ticks and bookmarks pop briefly when set,
   rows that load later fade in, and the player's controls slide in from the edges.
+- **Calmer title details.** The line with year, length and rating under a title now uses one weight and one colour
+  with even separators, and the player's times use the app's own font instead of a typewriter one.
 
 ### Fixed
 

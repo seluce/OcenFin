@@ -2613,7 +2613,7 @@
         {#if infoVideoStream}
           <div class="flex justify-between gap-8">
             <span class="text-gray-500">{i18n.t.infoVideo}</span>
-            <span class="text-white font-mono text-right">{[
+            <span class="text-white text-right tabular-nums">{[
               infoVideoStream.Codec ? infoVideoStream.Codec.toUpperCase() + (sendTargets.video ? ' → ' + sendTargets.video.Codec.toUpperCase() : '') : null,
               (liveStats.width && liveStats.height) ? `${liveStats.width}×${liveStats.height}` : (infoVideoStream.Width ? `${infoVideoStream.Width}×${infoVideoStream.Height}` : null),
               frameRateLabel(infoVideoStream) || null,
@@ -2624,7 +2624,7 @@
         {#if infoAudioStream}
           <div class="flex justify-between gap-8">
             <span class="text-gray-500">{i18n.t.audio}</span>
-            <span class="text-white font-mono text-right">{[
+            <span class="text-white text-right tabular-nums">{[
               soundLabel(infoAudioStream) + (sendTargets.audio ? ' → ' + soundLabel(sendTargets.audio) : ''),
               infoAudioStream.Language
             ].filter(Boolean).join(' · ')}</span>
@@ -2632,12 +2632,12 @@
         {/if}
         <div class="flex justify-between gap-8">
           <span class="text-gray-500">{i18n.t.infoBuffer}</span>
-          <span class="text-white font-mono">{liveStats.bufferAhead}s</span>
+          <span class="text-white tabular-nums">{liveStats.bufferAhead}s</span>
         </div>
         {#if liveStats.total > 0}
           <div class="flex justify-between gap-8">
             <span class="text-gray-500">{i18n.t.infoDropped}</span>
-            <span class="text-white font-mono">{liveStats.dropped} / {liveStats.total}</span>
+            <span class="text-white tabular-nums">{liveStats.dropped} / {liveStats.total}</span>
           </div>
         {/if}
       </div>
@@ -2686,7 +2686,7 @@
 
       <!-- PROGRESS BAR — clean scrubbing, chapter markers only when enabled -->
       <div class="flex items-center gap-4 w-full">
-        <span class="text-xl font-mono w-24 tabular-nums">{formatTime(hudTime)}</span>
+        <span class="text-xl w-24 tabular-nums">{formatTime(hudTime)}</span>
         <div class="relative flex-1 flex items-center">
           <input
             type="range"
@@ -2733,7 +2733,7 @@
             <span class="absolute bottom-full right-2 mb-1 text-sm font-medium text-gray-400 whitespace-nowrap pointer-events-none">{i18n.t.endsAt}</span>
           {/if}
           <button onclick={(e) => { e.stopPropagation(); cycleTimeMode(); }}
-            class="text-xl font-mono text-right tabular-nums cursor-pointer rounded-md px-2 py-1
+            class="text-xl text-right tabular-nums cursor-pointer rounded-md px-2 py-1
                    hover:text-blue-300
                    focus:text-white focus:bg-blue-600 focus:ring-2 focus:ring-white focus:outline-none">
             {rightTimeLabel}
@@ -2938,7 +2938,7 @@
               <div class="flex items-center gap-2">
                 <button onclick={() => adjustSubtitleOffset(-0.5)} aria-label={formatOffset(-0.5)}
                   class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700">−</button>
-                <span class="text-sm font-mono text-white w-16 text-center tabular-nums">{formatOffset(subtitleOffset)}</span>
+                <span class="text-sm text-white w-16 text-center tabular-nums">{formatOffset(subtitleOffset)}</span>
                 <button onclick={() => adjustSubtitleOffset(0.5)} aria-label={formatOffset(0.5)}
                   class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700">+</button>
               </div>

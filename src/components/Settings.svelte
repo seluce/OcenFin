@@ -1000,8 +1000,8 @@
       </button>
     {/each}
     <div class="mt-auto pt-6 text-center">
-      <span class="text-gray-600 font-mono text-xs tracking-widest block">OcenFin</span>
-      <span class="text-gray-400 font-mono text-xs tracking-widest">{i18n.t.version} {APP_VERSION}</span>
+      <span class="text-gray-300 text-sm font-bold block">OcenFin</span>
+      <span class="text-gray-400 text-sm tabular-nums">{i18n.t.version} {APP_VERSION}</span>
     </div>
   </nav>
 
@@ -1999,7 +1999,7 @@
               <span class="text-xs text-gray-400 uppercase tracking-wider font-bold block mb-1">{i18n.t.connectedServer}</span>
               <span class="text-2xl text-white font-medium block truncate">{selectedServer.name}</span>
               <span class="flex items-center gap-2 mt-1 min-w-0">
-                <span class="text-gray-400 text-sm font-mono truncate">{selectedServer.url}</span>
+                <span class="text-gray-400 text-sm truncate">{selectedServer.url}</span>
                 {#if selectedServer.url?.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="shrink-0 px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-[0.65rem] font-bold">HTTP</span>{/if}
               </span>
             {/if}
@@ -2064,31 +2064,31 @@
             <svg class="w-4 h-4 shrink-0 transition-transform {openStatus.tv ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             {i18n.t.statusTv}
           </span>
-          <span class="font-mono text-xs text-gray-400 truncate">{tvInfo?.available ? `${tvInfo.modelName || ''}${tvInfo.oled === true ? ' · OLED' : ''}` : i18n.t.statusOnlyOnTv}</span>
+          <span class="tabular-nums text-xs text-gray-400 truncate">{tvInfo?.available ? `${tvInfo.modelName || ''}${tvInfo.oled === true ? ' · OLED' : ''}` : i18n.t.statusOnlyOnTv}</span>
         </button>
         {#if openStatus.tv}
           <div class="px-6 pb-6 flex flex-col gap-4">
             {#if tvInfo?.available}
               <div class="flex justify-between items-baseline gap-4">
                 <span class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusResolution}</span>
-                <span class="text-white font-mono text-sm">{tvResolution || '—'}</span>
+                <span class="text-white tabular-nums text-sm">{tvResolution || '—'}</span>
               </div>
               <div class="h-px bg-gray-700/70"></div>
               <div class="flex justify-between items-baseline gap-4">
                 <!-- lang="en" on names shown in capitals: CSS uppercase follows the document language, and Turkish
                      would write DOLBY VİSİON, LİBBİTSUB (CODE-HEALTH §80). -->
                 <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">HDR10</span>
-                <span class="font-mono text-sm font-bold {capClass(tvInfo.hdr10)}">{capText(tvInfo.hdr10)}</span>
+                <span class="tabular-nums text-sm font-bold {capClass(tvInfo.hdr10)}">{capText(tvInfo.hdr10)}</span>
               </div>
               <div class="h-px bg-gray-700/70"></div>
               <div class="flex justify-between items-baseline gap-4">
                 <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">Dolby Vision</span>
-                <span class="font-mono text-sm font-bold {capClass(tvInfo.dolbyVision)}">{capText(tvInfo.dolbyVision)}</span>
+                <span class="tabular-nums text-sm font-bold {capClass(tvInfo.dolbyVision)}">{capText(tvInfo.dolbyVision)}</span>
               </div>
               <div class="h-px bg-gray-700/70"></div>
               <div class="flex justify-between items-baseline gap-4">
                 <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">Dolby Atmos</span>
-                <span class="font-mono text-sm font-bold {capClass(tvInfo.dolbyAtmos)}">{capText(tvInfo.dolbyAtmos)}</span>
+                <span class="tabular-nums text-sm font-bold {capClass(tvInfo.dolbyAtmos)}">{capText(tvInfo.dolbyAtmos)}</span>
               </div>
               {#if tvInfo.dolbyAtmos === false}
                 <p class="text-xs text-gray-400 leading-snug">{i18n.t.statusAtmosHint}</p>
@@ -2098,7 +2098,7 @@
             <span class="text-xs text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusCodecsBrowser}</span>
             <div class="flex flex-wrap gap-x-6 gap-y-2">
               {#each [{ l: 'H.264', k: 'h264' }, { l: 'HEVC', k: 'hevc' }, { l: 'VP9', k: 'vp9' }, { l: 'AV1', k: 'av1' }] as c}
-                <span class="font-mono text-sm font-bold {codecs[c.k] ? 'text-green-400' : 'text-gray-400'}">{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}</span>
+                <span class="tabular-nums text-sm font-bold {codecs[c.k] ? 'text-green-400' : 'text-gray-400'}">{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}</span>
               {/each}
             </div>
           </div>
@@ -2118,17 +2118,17 @@
           <div class="px-6 pb-6 flex flex-col gap-4">
             <div class="flex justify-between items-baseline gap-4">
               <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusChromium}</span>
-              <span class="text-white font-mono text-sm">{envVersions.chromium || '—'}</span>
+              <span class="text-white tabular-nums text-sm">{envVersions.chromium || '—'}</span>
             </div>
             <div class="h-px bg-gray-700/70"></div>
             <div class="flex justify-between items-baseline gap-4">
               <span class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusAppVersion}</span>
-              <span class="text-white font-mono text-sm">{APP_VERSION}</span>
+              <span class="text-white tabular-nums text-sm">{APP_VERSION}</span>
             </div>
             <div class="h-px bg-gray-700/70"></div>
             <div class="flex justify-between items-baseline gap-4">
               <span class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusServerVersion}</span>
-              <span class="text-white font-mono text-sm">{serverVersion || '—'}</span>
+              <span class="text-white tabular-nums text-sm">{serverVersion || '—'}</span>
             </div>
           </div>
         {/if}
@@ -2147,17 +2147,17 @@
           <div class="px-6 pb-6 flex flex-col gap-4">
             <div class="flex justify-between items-baseline gap-4">
               <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusHls}</span>
-              <span class="text-white font-mono text-sm">{envVersions.hls || '—'}</span>
+              <span class="text-white tabular-nums text-sm">{envVersions.hls || '—'}</span>
             </div>
             <div class="h-px bg-gray-700/70"></div>
             <div class="flex justify-between items-baseline gap-4">
               <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusLibbitsub}</span>
-              <span class="text-white font-mono text-sm">{envVersions.libbitsub || '—'}</span>
+              <span class="text-white tabular-nums text-sm">{envVersions.libbitsub || '—'}</span>
             </div>
             <div class="h-px bg-gray-700/70"></div>
             <div class="flex justify-between items-baseline gap-4">
               <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusJassub}</span>
-              <span class="text-white font-mono text-sm">{envVersions.jassub || '—'}</span>
+              <span class="text-white tabular-nums text-sm">{envVersions.jassub || '—'}</span>
             </div>
           </div>
         {/if}
