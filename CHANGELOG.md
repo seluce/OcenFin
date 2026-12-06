@@ -37,6 +37,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   with even separators, and the player's times use the app's own font instead of a typewriter one.
 - **Darker, neutral background.** The app's grey is now a little darker and without the blue tint, so posters and the
   accent colour stand out more; the start screen matches it.
+- **Audio and subtitles as chips.** On a title's page, the version, audio and subtitle choice is now a slim row of chips
+  under the buttons instead of a boxed form; the lists open as before.
 
 ### Fixed
 

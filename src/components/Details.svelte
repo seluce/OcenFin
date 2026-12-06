@@ -260,6 +260,12 @@
   }
 
   // ---- Custom dropdowns (resolution/audio/subtitle) -------------------------------------------
+  // The track chips under the action row (§216): a choice is a filled pill with an arrow, a fact a quiet one.
+  const CHIP = 'max-w-[32rem] flex items-center gap-2.5 pl-4 pr-3.5 py-2 rounded-full bg-gray-800/80 shadow-lg focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-blue-500';
+  const CHIP_STATIC = 'max-w-[32rem] min-w-0 flex items-center gap-2.5 px-4 py-2 rounded-full border border-white/10 bg-black/30 text-gray-300';
+  const CHIP_ICON = 'w-5 h-5 shrink-0 text-gray-400';
+  const CHIP_LIST = 'pop-in absolute left-0 z-30 w-max min-w-full max-w-[36rem] overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded-xl border border-gray-700 p-1 shadow-2xl';
+  const CHIP_OPT = 'text-left text-base px-4 py-2 scroll-my-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-white';
   // A native <select> freezes on webOS on the back button → D-pad-capable custom dropdowns.
   let openDropdown = $state(null);     // 'resolution' | 'audio' | 'subtitle' | 'kebab'
   let openTrigger  = null;     // trigger button (DOM ref; focus returns there on close)
@@ -276,7 +282,7 @@
     // preventScroll: a list scrolls itself to its active entry (placeList), the page stays where it is
     (active || panel?.querySelector('[data-opt]'))?.focus({ preventScroll: true });
   }
-  // The open version/audio/subtitle list floats over the page (§134): below its field, or above it where the room
+  // The open version/audio/subtitle list floats over the page (§134): below its chip, or above it where the room
   // below is short and above is larger, as tall as its entries, that room or 60 % of the screen allow, scrolling in
   // itself with the active entry in the middle. Opened above, ▼ from its last entry lands on the field below it —
   // the same as ▲ from the first entry of a list below (and of the inline lists before). Opened inline, 25 subtitles pushed the page along until the field itself was gone.
@@ -291,7 +297,10 @@
     // at most 60 % of the screen, like the Player's track panel: the page around it stays readable
     node.style.maxHeight = `${Math.max(Math.min(h, up ? above : below, 0.6 * area.height), 8 * gap)}px`;
     if (up) node.style.bottom = `calc(100% + ${gap}px)`; else node.style.top = `calc(100% + ${gap}px)`;
-    node.style.transformOrigin = up ? 'bottom' : 'top';   // it opens out of its field (pop-in, §213)
+    // From its chip's left edge, as wide as its entries (§216); where that would run past the screen, from its right edge
+    const left = node.offsetWidth <= area.right - r.left - 2 * gap;
+    if (!left) { node.style.left = 'auto'; node.style.right = '0'; }
+    node.style.transformOrigin = `${up ? 'bottom' : 'top'} ${left ? 'left' : 'right'}`;   // it opens out of its chip (pop-in, §213)
     const active = node.querySelector('[data-active="true"]');
     if (active) node.scrollTop = active.offsetTop - (node.clientHeight - active.offsetHeight) / 2;
   }
@@ -1098,6 +1107,17 @@
 <!-- A track that turns the playback into a transcode, said before it is picked (playbackPlan's rule, §149) -->
 {#snippet trackTag(key)}<span class="shrink-0 ml-3 text-xs text-amber-300">{i18n.t[key]}</span>{/snippet}
 
+<!-- The track chips' pieces (§216) -->
+{#snippet chevron(key)}
+  <svg class="w-4 h-4 shrink-0 opacity-70 transition-transform {openDropdown === key ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+{/snippet}
+{#snippet audioIcon()}
+  <svg class={CHIP_ICON} fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+{/snippet}
+{#snippet subtitleIcon()}
+  <svg class={CHIP_ICON} fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"/></svg>
+{/snippet}
+
 {#snippet trackName(s)}
   {@const l = trackNames.get(s?.Index)}
   {#if l}{l.main}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{/if}
@@ -1265,7 +1285,7 @@
           {/if}
 
           <!-- ACTION BUTTONS -->
-          <div class="flex flex-wrap items-center gap-4 mb-12">
+          <div class="flex flex-wrap items-center gap-4 {fullItem.MediaSources?.length > 0 ? 'mb-7' : 'mb-12'}">
             <button onclick={handlePlay} {@attach focusUnlessRestoring} data-primary-action
               class="bg-white hover:bg-gray-200 focus:bg-gray-200 text-black font-bold text-2xl px-12 py-4 rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-blue-500 flex items-center gap-3 shadow-lg">
@@ -1397,131 +1417,106 @@
             {/if}
           </div>
 
-          <!-- STREAM-INFO -->
+          <!-- TRACKS as chips (§216): a version, audio or subtitle choice is a chip that opens its list; a single audio
+               track or no subtitles is a quiet chip without the arrow. A single version needs none — the badges under the
+               meta line name its resolution, range and codec. The lists float as before (placeList), as wide as their
+               entries need. -->
           {#if fullItem.MediaSources?.length > 0}
-            <div class="bg-gray-800/80 border border-gray-700 rounded-xl p-4 flex flex-col gap-4 max-w-2xl">
+            <div class="flex flex-wrap items-center gap-3">
 
-              <!-- RESOLUTION / VERSION: own dropdown with multiple sources, otherwise static -->
+              <!-- VERSION: only with several -->
               {#if fullItem.MediaSources.length > 1}
-                <div class="flex items-start gap-4 w-full">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0 mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/>
-                  </svg>
-                  <div class="flex-1 min-w-0 relative" data-dropdown data-focus-trap={openDropdown === 'resolution' || undefined}>
-                    <button onclick={(e) => toggleDropdown('resolution', e)}
-                      class="w-full flex items-center justify-between bg-gray-900 text-gray-300 text-sm px-4 py-2 rounded border border-gray-600 focus:outline-none focus:ring-2 focus:ring-white">
-                      <span class="truncate">{@render versionLabel(selectedSource)}</span>
-                      <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'resolution' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    {#if openDropdown === 'resolution'}
-                      <div {@attach placeList} class="pop-in absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
-                        {#each fullItem.MediaSources as src (src.Id)}
-                          <button onclick={() => { selectedMediaSourceId = src.Id; onSourceChange(); closeDropdown(); }} data-opt data-active={src.Id === selectedMediaSourceId || undefined}
-                            class="text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {src.Id === selectedMediaSourceId ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                            {@render versionLabel(src)}
-                          </button>
-                        {/each}
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-              {:else}
-                {#each getMediaStreams('Video') as stream (stream.Index)}
-                  <div class="flex items-center gap-4">
-                    <svg class="w-6 h-6 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/>
-                    </svg>
-                    <span class="text-sm font-semibold text-gray-300">{stream.DisplayTitle || stream.Codec}</span>
-                  </div>
-                {/each}
-              {/if}
-
-              <!-- AUDIO: own dropdown with multiple tracks, otherwise static -->
-              {#if getMediaStreams('Audio').length > 1}
-                <div class="flex items-start gap-4 w-full">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0 mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
-                  </svg>
-                  <div class="flex-1 min-w-0 relative" data-dropdown data-focus-trap={openDropdown === 'audio' || undefined}>
-                    <button onclick={(e) => toggleDropdown('audio', e)}
-                      class="w-full flex items-center justify-between bg-gray-900 text-gray-300 text-sm px-4 py-2 rounded border border-gray-600 focus:outline-none focus:ring-2 focus:ring-white">
-                      <span class="truncate mr-auto">{@render trackName(getMediaStreams('Audio').find(s => s.Index === selectedAudioIndex))}</span>
-                      {#if audioConverts(selectedAudioIndex)}{@render trackTag('miTagTranscode')}{/if}
-                      <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'audio' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    {#if openDropdown === 'audio'}
-                      <div {@attach placeList} class="pop-in absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
-                        {#each audioChoices as stream (stream.Index)}
-                          <button onclick={() => { pickTrack('audio', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedAudioIndex || undefined}
-                            class="flex items-baseline text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {stream.Index === selectedAudioIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                            <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
-                            {#if audioConverts(stream.Index)}{@render trackTag('miTagTranscode')}{/if}
-                          </button>
-                        {/each}
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-              {:else if getMediaStreams('Audio').length === 1}
-                <div class="flex items-center gap-4">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
-                  </svg>
-                  <span class="text-sm font-semibold text-gray-300">{@render trackName(getMediaStreams('Audio')[0])}</span>
-                </div>
-              {/if}
-
-              <!-- SUBTITLES: own dropdown (with "Off") -->
-              {#if getMediaStreams('Subtitle').length > 0}
-                <div class="flex items-start gap-4 w-full">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0 mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
-                  </svg>
-                  <div class="flex-1 min-w-0 relative" data-dropdown data-focus-trap={openDropdown === 'subtitle' || undefined}>
-                    <button onclick={(e) => toggleDropdown('subtitle', e)} data-subtitle-trigger
-                      class="w-full flex items-center justify-between bg-gray-900 text-gray-300 text-sm px-4 py-2 rounded border border-gray-600 focus:outline-none focus:ring-2 focus:ring-white">
-                      <span class="truncate mr-auto">{#if selectedSubtitleIndex === -1}{i18n.t.subtitleOff}{:else}{@render trackName(getMediaStreams('Subtitle').find(s => s.Index === selectedSubtitleIndex))}{/if}</span>
-                      {#if selectedSubtitleIndex !== -1 && subtitleBurns(getMediaStreams('Subtitle').find(s => s.Index === selectedSubtitleIndex), playbackPrefs)}{@render trackTag('miTagBurned')}{/if}
-                      <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'subtitle' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    {#if openDropdown === 'subtitle'}
-                      <div {@attach placeList} class="pop-in absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
-                        <button onclick={() => { pickTrack('subtitle', -1); closeDropdown(); }} data-opt data-active={selectedSubtitleIndex === -1 || undefined}
-                          class="text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {selectedSubtitleIndex === -1 ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                          {i18n.t.subtitleOff}
+                <div class="relative min-w-0" data-dropdown data-focus-trap={openDropdown === 'resolution' || undefined}>
+                  <button onclick={(e) => toggleDropdown('resolution', e)} class="{CHIP} text-gray-200">
+                    <svg class={CHIP_ICON} fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/></svg>
+                    <span class="truncate">{@render versionLabel(selectedSource)}</span>
+                    {@render chevron('resolution')}
+                  </button>
+                  {#if openDropdown === 'resolution'}
+                    <div {@attach placeList} class={CHIP_LIST}>
+                      {#each fullItem.MediaSources as src (src.Id)}
+                        <button onclick={() => { selectedMediaSourceId = src.Id; onSourceChange(); closeDropdown(); }} data-opt data-active={src.Id === selectedMediaSourceId || undefined}
+                          class="{CHIP_OPT} {src.Id === selectedMediaSourceId ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
+                          {@render versionLabel(src)}
                         </button>
-                        {#each subtitleChoices as stream (stream.Index)}
-                          <button onclick={() => { pickTrack('subtitle', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedSubtitleIndex || undefined}
-                            class="flex items-baseline text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {stream.Index === selectedSubtitleIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                            <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
-                            {#if subtitleBurns(stream, playbackPrefs)}{@render trackTag('miTagBurned')}{/if}
-                          </button>
-                        {/each}
-                        {#if canSearchSubtitles}
-                          <button onclick={openSubtitleSearch} data-opt
-                            class="text-left text-sm px-3 py-2 mt-1 scroll-my-1 rounded border-t border-gray-700/70 text-blue-300 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white">
-                            {i18n.t.subtitleSearch}
-                          </button>
-                        {/if}
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-              {:else}
-                <!-- No subtitle tracks: show a non-selectable "No subtitles" entry (consistent with audio/resolution) -->
-                <div class="flex items-center gap-4">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
-                  </svg>
-                  <span class="text-sm font-semibold text-gray-300">{i18n.t.subtitleOff}</span>
-                  <!-- No track at all is exactly when a search helps most. -->
-                  {#if canSearchSubtitles}
-                    <button onclick={openSubtitleSearch}
-                      class="ml-auto text-sm px-4 py-2 rounded border border-gray-600 bg-gray-900 text-blue-300 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white">
-                      {i18n.t.subtitleSearch}
-                    </button>
+                      {/each}
+                    </div>
                   {/if}
                 </div>
+              {/if}
+
+              <!-- AUDIO: a list with several tracks, else what the one track is -->
+              {#if getMediaStreams('Audio').length > 1}
+                <div class="relative min-w-0" data-dropdown data-focus-trap={openDropdown === 'audio' || undefined}>
+                  <button onclick={(e) => toggleDropdown('audio', e)} class="{CHIP} text-gray-200">
+                    {@render audioIcon()}
+                    <span class="truncate">{@render trackName(getMediaStreams('Audio').find(s => s.Index === selectedAudioIndex))}</span>
+                    {#if audioConverts(selectedAudioIndex)}{@render trackTag('miTagTranscode')}{/if}
+                    {@render chevron('audio')}
+                  </button>
+                  {#if openDropdown === 'audio'}
+                    <div {@attach placeList} class={CHIP_LIST}>
+                      {#each audioChoices as stream (stream.Index)}
+                        <button onclick={() => { pickTrack('audio', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedAudioIndex || undefined}
+                          class="flex items-baseline {CHIP_OPT} {stream.Index === selectedAudioIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
+                          <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
+                          {#if audioConverts(stream.Index)}{@render trackTag('miTagTranscode')}{/if}
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              {:else if getMediaStreams('Audio').length === 1}
+                <span class={CHIP_STATIC}>
+                  {@render audioIcon()}
+                  <span class="truncate">{@render trackName(getMediaStreams('Audio')[0])}</span>
+                </span>
+              {/if}
+
+              <!-- SUBTITLES: a list with "Off" when there are tracks -->
+              {#if getMediaStreams('Subtitle').length > 0}
+                <div class="relative min-w-0" data-dropdown data-focus-trap={openDropdown === 'subtitle' || undefined}>
+                  <button onclick={(e) => toggleDropdown('subtitle', e)} data-subtitle-trigger class="{CHIP} text-gray-200">
+                    {@render subtitleIcon()}
+                    <span class="truncate">{#if selectedSubtitleIndex === -1}{i18n.t.subtitleOff}{:else}{@render trackName(getMediaStreams('Subtitle').find(s => s.Index === selectedSubtitleIndex))}{/if}</span>
+                    {#if selectedSubtitleIndex !== -1 && subtitleBurns(getMediaStreams('Subtitle').find(s => s.Index === selectedSubtitleIndex), playbackPrefs)}{@render trackTag('miTagBurned')}{/if}
+                    {@render chevron('subtitle')}
+                  </button>
+                  {#if openDropdown === 'subtitle'}
+                    <div {@attach placeList} class={CHIP_LIST}>
+                      <button onclick={() => { pickTrack('subtitle', -1); closeDropdown(); }} data-opt data-active={selectedSubtitleIndex === -1 || undefined}
+                        class="{CHIP_OPT} {selectedSubtitleIndex === -1 ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
+                        {i18n.t.subtitleOff}
+                      </button>
+                      {#each subtitleChoices as stream (stream.Index)}
+                        <button onclick={() => { pickTrack('subtitle', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedSubtitleIndex || undefined}
+                          class="flex items-baseline {CHIP_OPT} {stream.Index === selectedSubtitleIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
+                          <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
+                          {#if subtitleBurns(stream, playbackPrefs)}{@render trackTag('miTagBurned')}{/if}
+                        </button>
+                      {/each}
+                      {#if canSearchSubtitles}
+                        <button onclick={openSubtitleSearch} data-opt
+                          class="{CHIP_OPT} mt-1 border-t border-gray-700/70 rounded-t-none text-blue-300 hover:bg-gray-700 focus:bg-gray-700">
+                          {i18n.t.subtitleSearch}
+                        </button>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              {:else}
+                <!-- No subtitle track: say so, quietly; with the right to search, the search beside it — no track at all
+                     is exactly when it helps most -->
+                <span class={CHIP_STATIC}>
+                  {@render subtitleIcon()}
+                  <span class="truncate">{i18n.t.subtitleOff}</span>
+                </span>
+                {#if canSearchSubtitles}
+                  <button onclick={openSubtitleSearch} class="{CHIP} text-blue-300">
+                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+                    <span class="truncate">{i18n.t.subtitleSearch}</span>
+                  </button>
+                {/if}
               {/if}
 
             </div>
