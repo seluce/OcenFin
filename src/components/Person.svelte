@@ -11,7 +11,7 @@
 
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort, hint } from '../utils.js';
+  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort, hint, popIcon } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
@@ -321,9 +321,10 @@
   // Set/remove the person as a favorite (optimistic; roll back on error). A press while the page loads — a kept page
   // takes presses at once — outranks the answer that load brings (asked before the press).
   let favEdits = 0;
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     favEdits++;
     const next = !fav;
+    if (next) popIcon(e?.currentTarget);
     markFav(next);
     if (!(await setFavorite(person.Id, selectedUser.Id, next))) markFav(!next);
     const page = kept.get(keyOf());

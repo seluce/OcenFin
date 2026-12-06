@@ -1,6 +1,6 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim } from '../utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
@@ -2030,9 +2030,10 @@
     return true;
   }
 
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     const next = !isFavorite;
     isFavorite = next;
+    if (next) popIcon(e?.currentTarget);
     resetControlsTimeout();
     // Rolled back when the server refuses or cannot be reached — the heart used to stay as set.
     if (!(await setFavorite(item.Id, selectedUser.Id, next))) isFavorite = !next;
@@ -2651,8 +2652,9 @@
               {showControls ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}"
        onclick={(e) => { if (e.target === e.currentTarget) togglePlay(); }}>
 
-    <!-- TOP: title + clock -->
-    <div class="flex items-start justify-between gap-6">
+    <!-- TOP: title + clock. Top and bottom slide in from their edge a little as the HUD fades (§213): translate, on
+         the compositor; shown they carry no translate at all (no stacking context, no containing block). -->
+    <div class="flex items-start justify-between gap-6 transition-transform duration-500 {showControls ? '' : '-translate-y-3'}">
       <!-- min-w-0 so this block can actually shrink; without it a long episode name wraps over
            several lines. The clock/buttons on the right are already protected by shrink-0. -->
       <div class="min-w-0">
@@ -2680,7 +2682,7 @@
     </div>
 
     <!-- BOTTOM: progress + buttons -->
-    <div class="w-full flex flex-col gap-6">
+    <div class="w-full flex flex-col gap-6 transition-transform duration-500 {showControls ? '' : 'translate-y-3'}">
 
       <!-- PROGRESS BAR — clean scrubbing, chapter markers only when enabled -->
       <div class="flex items-center gap-4 w-full">
@@ -2887,7 +2889,7 @@
          running video it would still force a re-sample per video frame (expensive on the B4). -->
     {#if showSettings}
       <div bind:this={settingsPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro}
-        class="absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 w-96 max-h-[60vh]">
+        class="grow-in origin-bottom-right absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 w-96 max-h-[60vh]">
 
         <div class="flex justify-between items-center">
           <h2 class="text-2xl font-bold text-white">{settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}</h2>

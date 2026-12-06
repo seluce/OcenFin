@@ -1,6 +1,6 @@
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { isBackKey, focusOnMount, authHeaders, setPlayed, setFavorite } from '../utils.js';
+  import { isBackKey, focusOnMount, authHeaders, setPlayed, setFavorite, popIcon } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import { session } from '../session.svelte.js';
   import { toggleWatchlist, inWatchlist, listLabel } from '../watchlist.svelte.js';
@@ -40,9 +40,10 @@
   // Each action below changes the card optimistically and puts it back when the server did not take
   // it (setPlayed/setFavorite resolve to that — an error ANSWER counts as a refusal).
 
-  async function toggleWatched() {
+  async function toggleWatched(e) {
     if (!armed) return;
     const next = !played, hadResume = hasResume, was = item.UserData ? { ...item.UserData } : null;
+    if (next) popIcon(e?.currentTarget);
     played = next;                         // toggle optimistically
     hasResume = false;
     // The server drops the position either way (resetProgress below relies on it, "mark earlier" writes it too, §168):
@@ -54,9 +55,10 @@
     } else onProgressChanged?.();   // a series' episode leaves Continue watching, Up next moves on (§140)
     onChanged?.();                   // reload only AFTER the server write (otherwise a race: reload reads stale data)
   }
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     if (!armed) return;
     const next = !favorite;
+    if (next) popIcon(e?.currentTarget);
     favorite = next;
     if (item.UserData) item.UserData.IsFavorite = next;
     if (!(await setFavorite(item.Id, userId, next))) {
@@ -188,7 +190,7 @@
         {/if}
         {@render entry(toggleFavorite, favorite ? i18n.t.removeFavorite : i18n.t.addFavorite, ICON.heart,
           { tint: favorite ? 'text-red-500' : 'text-gray-400', filled: favorite })}
-        {@render entry(() => toggleWatchlist(item), inWatchlist(item.Id) ? i18n.t.removeFromWatchlist : i18n.t.addToWatchlist, ICON.bookmark,
+        {@render entry((e) => { if (!armed) return; if (!inWatchlist(item.Id)) popIcon(e.currentTarget); toggleWatchlist(item); }, inWatchlist(item.Id) ? i18n.t.removeFromWatchlist : i18n.t.addToWatchlist, ICON.bookmark,
           { tint: inWatchlist(item.Id) ? 'text-blue-400' : 'text-gray-400', filled: inWatchlist(item.Id) })}
         {#if hasResume}
           {@render entry(resetProgress, i18n.t.resetProgress, ICON.reset)}

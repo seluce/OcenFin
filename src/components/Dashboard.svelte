@@ -1,6 +1,6 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, dlog } from '../utils.js';
+  import { minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, lateFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, dlog } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import TitleMeta from './TitleMeta.svelte';
   import { focusFromPointer } from '../spatialnav.js';
@@ -107,6 +107,8 @@
   // HOLD_MAX ends the wait (inside App's 3 s start-focus window): a request that hangs must not hide
   // the rest of the page.
   const HOLD_MAX = 2500;
+  // A row that comes after the first frame fades in (§213); from the cache the whole page stands at once
+  const rowIn = lateFade();
   let answered = $state({});   // row → its request is through, with data or without
   let holdOver = $state(false);
   let holdTimer;
@@ -891,7 +893,7 @@
        `card` is one of the card snippets above. -->
   {#snippet shelf(heading, items, card)}
     {#if items.length > 0}
-      <div>
+      <div {@attach rowIn}>
         <h2 class="text-2xl font-bold text-white mb-4 px-2">{heading}</h2>
         <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar py-4 px-2">
           {#each items as it (it.Id)}{@render card(it)}{/each}

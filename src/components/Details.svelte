@@ -1,7 +1,7 @@
 <script>
   import { i18n, LANGUAGES, plural, baseLang } from '../i18n.svelte.js';
   import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
-  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
+  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
@@ -291,6 +291,7 @@
     // at most 60 % of the screen, like the Player's track panel: the page around it stays readable
     node.style.maxHeight = `${Math.max(Math.min(h, up ? above : below, 0.6 * area.height), 8 * gap)}px`;
     if (up) node.style.bottom = `calc(100% + ${gap}px)`; else node.style.top = `calc(100% + ${gap}px)`;
+    node.style.transformOrigin = up ? 'bottom' : 'top';   // it opens out of its field (pop-in, §213)
     const active = node.querySelector('[data-active="true"]');
     if (active) node.scrollTop = active.offsetTop - (node.clientHeight - active.offsetHeight) / 2;
   }
@@ -660,6 +661,8 @@
   // page is judged by. One frame later is still a whole round trip earlier than they used to come.
   // Not the next episode: it names the play button, which belongs to the title.
   let titleDrawn = Promise.resolve();
+  // ... and fades in when it comes (§213; the cast arrives WITH the title and does not)
+  const rowIn = lateFade();
   function askRows(it, myToken) {
     const want = rowsFor(it);
     if (want.similar !== asked.similar) { asked.similar = want.similar; similarItems = []; loadSimilarItems(want.similar, myToken); }
@@ -867,11 +870,12 @@
   // we came in on: after a jump through "more like this" the entry is a different film, and marking
   // THIS one watched used to put the tick on ITS card in the library. Both are captured once, so a
   // rollback cannot land on a title the user navigated to in the meantime.
-  async function togglePlayed() {
+  async function togglePlayed(e) {
     // Toggle optimistically and locally — no reload of the whole detail page
     const shown = fullItem;
     const carry = !!item && item.Id === shown.Id;
     const willBePlayed = !shown.UserData?.Played;
+    if (willBePlayed) popIcon(e?.currentTarget);
     const was = shown.UserData, wasItem = carry ? item.UserData : null;
     // The position goes too, as on the server (the card menu's reset relies on it, "mark earlier" below writes it, §168):
     // the card Back returned to showed the tick AND the bar of a started title, and this page kept "Resume"
@@ -916,10 +920,11 @@
     }
   }
 
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     const shown = fullItem;
     const carry = !!item && item.Id === shown.Id;   // see togglePlayed above
     const willBeFav = !shown.UserData?.IsFavorite;
+    if (willBeFav) popIcon(e?.currentTarget);
     shown.UserData = { ...shown.UserData, IsFavorite: willBeFav };
     if (carry) item.UserData = { ...item.UserData, IsFavorite: willBeFav };
     if (!(await setFavorite(shown.Id, selectedUser.Id, willBeFav))) {   // rolled back, see togglePlayed
@@ -1336,7 +1341,7 @@
               </svg>
             </button>
 
-            <button onclick={() => toggleWatchlist(fullItem)} {@attach hint()}
+            <button onclick={(e) => { if (!inWatchlist(fullItem.Id)) popIcon(e.currentTarget); toggleWatchlist(fullItem); }} {@attach hint()}
               aria-label={inWatchlist(fullItem.Id) ? i18n.t.removeFromWatchlist : i18n.t.addToWatchlist}
               class="p-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-500 shadow-lg
                      {inWatchlist(fullItem.Id) ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-white focus:text-white'}">
@@ -1352,7 +1357,7 @@
                   <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
                 </button>
                 {#if openDropdown === 'kebab'}
-                  <div class="absolute right-0 mt-2 z-50 w-80 max-h-[70vh] overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded-xl border border-gray-700 p-2 shadow-2xl">
+                  <div class="pop-in origin-top-right absolute right-0 mt-2 z-50 w-80 max-h-[70vh] overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded-xl border border-gray-700 p-2 shadow-2xl">
                     {#if hasEarlierEpisodes(fullItem)}
                       <!-- Stays open on purpose: the entry itself reports the result (see markEarlier). -->
                       <button onclick={markEarlier}
@@ -1412,7 +1417,7 @@
                       <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'resolution' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                     </button>
                     {#if openDropdown === 'resolution'}
-                      <div {@attach placeList} class="absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
+                      <div {@attach placeList} class="pop-in absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
                         {#each fullItem.MediaSources as src (src.Id)}
                           <button onclick={() => { selectedMediaSourceId = src.Id; onSourceChange(); closeDropdown(); }} data-opt data-active={src.Id === selectedMediaSourceId || undefined}
                             class="text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {src.Id === selectedMediaSourceId ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
@@ -1448,7 +1453,7 @@
                       <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'audio' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                     </button>
                     {#if openDropdown === 'audio'}
-                      <div {@attach placeList} class="absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
+                      <div {@attach placeList} class="pop-in absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
                         {#each audioChoices as stream (stream.Index)}
                           <button onclick={() => { pickTrack('audio', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedAudioIndex || undefined}
                             class="flex items-baseline text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {stream.Index === selectedAudioIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
@@ -1483,7 +1488,7 @@
                       <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'subtitle' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                     </button>
                     {#if openDropdown === 'subtitle'}
-                      <div {@attach placeList} class="absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
+                      <div {@attach placeList} class="pop-in absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
                         <button onclick={() => { pickTrack('subtitle', -1); closeDropdown(); }} data-opt data-active={selectedSubtitleIndex === -1 || undefined}
                           class="text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {selectedSubtitleIndex === -1 ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                           {i18n.t.subtitleOff}
@@ -1537,7 +1542,7 @@
 
       <!-- SEASONS / EPISODES -->
       {#if relatedItems.length > 0}
-        <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-episodes">
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-episodes">
           <h2 class="text-3xl font-bold text-white mb-6">
             {#if fullItem.Type === 'Series'}{i18n.t.seasons}
             {:else if fullItem.Type === 'Season'}{i18n.t.episodes}
@@ -1587,7 +1592,7 @@
 
       <!-- EXTRAS (special features) — play directly, extras have no own detail page -->
       {#if extras.length > 0}
-        <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-extras">
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-extras">
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.extras}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each extras as ex (ex.Id)}
@@ -1624,7 +1629,7 @@
 
       <!-- INCLUDED IN — the collections holding this title; a card opens the collection view -->
       {#if collections.length > 0}
-        <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-collections">
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-collections">
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.includedIn}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each collections as col (col.Id)}
@@ -1643,7 +1648,7 @@
 
       <!-- SIMILAR -->
       {#if similarItems.length > 0}
-        <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-similar">
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-similar">
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.similar}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each similarItems as si (si.Id)}

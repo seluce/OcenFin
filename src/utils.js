@@ -13,6 +13,31 @@ export function uiFade(node, params = {}) {
   return fade(node, { ...params, duration: reduced ? 0 : (params.duration ?? 150) });
 }
 
+// A switch turned ON by a press answers with a short pop of its icon (§213): the heart, the watched tick, the
+// bookmark. Transform only, on the compositor, back to where it started; nothing under "Reduce animations". Called
+// from the press itself, never from the state — a title that merely ARRIVES as a favourite does not pop.
+export function popIcon(button) {
+  const icon = button?.querySelector?.('svg');
+  if (!icon?.animate || document.body.dataset.reduceMotion === '1') return;
+  icon.animate([
+    { transform: 'scale(1)', easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    { transform: 'scale(1.25)', offset: 0.35, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+    { transform: 'scale(1)' },
+  ], { duration: 340 });
+}
+
+// Rows that arrive AFTER their page was first drawn fade in over 200 ms instead of popping in (§213). Opacity only:
+// geometry, focus and a restored scroll spot stand from the first frame, and a row drawn WITH the page (the home
+// screen from its cache) shows at once. Call it once in the page's script; the attachment it returns goes on the row.
+export function lateFade() {
+  let drawn = false;
+  requestAnimationFrame(() => { drawn = true; });
+  return (node) => {
+    if (!drawn || !node.animate || document.body.dataset.reduceMotion === '1') return;
+    node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  };
+}
+
 // On outro start, remove the focus trap in the subtree. While a modal fades out (~150 ms) it stays
 // in the DOM; without this the focus returning via makeFocusReturn would be pulled by onFocusIn back
 // into the fading modal. After removal the trap is immediately inactive and the modal fades out.

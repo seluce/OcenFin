@@ -31,6 +31,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   longer stutters.
 - **Instant highlight.** Buttons and list entries in the settings, the player and the dialogs now light up at once when you
   move to them instead of fading in, which keeps every press light.
+- **Gentle motion.** Menus and dialogs now open with a slight zoom, hearts, ticks and bookmarks pop briefly when set,
+  rows that load later fade in, and the player's controls slide in from the edges.
 
 ### Fixed
 

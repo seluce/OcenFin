@@ -49,3 +49,14 @@
   position: absolute; inset: 0; padding: inherit; z-index: -1;
   -webkit-text-stroke: 0.35vh #000; -webkit-text-fill-color: #000; text-shadow: 0 0 3px rgba(0, 0, 0, .55);
 }
+
+/* ── Motion that costs nothing (CODE-HEALTH §213) ────────────────────────────────────────────────
+   Transform and opacity only, so the compositor runs them and the main thread only sets them up and takes them down;
+   short, once, on one element, and ending in the element's normal state — "Reduce animations" sets every duration
+   to 0, which simply skips them. Something that OPENS grows in from 96 %: a dialog's panel (Dialog.svelte fades the
+   darkening, the panel only grows — grow-in), a menu or list that floats on its own (pop-in fades as well). The
+   transform-origin is where it comes from (origin-top-right under a button, …). */
+@keyframes grow-in { from { transform: scale(0.96); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.96); } }
+.grow-in, .dialog-frame > * { animation: grow-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pop-in { animation: pop-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1); }

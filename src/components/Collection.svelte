@@ -11,7 +11,7 @@
 <script>
   import { tick, onDestroy, untrack } from 'svelte';
   import { i18n, plural } from '../i18n.svelte.js';
-  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount, setFavorite, LIST_MAX } from '../utils.js';
+  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount, setFavorite, popIcon, LIST_MAX } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { buildPlayQueue } from '../playback.js';
   import { watchlist, WATCHLIST_NAME, listLabel, isWatchlistName, handleWatchlistConverted } from '../watchlist.svelte.js';
@@ -194,9 +194,10 @@
     if (col === collection) fav = on;
     if (col.UserData) col.UserData.IsFavorite = on; else col.UserData = { IsFavorite: on };
   }
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     favEdits++;
     const col = collection, next = !fav;
+    if (next) popIcon(e?.currentTarget);
     markFav(col, next);
     if (!(await setFavorite(col.Id, selectedUser.Id, next))) markFav(col, !next);
   }

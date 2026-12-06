@@ -173,7 +173,7 @@
   <!-- PROFILE DROPDOWN — outside the panel, whose clip would cut it. As wide as it was inside the open bar: its text's
        width, at least 220px, at most up to the bar's edge (w-max: in the w-24 nav it would squeeze to its longest word). -->
   {#if showProfileMenu && isExpanded}
-    <div data-focus-trap class="absolute top-24 left-20 bg-gray-800 border border-gray-700 shadow-2xl
+    <div data-focus-trap class="pop-in origin-top-left absolute top-24 left-20 bg-gray-800 border border-gray-700 shadow-2xl
                 rounded-xl p-2 flex flex-col gap-1 z-[60] min-w-[220px] w-max max-w-[calc(13rem-1px)]">
       <button
         {@attach focusOnMount()}
