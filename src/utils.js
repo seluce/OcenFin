@@ -826,7 +826,7 @@ export function hint(delay = 350) {
       tip.textContent = label;
       Object.assign(tip.style, {
         position: 'fixed', zIndex: '650', pointerEvents: 'none',   // above modals (<=600), below the screensaver (700)
-        background: 'rgba(17,24,39,0.97)', color: '#fff',
+        background: 'color-mix(in oklab, var(--color-gray-900) 97%, transparent)', color: '#fff',
         padding: '0.4rem 0.7rem', borderRadius: '0.5rem',
         fontSize: '0.95rem', fontWeight: '600', whiteSpace: 'nowrap',
         border: '1px solid rgba(255,255,255,0.12)',
@@ -1386,10 +1386,10 @@ export function itemBlurHash(item, type = 'Primary') {
 // the picture's average colour, so this reads four characters and never touches the image. Only hue
 // and colourfulness are kept — lightness is fixed, so a white or a black poster tints as gently as
 // any other — and a grey picture (too little colour to have a hue) gives none.
-// Returns { bg, glow } — the app's gray-900 with 30 % of that colour in it (same darkness), and a
+// Returns { bg, glow } — the app's gray-900 with 30 % of that colour in it (its darkness, +.009 as since §47), and a
 // bright, half-transparent version for the poster's shadow — or null. Plain colour values: the page
 // sets them on the few elements that show them, not as a variable all of it would inherit (§47).
-const GRAY_900_AB = [-0.00316, -0.03385];   // Tailwind's gray-900, oklch(21% .034 264.665), as OKLab a/b
+const GRAY_900_AB = [-0.00122, -0.00689];   // the app's gray-900, oklch(19% .007 260) (app.css, §215), as OKLab a/b
 export function blurHashTint(hash) {
   if (!hash || hash.length < 6) return null;
   const v = b83(hash.substr(2, 4));
@@ -1404,7 +1404,7 @@ export function blurHashTint(hash) {
   if (!(chroma >= 0.03)) return null;
   const k = Math.min(chroma, 0.12) / chroma, ta = A * k, tb = B * k;   // capped colourfulness, same hue
   const mix = (g, t) => (0.7 * g + 0.3 * t).toFixed(4);
-  return { bg: `oklab(0.219 ${mix(GRAY_900_AB[0], ta)} ${mix(GRAY_900_AB[1], tb)})`,
+  return { bg: `oklab(0.199 ${mix(GRAY_900_AB[0], ta)} ${mix(GRAY_900_AB[1], tb)})`,
            glow: `oklab(0.6 ${ta.toFixed(4)} ${tb.toFixed(4)} / 0.55)` };
 }
 

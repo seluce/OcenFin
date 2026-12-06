@@ -35,6 +35,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   rows that load later fade in, and the player's controls slide in from the edges.
 - **Calmer title details.** The line with year, length and rating under a title now uses one weight and one colour
   with even separators, and the player's times use the app's own font instead of a typewriter one.
+- **Darker, neutral background.** The app's grey is now a little darker and without the blue tint, so posters and the
+  accent colour stand out more; the start screen matches it.
 
 ### Fixed
 

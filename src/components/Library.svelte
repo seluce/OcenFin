@@ -1128,7 +1128,7 @@
   {#if info}
     <div class="absolute inset-0 z-20 overflow-hidden pointer-events-none" class:info-fade={!info.follow} data-info-layer>
       <div class="absolute rounded-xl"
-        style="left:{info.hole.x}px;top:{info.hole.y}px;width:{info.hole.w}px;height:{info.hole.h}px;box-shadow:0 0 0 200vmax rgb(3 7 18 / .5)"></div>
+        style="left:{info.hole.x}px;top:{info.hole.y}px;width:{info.hole.w}px;height:{info.hole.h}px;box-shadow:0 0 0 200vmax color-mix(in oklab, var(--color-gray-950) 50%, transparent)"></div>
       <div {@attach placeInfo} class="absolute bg-gray-900 border border-white/20 rounded-2xl p-7 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
         style="left:{info.x}px;top:{info.top}px;width:{info.w}px">
         <h2 class="text-3xl leading-[1.3] -my-[0.05em] font-bold text-white line-clamp-2">{info.item.Name}</h2>

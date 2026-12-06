@@ -731,7 +731,7 @@
     { id: 'rose',    color: '#f43f5e', label: i18n.t.themeRose },
     { id: 'orange',  color: '#f97316', label: i18n.t.themeOrange },
     { id: 'amber',   color: '#f59e0b', label: i18n.t.themeAmber },
-    { id: 'graphite', color: '#6b7280', label: i18n.t.themeGraphite },
+    { id: 'graphite', color: 'var(--color-gray-500)', label: i18n.t.themeGraphite },
   ];
 
   // Display elements grouped: home rows vs. general interface
@@ -887,7 +887,7 @@
   // picture at the pane's own size, 576 × 227 (§188): as the SVG it is drawn in (.claude/subpreview-art/gen.py, then
   // raster.mjs), its blur filters and film grain had to be rasterized when the FIRST card showed, and that card came
   // late. Decoded when the category opens, so the card opens with it (§117); `previewImg` keeps it.
-  const SUB_PREVIEW_BG = `url("${subPreviewArt}") center bottom / cover no-repeat #1e293b`;
+  const SUB_PREVIEW_BG = `url("${subPreviewArt}") center bottom / cover no-repeat var(--color-gray-800)`;
   let previewImg = null;
   $effect(() => {
     if (activeCategory !== 'subtitles' || previewImg) return;

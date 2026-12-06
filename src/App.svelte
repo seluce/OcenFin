@@ -2685,9 +2685,11 @@
     --color-blue-300:#fdba74; --color-blue-400:#fb923c; --color-blue-500:#f97316; --color-blue-600:#ce480c; --color-blue-900:#7c2d12;
   }
   /* Graphite: no colour at all, the UI's own gray family one step lighter than its surfaces — 600 = gray-500
-     (white text 4.83:1), 500 = gray-400, clearly above a switched-off toggle's gray-600 (CODE-HEALTH §96). */
+     (white text 4.83:1), 500 = gray-400, clearly above a switched-off toggle's gray-600 (CODE-HEALTH §96). Read
+     from the grey itself, so it stays the UI's own (§215). */
   :global(html[data-theme="graphite"]) {
-    --color-blue-300:#e5e7eb; --color-blue-400:#d1d5db; --color-blue-500:#9ca3af; --color-blue-600:#6b7280; --color-blue-900:#374151;
+    --color-blue-300:var(--color-gray-200); --color-blue-400:var(--color-gray-300); --color-blue-500:var(--color-gray-400);
+    --color-blue-600:var(--color-gray-500); --color-blue-900:var(--color-gray-700);
   }
 
   /* Splash screen: logo pulses gently, overlay fades out */
