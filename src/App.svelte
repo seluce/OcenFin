@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl } from './utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -85,6 +85,10 @@
         first ??= el;
       }
       target ??= main?.querySelector('[aria-busy="true"]') ? null : first;
+      // A jump bar is entered at its current entry, as spatialnav does: Settings opens on the category it had
+      // open last (§210), and focus belongs on that one, not on the first.
+      const current = target?.closest('[data-hbar]')?.querySelector('[data-hbar-current]');
+      if (current && isShown(current)) target = current;
       if (target) { stop(); target.focus(); dlog('[focus]', why, '→', (target.textContent || '').trim().slice(0, 24)); }
     };
     const step = () => {
@@ -250,8 +254,8 @@
   // existing profiles (their stored prefs are spread over the OTHER copy) — that paste-twice trap
   // fired once already (theme music). Functions, not shared literals: navOrder/navHidden/navIcons
   // must be fresh references on every call.
-  const defaultDisplaySettings = () => ({ clock: true, hero: true, episodeCount: true, letterBar: true, libraries: true, history: true, nextUp: true, watchlist: true, recommendations: true, latest: true, collections: true, sharedSuggestions: true, backdropPreview: true, infoPreview: true, dashboardBackdrop: true, spoilerProtection: true, detailsBackdrop: true, detailsLogo: false, showChapters: true, clockFormat: 'auto', uiSize: 100, theme: 'blue', uiFont: 'system', showLogo: true, recommendationRows: 1, homeOrder: [], seekBack: 10, seekForward: 30, navOrder: [], navHidden: [], navIcons: {} });
-  const defaultPlaybackPrefs   = () => ({ audioLanguage: 'default', subtitleLanguage: 'default', subtitleSmart: false, rememberAudioTrack: true, rememberSubtitleTrack: true, autoSkipIntro: false, autoSkipRecap: false, autoSkipCredits: false, subtitleSize: 0, subtitlePosition: 7, subtitleColor: 'white', subtitleEdge: 'shadow', subtitleBackground: 'none', subtitleFont: 'system', subtitleHdrDim: 100, autoPlayNext: true, burnSubtitles: false, pgsRendering: true, assRendering: true, stillWatching: true, stillWatchingEpisodes: 3, showPlaybackInfo: false, sleepButton: false, trickplay: true, themeMusic: false, themeMusicScope: 'both', themeMusicVolume: 40, remoteDigitSeek: true, remoteChannelZap: true, remoteColorRed: 'off', remoteColorGreen: 'off', remoteColorYellow: 'off', remoteColorBlue: 'off' });
+  const defaultDisplaySettings = () => ({ clock: true, hero: true, episodeCount: true, letterBar: true, libraries: true, history: true, nextUp: true, nextUpRewatch: false, watchlist: true, recommendations: true, latest: true, collections: true, sharedSuggestions: true, backdropPreview: true, infoPreview: true, dashboardBackdrop: true, spoilerProtection: true, detailsBackdrop: true, detailsLogo: false, showChapters: true, clockFormat: 'auto', uiSize: 100, theme: 'blue', uiFont: 'system', showLogo: true, recommendationRows: 1, homeOrder: [], seekBack: 10, seekForward: 30, navOrder: [], navHidden: [], navIcons: {} });
+  const defaultPlaybackPrefs   = () => ({ audioLanguage: 'default', subtitleLanguage: 'default', subtitleSmart: false, rememberAudioTrack: true, rememberSubtitleTrack: true, autoSkipIntro: false, autoSkipRecap: false, autoSkipCredits: false, subtitleSize: 0, subtitlePosition: 7, subtitleColor: 'white', subtitleEdge: 'shadow', subtitleBackground: 'none', subtitleFont: 'system', subtitleHdrDim: 100, autoPlayNext: true, resumeRewind: true, burnSubtitles: false, pgsRendering: true, assRendering: true, stillWatching: true, stillWatchingEpisodes: 3, showPlaybackInfo: false, sleepButton: false, trickplay: true, themeMusic: false, themeMusicScope: 'both', themeMusicVolume: 40, remoteDigitSeek: true, remoteChannelZap: true, remoteColorRed: 'off', remoteColorGreen: 'off', remoteColorYellow: 'off', remoteColorBlue: 'off' });
   let displaySettings = $state(defaultDisplaySettings());
 
   // Playback and subtitle preferences
@@ -344,8 +348,9 @@
     libraryFilters   = asObject(p.libraryFilters); // remembered filters per library (Library checks each field)
     sharedProfile    = p.sharedProfile && Array.isArray(p.sharedProfile.members)
                        ? { enabled: !!p.sharedProfile.enabled,
-                           members: [p.sharedProfile.members[0] || null, p.sharedProfile.members[1] || null] }
-                       : { enabled: false, members: [] };
+                           members: [p.sharedProfile.members[0] || null, p.sharedProfile.members[1] || null],
+                           markWatched: p.sharedProfile.markWatched !== false }
+                       : { enabled: false, members: [], markWatched: true };
     librarySharedOn  = false;   // filter starts off per session
     partnersPlayedIds = null;
     partnersPlayedCache = {};   // partner cache belongs to the old session
@@ -364,7 +369,8 @@
   $effect.pre(() => { if (typeof document !== 'undefined') {
     document.documentElement.style.fontSize = `${asUiSize(displaySettings.uiSize) / 5}px`;   // 100 % = 20px
     document.documentElement.setAttribute('data-theme', displaySettings.theme || 'blue');
-    // UI font: set on the root, everything inherits (font-mono spots deliberately stay mono).
+    // UI font: set on the root, everything inherits. Only the Quick Connect code (typed off the screen: 0 and O, 1 and l
+    // must differ) and the diagnostic log stay font-mono; times and numbers use tabular-nums in the UI font (§214).
     // 'system' → remove the inline style → Chromium/webOS default as before. Does NOT apply to
     // ASS subtitles (their own fonts from the script), but does apply to the VTT display.
     const fonts = { arimo: "'Arimo', sans-serif", noto: "'Noto Sans', sans-serif" };
@@ -552,7 +558,8 @@
   // ── Watch together ─────────────────────────────────────────────────────────
   // The logged-in (shared) profile references two other profiles. Their tokens
   // live in sharedTokens (jellyfin_shared_tokens_v1); here only ID + name are remembered.
-  let sharedProfile     = $state({ enabled: false, members: [] });  // members: [{ id, name }]
+  // markWatched: what is finished here gets the members' own watched mark too (§208)
+  let sharedProfile     = $state({ enabled: false, members: [], markWatched: true });  // members: [{ id, name }]
   // Set of item IDs watched by AT LEAST ONE member (a union — the loop below adds every member's
   // watched items to one Set). Library hides exactly these, which is the documented behaviour:
   // "hides movies or series that one of you has already seen", i.e. what is left is new to both.
@@ -703,11 +710,15 @@
   // Banner buttons. "Try again" checks IMMEDIATELY, without a reload → your spot stays:
   // if the server is back, the banner closes; otherwise it stays (auto-reconnect keeps running).
   let retryBtnEl = $state();
+  let retrying = $state(false);   // one check at a time; the button dims while it runs
   async function retryNow() {
+    if (retrying) return;
+    retrying = true;
     try {
       const r = await fetch(`${session.serverUrl}/System/Info/Public`, { cache: 'no-store' });
       if (r.ok) session.connectionLost = false;
     } catch { /* still gone → banner stays */ }
+    finally { retrying = false; }
   }
   // Reliably put focus on the button when the banner appears (it mounts due to a
   // background event; focusOnMount didn't catch it there — tick() after the flush wins).
@@ -738,7 +749,8 @@
   async function syncLeave() { await leaveSyncGroup(session.serverUrl, session.token); syncJoined = false; syncMyGroupId = null; syncQueue = null; syncCommand = null; _lastSyncQueueItem = null; await syncRefresh(); }
 
   // Auto-load: open the item the group is playing programmatically in the Player (jumps to the group position via Ready→Unpause).
-  async function openItemInPlayer(itemId) {
+  // `ticks`: start there instead of at the profile's own resume point ("play on this device" says where).
+  async function openItemInPlayer(itemId, ticks = null) {
     if (!itemId) return;
     // Not under the parental PIN's lock (§173): the player opened behind it, sound and all, with nobody known in front
     // of the TV — "play on this device" from a phone, a group's next title. Also checked after the request below.
@@ -751,8 +763,13 @@
       const res = await fetch(`${session.serverUrl}/Items/${itemId}?UserId=${selectedUser.Id}`, { headers: authHeaders() });
       if (res.ok) {
         const item = await res.json();
+        if (ticks != null) item.UserData = { ...item.UserData, PlaybackPositionTicks: ticks };
         if (pinAsk?.lock) dlog('[pin] held — the profile is locked:', itemId);
-        else { playFromOutside(item); dlog('[SyncPlay] auto-load →', currentDetailItem?.Name); }
+        else {
+          if (showSyncPlay) { syncReturnEl = null; closeSyncPlay(); }   // it would lie over the player; focus is the player's
+          playFromOutside(item);
+          dlog('[SyncPlay] auto-load →', currentDetailItem?.Name);
+        }
       }
     } catch {}
     _syncOpeningId = null;
@@ -835,7 +852,7 @@
       const type = msg.Data?.Type;
       // Anchor my own membership authoritatively on the socket (GroupId), not on the name.
       if (type === 'GroupJoined') { syncJoined = true; syncMyGroupId = msg.Data?.GroupId || syncMyGroupId; measureClockOffset(session.serverUrl, session.token); syncRefresh(); }
-      else if (['GroupLeft', 'NotInGroup', 'GroupDoesNotExist'].includes(type)) { syncJoined = false; syncMyGroupId = null; syncQueue = null; syncCommand = null; syncRefresh(); }
+      else if (['GroupLeft', 'NotInGroup', 'GroupDoesNotExist'].includes(type)) { syncJoined = false; syncMyGroupId = null; syncQueue = null; syncCommand = null; _lastSyncQueueItem = null; syncRefresh(); }
       else if (['UserJoined', 'UserLeft'].includes(type)) syncRefresh();
       else if (type === 'PlayQueue') {
         // Current group queue state (which item, which position) → passed on to the Player.
@@ -845,9 +862,11 @@
           ? { itemId: entry.ItemId, playlistItemId: entry.PlaylistItemId, positionTicks: q.StartPositionTicks || 0, isPlaying: !!q.IsPlaying }
           : null;
         dlog('[SyncPlay] PlayQueue', syncQueue);
-        // New group item → open automatically (only once per item; not again after manually leaving).
+        // New group item → open automatically (only once per item; not again after manually leaving). syncJoined, not
+        // syncMyGroup: this comes right behind GroupJoined, before the group list is here — joining a group that was
+        // already playing opened nothing, and the group waited for this TV (§207).
         const qid = syncQueue?.itemId || null;
-        if (syncMyGroup && qid && qid !== _lastSyncQueueItem && !pinAsk?.lock) {   // under the lock: not taken (§173)
+        if (syncJoined && qid && qid !== _lastSyncQueueItem && !pinAsk?.lock) {   // under the lock: not taken (§173)
           _lastSyncQueueItem = qid;
           openItemInPlayer(qid);
         }
@@ -870,9 +889,12 @@
         showRemoteMessage(a.Header, a.Text, parseInt(a.TimeoutMs, 10) || 0);
       } else if (name) dlog('[remote] GeneralCommand not supported:', name);
     } else if (msg.MessageType === 'Play') {
-      // Admin "Play on this device" → open the first item.
-      const itemId = msg.Data?.ItemIds?.[0];
-      if (itemId) openItemInPlayer(itemId);
+      // "Play on this device" (another Jellyfin app, the dashboard): the chosen title, from where it says — no position
+      // means from the beginning. "Add to queue" must not cut off what is playing; there is no queue to add to.
+      const { ItemIds, StartIndex, StartPositionTicks, PlayCommand } = msg.Data || {};
+      const itemId = ItemIds?.[StartIndex || 0];
+      if (viewState === 'player' && ['PlayNext', 'PlayLast'].includes(PlayCommand)) dlog('[remote] not supported while playing:', PlayCommand);
+      else if (itemId) openItemInPlayer(itemId, StartPositionTicks || 0);
     }
   }
   // Open the socket once logged in — covers regular login AND auto-recovery on reload.
@@ -1015,6 +1037,7 @@
 
     // Global back key (webOS remote)
     window.addEventListener('keydown', handleGlobalBack);
+    window.addEventListener('keydown', handlePlayKey);   // a remote's ► on a card or a title page (§209)
     // Held OK must never turn into a series of sign-in attempts (see utils.js).
     installEnterRepeatGuard();
     // D-pad navigation (group focus model) — active everywhere. The Player is its
@@ -1336,6 +1359,30 @@
     if (librarySharedOn) loadPartnersPlayedIds(currentLibrary?.Id);
     return 'ok';
   }
+  function toggleSharedMark() {
+    sharedProfile = { ...sharedProfile, markWatched: !sharedProfile.markWatched };
+    saveUserPrefs();
+  }
+
+  // Played to the end on the shared profile (the Player's onFinished). The server decides "watched" — read back, the
+  // Player's 90 % only says when to ask. Then the members get Jellyfin's own mark in their profiles (switch, on by
+  // default): their phone and PC know it, their Next Up goes on. Only ever set, never taken away (§208).
+  async function onPlayerFinished(it) {
+    if (!sharedReady || !it?.Id || !['Movie', 'Episode'].includes(it.Type)) return;
+    const user = activeUserId, members = sharedProfile.members.filter(m => m?.id && memberToken(m));
+    try {
+      const res = await fetch(`${session.serverUrl}/Items/${it.Id}?UserId=${user}`, { headers: authHeaders() });
+      const ud = res.ok ? (await res.json()).UserData : null;
+      if (!ud?.Played || activeUserId !== user) return;
+      // The card it was opened from shows it at once, "Für uns neu" leaves it out, "For you both" at its next refresh
+      for (const s of sharedSuggestions) if (s.Id === it.Id) s.UserData = ud;
+      if (currentDetailItem?.Id === it.Id) currentDetailItem.UserData = ud;
+      if (!sharedProfile.markWatched || !members.length) return;
+      const ok = await Promise.all(members.map(m => setPlayed(it.Id, m.id, true, memberToken(m))));
+      partnersPlayedCache = {};   // the members' watched lists changed
+      dlog('[Shared] finished', it.Name, '→ marked for', members.filter((m, i) => ok[i]).map(m => m.name).join(', ') || 'nobody');
+    } catch (e) { dlog('[Shared] finished — no mark:', e?.message); }
+  }
 
   function removeSharedMember(slot) {
     const members = [sharedProfile.members[0] || null, sharedProfile.members[1] || null];
@@ -1456,7 +1503,7 @@
 
   // Suggestions that match the SHARED preference and that no one has watched yet (§197).
   // Each member's WATCHED titles with their genres → genre weights (only genres ALL like) and the
-  // union of watched IDs; the first member's UNWATCHED titles are the pool, ranked by genre score.
+  // union of watched IDs; this profile's UNWATCHED titles are the pool (§208), ranked by genre score.
   // All of it in one go, side by side: the server filters (IsPlayed), so nobody's whole catalogue
   // travels any more — before, every member's full catalogue came with pictures and user data.
   async function loadSharedSuggestions() {
@@ -1469,21 +1516,22 @@
     const asked = sharedProfile.members.filter(m => m?.id && memberToken(m));
     // The whole address at every call, not pieced together in here: the api-audit reads only literal
     // addresses, and a parameter Jellyfin 13 drops must show up there (§197).
-    const ask = async (m, what, url) => {
-      const t0 = Date.now();
+    const ask = async (m, what, url) => {   // m null = this profile
+      const t0 = Date.now(), who = m?.name ?? selectedUser?.Name;
       try {
-        const res = await fetch(url, { headers: authHeaders(memberToken(m)) });
-        if (!res.ok) { dlog('[Shared]', what, m.name, '· HTTP', res.status); return null; }
+        const res = await fetch(url, { headers: authHeaders(m ? memberToken(m) : undefined) });
+        if (!res.ok) { dlog('[Shared]', what, who, '· HTTP', res.status); return null; }
         const items = (await res.json()).Items || [];
-        dlog('[Shared]', what, m.name, '→', items.length, 'titles ·', Date.now() - t0, 'ms');
+        dlog('[Shared]', what, who, '→', items.length, 'titles ·', Date.now() - t0, 'ms');
         return items;
       } catch { return null; }
     };
-    // The pool: the first member's unwatched titles, with the poster the card shows. Started ones
-    // stay in it on purpose. No user data — the row shows none of a member's progress anyway.
+    // The pool: THIS profile's unwatched titles, with the poster the card shows — what the two watched together here is
+    // out, and only what this profile may open is in (§208; it was the first member's). Started ones stay in it on
+    // purpose. No user data: the row shows no state; a mark made here writes Played in, see onResumeRefreshed.
     const [pool, ...watchedLists] = await Promise.all([
-      asked.length ? ask(asked[0], 'suggestion pool',
-        `${session.serverUrl}/Items?UserId=${asked[0].id}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=false` +
+      asked.length ? ask(null, 'suggestion pool',
+        `${session.serverUrl}/Items?UserId=${myUser}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=false` +
         `&Fields=Genres&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=false&Limit=100000&EnableTotalRecordCount=false`) : null,
       ...asked.map(m => ask(m, 'watched',
         `${session.serverUrl}/Items?UserId=${m.id}&Recursive=true&IncludeItemTypes=Movie,Series&IsPlayed=true` +
@@ -1529,7 +1577,7 @@
       .filter(x => x.score > 0)
       .sort((a, b) => b.score - a.score || (b.it.CommunityRating || 0) - (a.it.CommunityRating || 0))
       .slice(0, 12)   // uniform dashboard row length (ROW_LIMIT in Dashboard.svelte)
-      .map(x => ({ ...x.it, UserData: {} }));   // clear UserData → no progress bar of a member
+      .map(x => ({ ...x.it, UserData: {} }));
     sharedSugDoneKey = myKey;
     dlog('[Shared] suggestions:', sharedSuggestions.length);
   }
@@ -1616,6 +1664,7 @@
   // background (the TV off, another app in front) or ten minutes without input while nothing plays — a film is never
   // interrupted, the time it plays counts as use.
   const PAUSE_LOCK_MS = 10 * 60 * 1000;
+  const CONTENT_OLD_MS = 60 * 60 * 1000;
   let viewerUnknown = $state(true);     // until a profile is entered, or the restored one turns out to be a child's
   let quietSince = Date.now();
   let hiddenSince = 0;
@@ -1632,7 +1681,16 @@
   function onVisibility() {
     suppressTheme('background', document.hidden);   // another app in front: the title page's theme pauses (§195)
     if (document.hidden) { hiddenSince = Date.now(); return; }
-    if (hiddenSince && Date.now() - hiddenSince >= PAUSE_LOCK_MS) lockProfile('back from the background');
+    const away = hiddenSince ? Date.now() - hiddenSince : 0;
+    if (away >= PAUSE_LOCK_MS) lockProfile('back from the background');
+    // An hour or more behind another app: the home screen and the library still stood as they were left, without what was
+    // added or watched elsewhere since — for days, as long as the TV kept the app (§207). On the home screen both load
+    // afresh; from any other page the home screen does at its next visit.
+    if (away >= CONTENT_OLD_MS && appPhase === 'app') {
+      dlog('[Lifecycle] back after', Math.round(away / 60000), 'min → content afresh');
+      sharedSuggestions = []; _loadedSugKey = null; sharedSugDoneKey = '';   // "For you both" too
+      if (viewState === 'dashboard') { clearCache(); refocusView(); } else apiCache.dashboard = null;
+    }
     hiddenSince = 0;
     quietSince = Date.now();
   }
@@ -1845,6 +1903,37 @@
     else if (viewState === 'search')   { backToDashboard('search');    e.preventDefault(); }
     else if (viewState === 'favorites') { backToDashboard('favorites'); e.preventDefault(); }
     else if (viewState === 'dashboard') { openExitConfirm();           e.preventDefault(); }
+  }
+
+  // A remote's ► outside the Player (§209) — LG's plain IR remote, a universal one, a keyboard; the Magic Remote has no
+  // such key. On a title's card it starts that title as the card menu's Play does (a series its next episode), on a
+  // title page with focus on none of its cards the page's Play button. The card holds only its id, so the title is
+  // asked for first; nothing while a dialog is open, for a card that is no title (a library, a person, a collection),
+  // or when focus moved on before the answer came.
+  const PLAY_KEY_TYPES = new Set(['Movie', 'Episode', 'Series', 'Season', 'Video']);
+  let playKeyBusy = false;
+  async function handlePlayKey(e) {
+    const media = mediaKey(e);
+    if (media !== 'play' && media !== 'playpause') return;
+    if (initializing || appPhase !== 'app' || viewState === 'player' || pinAsk || contextItem || showSyncPlay || showExitConfirm) return;
+    if (document.querySelector('[data-focus-trap]')) return;
+    e.preventDefault();
+    const card = document.activeElement?.closest?.('[data-focus-group="main"] [data-item-id]');
+    if (!card) {
+      const play = viewState === 'details' && document.querySelector('[data-primary-action]');
+      if (play && isShown(play)) play.click();
+      return;
+    }
+    if (playKeyBusy || e.repeat) return;
+    playKeyBusy = true;
+    const id = card.dataset.itemId, user = activeUserId;
+    try {
+      const res = await fetch(`${session.serverUrl}/Items/${id}?UserId=${user}`, { headers: authHeaders() });
+      const item = res.ok ? await res.json() : null;
+      const still = () => document.activeElement === card && activeUserId === user && !pinAsk;
+      if (item && PLAY_KEY_TYPES.has(item.Type) && still()) await playFromCard(item, card, cardOrdinal(card, id), still);
+    } catch (err) { dlog('[keys] play key:', err?.message || err); }
+    playKeyBusy = false;
   }
 
   // Closes the app — only ever after OUR exit dialog. LG's Back-button guide: an app with its own
@@ -2207,9 +2296,12 @@
   // A card's grid and its place there, taken while it still stands: the menu can take the card away for good — out of
   // the favourites, out of a library filtered by watched state, out of Continue watching — and the way back then is
   // the card now at its place (focusCardAgain). Only for a card that is its grid's direct child (data-focus-grid).
+  // `beside`: the grid after it, or before it — where focus goes when its last card was taken out and the row with it (§205).
   function gridSpot(el) {
     const grid = el?.parentElement;
-    return grid?.hasAttribute('data-focus-grid') ? { grid, index: [...grid.children].indexOf(el) } : null;
+    if (!grid?.hasAttribute('data-focus-grid')) return null;
+    const grids = [...document.querySelectorAll('[data-focus-grid]')].filter(isShown), at = grids.indexOf(grid);
+    return { grid, index: [...grid.children].indexOf(el), beside: grids[at + 1] ?? grids[at - 1] };
   }
   // The same title can sit in SEVERAL rows at once — "Continue watching" and the watchlist show it
   // together, and the two card snippets are reused across eight rows. data-item-id is therefore not
@@ -2250,10 +2342,11 @@
       // The card left a grid that is still on screen (§169): taken out of what that grid lists, not reloaded — so the
       // card now at its place, at once. Waiting for it to come back only ended on the page's first card, 0.6 s later
       // and nothing focused meanwhile (favourites, a library filtered by watched state).
-      if (el && !el.isConnected && spot?.grid.isConnected && isShown(spot.grid)) {
-        const cards = [...spot.grid.querySelectorAll(':scope > [data-item-id]')];
-        const next = cards[Math.min(spot.index, cards.length - 1)];
-        if (next) { next.focus(); dlog('[focus] card restore', why, '· the card now at its place'); return; }
+      if (el && !el.isConnected && spot) {
+        const own = spot.grid.isConnected, grid = own ? spot.grid : spot.beside;
+        const cards = grid?.isConnected && isShown(grid) ? [...grid.querySelectorAll(':scope > [data-item-id]')] : [];
+        const next = cards[own ? Math.min(spot.index, cards.length - 1) : 0];
+        if (next) { next.focus(); dlog('[focus] card restore', why, own ? '· the card now at its place' : '· the next row'); return; }
       }
       const matches = id ? [...document.querySelectorAll(`[data-item-id="${id}"]`)].filter(isShown) : [];
       if (matches.length > nth) {
@@ -2263,7 +2356,8 @@
       }
       // Fewer occurrences than remembered: either rows are still coming in, or the one it sat in is
       // gone (row switched off, watchlist changed). Wait the window out before settling for another.
-      if (++tries < 12) { setTimeout(attempt, 50); return; }   // wait up to ~600 ms for the reload
+      // wait up to ~600 ms for the reload — up to 3 s for a home screen that loads afresh
+      if (++tries < 12 || (tries < 60 && document.querySelector('[data-focus-group="main"] [aria-busy="true"]'))) { setTimeout(attempt, 50); return; }
       if (matches.length) {
         matches[0].focus();
         dlog('[focus] card restore', why, '· occurrence', nth, 'gone, took the first of', matches.length);
@@ -2595,9 +2689,11 @@
     --color-blue-300:#fdba74; --color-blue-400:#fb923c; --color-blue-500:#f97316; --color-blue-600:#ce480c; --color-blue-900:#7c2d12;
   }
   /* Graphite: no colour at all, the UI's own gray family one step lighter than its surfaces — 600 = gray-500
-     (white text 4.83:1), 500 = gray-400, clearly above a switched-off toggle's gray-600 (CODE-HEALTH §96). */
+     (white text 4.83:1), 500 = gray-400, clearly above a switched-off toggle's gray-600 (CODE-HEALTH §96). Read
+     from the grey itself, so it stays the UI's own (§215). */
   :global(html[data-theme="graphite"]) {
-    --color-blue-300:#e5e7eb; --color-blue-400:#d1d5db; --color-blue-500:#9ca3af; --color-blue-600:#6b7280; --color-blue-900:#374151;
+    --color-blue-300:var(--color-gray-200); --color-blue-400:var(--color-gray-300); --color-blue-500:var(--color-gray-400);
+    --color-blue-600:var(--color-gray-500); --color-blue-900:var(--color-gray-700);
   }
 
   /* Splash screen: logo pulses gently, overlay fades out */
@@ -2648,37 +2744,47 @@
   {/if}
 
   {#if session.connectionLost && !initializing}
-    <div class="fixed inset-0 z-[500] bg-black/60 flex flex-col items-stretch" data-focus-trap transition:uiFade={{ duration: 200 }} onoutrostart={dropTrapOnOutro}>
-      <div class="bg-red-600/95 text-white px-6 py-4 flex flex-wrap items-center justify-center gap-4 shadow-lg">
-        <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728m-3.536-3.536a4 4 0 010-5.656M12 12h.01M5.636 5.636a9 9 0 000 12.728"/></svg>
-        <span class="font-bold text-lg">{i18n.t.connectionLostMsg}</span>
-        <button onclick={retryNow} bind:this={retryBtnEl}
-          class="bg-white text-red-700 font-bold px-5 py-2 rounded-lg focus:outline-none focus:ring-4 focus:ring-white/70 hover:bg-gray-100 transition-colors">
-          {i18n.t.retry}
-        </button>
-        <button onclick={() => { bannerFocus.cancel(); session.connectionLost = false; handleLogout(); }}
-          class="bg-red-800 text-white font-bold px-5 py-2 rounded-lg focus:outline-none focus:ring-4 focus:ring-white/70 hover:bg-red-900 transition-colors">
-          {i18n.t.switchServer}
-        </button>
+    <!-- Server not reachable (§220): a dialog like the others, no longer a red strip across the top. It goes by itself
+         once the server answers (asked every 5 s, manageReconnect) and says so; Back is App's, as before. -->
+    <Dialog z="z-[500]">
+      <div class="{DIALOG.panel} p-8 w-full max-w-xl mx-6 flex flex-col gap-7">
+        <div class="flex items-start gap-5">
+          <svg class="w-12 h-12 shrink-0 text-red-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728m-3.536-3.536a4 4 0 010-5.656M12 12h.01M5.636 5.636a9 9 0 000 12.728M3 3l18 18"/></svg>
+          <div class="min-w-0">
+            <h2 class={DIALOG.title}>{i18n.t.connectionLostMsg}</h2>
+            {#if selectedServer?.name}<p class="text-lg text-gray-400 mt-1 truncate">{selectedServer.name}</p>{/if}
+            <p class="text-lg text-gray-300 mt-3">{i18n.t.connectionRetrying}</p>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <button onclick={retryNow} bind:this={retryBtnEl}
+            class="{DIALOG.primary} flex-1 text-lg py-3.5 {retrying ? 'opacity-60' : ''}">
+            {i18n.t.retry}
+          </button>
+          <button onclick={() => { bannerFocus.cancel(); session.connectionLost = false; handleLogout(); }}
+            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
+            {i18n.t.switchServer}
+          </button>
+        </div>
       </div>
-    </div>
+    </Dialog>
   {/if}
 
   <!-- Exit-app confirmation (Back at the dashboard) -->
   {#if showExitConfirm}
-    <Dialog z="z-[600]">
-      <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-2xl p-8 w-full max-w-md mx-6 flex flex-col gap-6">
+    <Dialog z="z-[600]" onBackdrop={closeExitConfirm}>
+      <div class="{DIALOG.panel} p-8 w-full max-w-lg mx-6 flex flex-col gap-7">
         <div>
-          <h2 class="text-2xl font-bold text-white">{i18n.t.exitTitle}</h2>
-          <p class="text-gray-400 mt-2">{i18n.t.exitMessage}</p>
+          <h2 class={DIALOG.title}>{i18n.t.exitTitle}</h2>
+          <p class="text-gray-400 text-lg mt-2">{i18n.t.exitMessage}</p>
         </div>
         <div class="flex gap-3">
           <button onclick={closeExitConfirm} {@attach focusOnMount()}
-            class="flex-1 bg-gray-700 text-white font-bold py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600 transition-colors">
+            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.cancel}
           </button>
           <button onclick={exitApp}
-            class="flex-1 bg-red-600 text-white font-bold py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-red-500 transition-colors">
+            class="flex-1 bg-red-600 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-red-500">
             {i18n.t.exitConfirm}
           </button>
         </div>
@@ -2730,7 +2836,7 @@
        PHASE: MAIN APP
   ============================================================ -->
   {:else if appPhase === 'app'}
-    <div class="flex h-full w-full">
+    <div class="flex h-full w-full relative">
 
       <Sidebar
         {selectedUser}
@@ -2757,8 +2863,10 @@
       />
 
       <!-- lookahead(): the views' lazy pictures a screen ahead — webOS 25 starts one inside a scrolling box only once it is
-           on screen (§185). -->
-      <div data-focus-group="main" data-enter-first-fresh {@attach lookahead()} class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative [scroll-padding-top:5rem]">
+           on screen (§185). The content area starts at the screen's edge, UNDER the sidebar's rail (§217); pl-24 keeps the
+           views where they were. A view whose picture or ground should run under the rail reaches into that padding itself
+           (-ml-24 / -left-24) — the banner, the title page, the backdrop previews, the ambient pages. -->
+      <div data-focus-group="main" data-enter-first-fresh {@attach lookahead()} class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative pl-24 [scroll-padding-top:5rem]">
 
         <!-- Every view sits in a ViewBoundary (§155): one that throws while it builds gives way to a message with
              Retry/Back instead of a half-drawn screen. Inside each branch, so the next view starts with a fresh one. -->
@@ -2768,13 +2876,20 @@
           <Dashboard
             {selectedUser} {apiCache} {reduceAnimations}
             {resumeStale}
-            onResumeRefreshed={() => resumeStale = false}
+            onResumeRefreshed={() => {
+              resumeStale = false;
+              // A title of "For you both" marked as watched (card menu, title page, played to the end) leaves the row
+              // HERE, in the home screen's own refresh, which hands focus to the neighbour (§208). Taken out at once,
+              // Back from its page found no card and fell to the banner.
+              if (sharedSuggestions.some(s => s.UserData?.Played)) sharedSuggestions = sharedSuggestions.filter(s => !s.UserData?.Played);
+            }}
             showHero={displaySettings.hero}
             paused={showScreensaver}
             dashboardBackdrop={displaySettings.dashboardBackdrop}
             showLibraries={displaySettings.libraries}
             showHistory={displaySettings.history}
             showNextUp={displaySettings.nextUp}
+            nextUpRewatch={displaySettings.nextUpRewatch}
             showWatchlist={displaySettings.watchlist}
             showRecommendations={displaySettings.recommendations}
             recommendationRows={displaySettings.recommendationRows}
@@ -2809,6 +2924,7 @@
             publicUsers={users} {sharedProfile} {sharedTokens}
             clientAuthHeader={SHARED_QC_AUTH_HEADER}
             onSharedToggle={toggleSharedEnabled}
+            onSharedMarkToggle={toggleSharedMark}
             onSharedSetMember={setSharedMember}
             onSharedRemoveMember={removeSharedMember}
             onToggleSave={toggleCurrentUserSave}
@@ -2950,6 +3066,7 @@
           onNext={(payload) => handleNextEpisode(payload)}
           onPrev={(episode) => handlePrevEpisode(episode)}
           onSyncplay={openSyncPlay}
+          onFinished={onPlayerFinished}
         />
         {/await}
         </ViewBoundary>

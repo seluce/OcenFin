@@ -13,6 +13,31 @@ export function uiFade(node, params = {}) {
   return fade(node, { ...params, duration: reduced ? 0 : (params.duration ?? 150) });
 }
 
+// A switch turned ON by a press answers with a short pop of its icon (§213): the heart, the watched tick, the
+// bookmark. Transform only, on the compositor, back to where it started; nothing under "Reduce animations". Called
+// from the press itself, never from the state — a title that merely ARRIVES as a favourite does not pop.
+export function popIcon(button) {
+  const icon = button?.querySelector?.('svg');
+  if (!icon?.animate || document.body.dataset.reduceMotion === '1') return;
+  icon.animate([
+    { transform: 'scale(1)', easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    { transform: 'scale(1.25)', offset: 0.35, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+    { transform: 'scale(1)' },
+  ], { duration: 340 });
+}
+
+// Rows that arrive AFTER their page was first drawn fade in over 200 ms instead of popping in (§213). Opacity only:
+// geometry, focus and a restored scroll spot stand from the first frame, and a row drawn WITH the page (the home
+// screen from its cache) shows at once. Call it once in the page's script; the attachment it returns goes on the row.
+export function lateFade() {
+  let drawn = false;
+  requestAnimationFrame(() => { drawn = true; });
+  return (node) => {
+    if (!drawn || !node.animate || document.body.dataset.reduceMotion === '1') return;
+    node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  };
+}
+
 // On outro start, remove the focus trap in the subtree. While a modal fades out (~150 ms) it stays
 // in the DOM; without this the focus returning via makeFocusReturn would be pulled by onFocusIn back
 // into the fading modal. After removal the trap is immediately inactive and the modal fades out.
@@ -129,6 +154,31 @@ export function isBackKey(e) {
   }
   return false;
 }
+
+// The playback keys of a conventional remote (LG's plain IR remote, a universal one) and of a keyboard (§209). The
+// Magic Remote has none of them. webOS sends its own codes (415 ► … 412 ◄◄, LG's Magic Remote guide) and may leave
+// e.key "Unidentified", so the code counts first; 176–179 are a keyboard's media keys.
+const MEDIA_KEYS = { 415: 'play', 19: 'pause', 179: 'playpause', 413: 'stop', 178: 'stop', 417: 'ff', 412: 'rew', 176: 'next', 177: 'prev' };
+const MEDIA_KEY_NAMES = { MediaPlay: 'play', MediaPause: 'pause', Pause: 'pause', MediaPlayPause: 'playpause', MediaStop: 'stop',
+  MediaFastForward: 'ff', MediaRewind: 'rew', MediaTrackNext: 'next', MediaTrackPrevious: 'prev' };
+export const mediaKey = (e) => MEDIA_KEYS[e.keyCode] || MEDIA_KEY_NAMES[e.key] || null;
+
+// The look of a dialog's inside (§220) — the frame (darkening, trap, Back) is Dialog.svelte's. A dialog stands on the
+// darkening, so its panel has no frame line, and nothing closes it but Back (and a click beside it): no ✕ in a corner,
+// no "Close" button. A dialog that only SHOWS something (a text, a QR code, the media info) holds focus on its panel
+// (`DIALOG.still` + focusOnMount) — ▲▼ scroll it through Dialog's onkeydown. Colours and sizes are whole: a caller adds
+// width, padding and text size, never a second colour of the same kind. A floating menu over the page (the title
+// page's ⋮, the sidebar's profile flyout, the player's track panel over the film) keeps its edge: nothing darkens
+// behind it.
+export const DIALOG = {
+  panel:   'bg-gray-800 rounded-2xl shadow-2xl',
+  title:   'text-3xl font-bold text-white',
+  heading: 'text-lg font-bold text-gray-400 uppercase tracking-wider',
+  field:   'w-full bg-gray-900 text-white rounded-xl border-2 border-transparent focus:border-white focus:outline-none placeholder-gray-500',
+  primary: 'rounded-xl font-bold bg-blue-600 text-white focus:outline-none focus:ring-4 focus:ring-white',
+  quiet:   'rounded-xl font-bold text-gray-400 hover:text-white focus:text-white hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white',
+  still:   'focus:outline-none',
+};
 
 // Svelte attachment (factory): focuses the element on mount (for webOS D-pad navigation)
 export function focusOnMount(enabled = true) {
@@ -694,8 +744,8 @@ export function authHeaders(token = session.token) {
 // A title's favourite and watched marks on the server (§142: five places wrote the request out). Resolves to whether
 // the server took it — an error ANSWER (403, 404, 500) never throws, so `res.ok` is the test, and a network error is
 // false as well. The optimistic flip and the rollback stay with the view: each has its own state to put back.
-function markItem(route, id, userId, on) {
-  return fetch(`${session.serverUrl}/${route}/${id}?UserId=${userId}`, { method: on ? 'POST' : 'DELETE', headers: authHeaders() })
+function markItem(route, id, userId, on, token) {
+  return fetch(`${session.serverUrl}/${route}/${id}?UserId=${userId}`, { method: on ? 'POST' : 'DELETE', headers: authHeaders(token) })
     .then(r => { if (!r.ok) console.warn(`[OcenFin] ${route} ${on ? 'POST' : 'DELETE'}: HTTP ${r.status}`); return r.ok; },
           e => { console.warn(`[OcenFin] ${route}:`, e?.message || e); return false; });
 }
@@ -710,7 +760,8 @@ export const setFavorite = (id, userId, on) => markItem('UserFavoriteItems', id,
   if (ok) { favMarks.push({ seq: ++favSeq, id, on }); if (favMarks.length > 100) favMarks.shift(); }
   return ok;
 });
-export const setPlayed   = (id, userId, on) => markItem('UserPlayedItems', id, userId, on);
+// token: another profile's — a shared profile's members (§208); none = the signed-in one
+export const setPlayed   = (id, userId, on, token) => markItem('UserPlayedItems', id, userId, on, token);
 // Titles added to a playlist or collection, counted per list (§171) — the picker and the watchlist's bookmark report
 // each one the server took. A list's kept page remembers the count it was asked at: opened afresh with a higher one,
 // it loads anew, or the new title would pop in a moment after the page came up. Back takes the kept page regardless.
@@ -792,7 +843,7 @@ export function hint(delay = 350) {
       tip.textContent = label;
       Object.assign(tip.style, {
         position: 'fixed', zIndex: '650', pointerEvents: 'none',   // above modals (<=600), below the screensaver (700)
-        background: 'rgba(17,24,39,0.97)', color: '#fff',
+        background: 'color-mix(in oklab, var(--color-gray-900) 97%, transparent)', color: '#fff',
         padding: '0.4rem 0.7rem', borderRadius: '0.5rem',
         fontSize: '0.95rem', fontWeight: '600', whiteSpace: 'nowrap',
         border: '1px solid rgba(255,255,255,0.12)',
@@ -1352,10 +1403,10 @@ export function itemBlurHash(item, type = 'Primary') {
 // the picture's average colour, so this reads four characters and never touches the image. Only hue
 // and colourfulness are kept — lightness is fixed, so a white or a black poster tints as gently as
 // any other — and a grey picture (too little colour to have a hue) gives none.
-// Returns { bg, glow } — the app's gray-900 with 30 % of that colour in it (same darkness), and a
+// Returns { bg, glow } — the app's gray-900 with 30 % of that colour in it (its darkness, +.009 as since §47), and a
 // bright, half-transparent version for the poster's shadow — or null. Plain colour values: the page
 // sets them on the few elements that show them, not as a variable all of it would inherit (§47).
-const GRAY_900_AB = [-0.00316, -0.03385];   // Tailwind's gray-900, oklch(21% .034 264.665), as OKLab a/b
+const GRAY_900_AB = [-0.00122, -0.00689];   // the app's gray-900, oklch(19% .007 260) (app.css, §215), as OKLab a/b
 export function blurHashTint(hash) {
   if (!hash || hash.length < 6) return null;
   const v = b83(hash.substr(2, 4));
@@ -1370,7 +1421,7 @@ export function blurHashTint(hash) {
   if (!(chroma >= 0.03)) return null;
   const k = Math.min(chroma, 0.12) / chroma, ta = A * k, tb = B * k;   // capped colourfulness, same hue
   const mix = (g, t) => (0.7 * g + 0.3 * t).toFixed(4);
-  return { bg: `oklab(0.219 ${mix(GRAY_900_AB[0], ta)} ${mix(GRAY_900_AB[1], tb)})`,
+  return { bg: `oklab(0.199 ${mix(GRAY_900_AB[0], ta)} ${mix(GRAY_900_AB[1], tb)})`,
            glow: `oklab(0.6 ${ta.toFixed(4)} ${tb.toFixed(4)} / 0.55)` };
 }
 

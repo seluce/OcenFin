@@ -1,7 +1,7 @@
 {
   "name": "OcenFin",
   "private": true,
-  "version": "2026.12.3",
+  "version": "2026.12.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
-    "svelte": "^5.60.0",
+    "svelte": "^5.60.2",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.1"
   },

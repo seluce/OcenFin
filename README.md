@@ -37,20 +37,20 @@ OcenFin plays your movies and shows as they are: Direct Play with Dolby Vision a
 
 - A home screen with Continue Watching, Next Up, recent additions, “Because you watched …”, collections and your watchlist, in the order you choose.
 - Libraries with an A–Z jump, filters for genre and audio or subtitle language, sorting and “Surprise me”; stop on a poster for a moment and its rating and plot appear beside it.
-- Search across titles and people; title pages with cast, similar titles and the collections a title belongs to.
+- Search across titles, collections and people; title pages with cast, similar titles and the collections a title belongs to.
 - Spoiler protection blurs the pictures of episodes you have not seen yet.
 
 **Made for the TV**
 
 - Everything works with the D-pad and the Magic Remote pointer, and Back always takes you to where you were.
-- Remote shortcuts: colour buttons, channel keys to jump between episodes, number keys to jump in the timeline.
+- Remote shortcuts: colour buttons, channel keys to jump between episodes or page through the library, number keys to jump in the timeline, and the playback buttons of other remotes.
 - Accent colours, interface size and font, an OLED-friendly screensaver and “Reduce animations” for a calmer screen.
 - In English, German, Spanish, French, Italian, Dutch, Portuguese (Portugal and Brazil), Romanian, Polish, Czech, Hungarian, Swedish, Danish, Norwegian, Finnish, Turkish, Ukrainian, Russian and Korean.
 
 **Profiles and watching together**
 
 - Fast profile switching with saved sign-in and Quick Connect; profile pictures made right on the TV.
-- Shared profile: link two personal profiles and hide what one of you has already seen.
+- Shared profile: link two personal profiles and hide what one of you has already seen; what you finish together is marked as watched in both.
 - A parental PIN keeps children out of the grown-ups' profiles, after switching on too, and out of their own settings.
 - SyncPlay, and remote control from Jellyfin on your phone or in the browser.
 

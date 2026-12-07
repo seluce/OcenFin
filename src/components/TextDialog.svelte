@@ -8,7 +8,7 @@
   // letters, a number or an initial ("Agentin K. Larsen", "Dr.", "z. B.", "3. Oktober", "U.S.A."): a break missed there
   // costs nothing, a wrong one would cut a sentence in two. Intl.Segmenter: Chromium 87, webOS 25 has it.
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, scrollByKey } from '../utils.js';
+  import { focusOnMount, scrollByKey, DIALOG } from '../utils.js';
   import Dialog from './Dialog.svelte';
 
   let { title, text, onClose } = $props();
@@ -39,14 +39,12 @@
   let parts = $derived((text || '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).flatMap(bySentences));
 </script>
 
-<Dialog z="z-[200]" onBack={onClose} onkeydown={(e) => scrollByKey(e, scroller)}>
-  <div bind:this={scroller} class="bg-gray-800 border border-gray-700 rounded-2xl w-full max-w-4xl max-h-[85vh] overflow-y-auto hide-scrollbar shadow-2xl">
-    <div class="flex justify-between items-start gap-6 p-8 pb-4 sticky top-0 bg-gray-800 z-10">
-      <h2 class="text-4xl leading-[1.3] -my-[0.0944em] text-white font-bold line-clamp-2">{title}</h2>
-      <button onclick={onClose} {@attach focusOnMount()} aria-label={i18n.t.close}
-        class="shrink-0 text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white rounded-full p-2">
-        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-      </button>
+<!-- Only to read: the panel holds focus and ▲▼ scroll it; Back (or a click beside it) closes (§220) -->
+<Dialog z="z-[200]" onBack={onClose} onBackdrop={onClose} onkeydown={(e) => scrollByKey(e, scroller)}>
+  <div bind:this={scroller} tabindex="-1" {@attach focusOnMount()}
+    class="{DIALOG.panel} {DIALOG.still} w-full max-w-4xl max-h-[85vh] overflow-y-auto hide-scrollbar">
+    <div class="p-8 pb-4 sticky top-0 bg-gray-800 z-10">
+      <h2 class="{DIALOG.title} leading-[1.3] -my-[0.05em] line-clamp-2">{title}</h2>
     </div>
     <div class="px-8 pb-8 flex flex-col gap-5 text-2xl text-gray-200 leading-relaxed whitespace-pre-line">
       {#each parts as part}<p>{part}</p>{/each}

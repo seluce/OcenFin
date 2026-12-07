@@ -1,6 +1,6 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim } from '../utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
@@ -35,6 +35,7 @@
     remoteCommand = null, // admin remote control (dashboard) (from App)
     onExit, onPrev, onNext, onSyncplay, onLibChanged,   // callback props (instead of events)
     onPlayState,          // reports the playback status to App (for the screensaver: paused → allowed)
+    onFinished,           // (item) — watched to the end, after the Stopped report (a shared profile's members, §208)
   } = $props();
 
   // May this profile manage collections? (Policy.EnableCollectionManagement comes with the login user.
@@ -379,7 +380,8 @@
 
   // Playback
   let progressTimer;
-  let startTicks    = untrack(() => item.UserData?.PlaybackPositionTicks || 0);
+  // A started title begins 10 s before the point where it was left (setting, §205)
+  let startTicks    = untrack(() => Math.max(0, (item.UserData?.PlaybackPositionTicks || 0) - (playbackPrefs.resumeRewind ? 10 * 10000000 : 0)));
 
   // The media element is NOT a reliable source of the position once its source has been detached.
   // hls.destroy() runs `media.removeAttribute('src')` followed by `media.load()` (verified in the
@@ -397,7 +399,9 @@
   // and the 'play' event (attachSource calls play() before the metadata) flushes a Progress report
   // right then. With 0 that report wiped the server's resume point on every resumed start, and Back
   // during the spinner sent Stopped at 0 — the title lost its place and left Continue watching.
-  let lastPosition = startTicks / 10000000;   // seconds
+  // The point that was LEFT, not startTicks: that one starts 10 s earlier, and every start given up during the spinner
+  // moved the resume point back by them (§207).
+  let lastPosition = untrack(() => item.UserData?.PlaybackPositionTicks || 0) / 10000000;   // seconds
   let sourceLive   = false;
 
   // Moving on FROM the outro means the episode is finished — even though the player deliberately
@@ -560,6 +564,7 @@
 
   // --- Playback info overlay (opt-in via playbackPrefs.showPlaybackInfo) ----------------------
   let showInfoOverlay = $state(false);
+  let hudTopH         = $state(0);   // the HUD's title row — the info overlay stands below it
   let infoInterval    = null;
   let liveStats       = $state({ bufferAhead: 0, dropped: 0, total: 0, width: 0, height: 0 });
   let infoVideoStream = $derived(mediaStreams.find(s => s.Type === 'Video'));
@@ -833,7 +838,7 @@
   // Render external text subtitles ourselves: fetch the VTT (Jellyfin allows CORS) and
   // parse it instead of setting a <track>. A cross-origin <track> is blocked by the browser,
   // and webOS renders native cues unreliably anyway. This way we have full control.
-  let subtitleCues = $state([]);           // [{ start, end, text }] in seconds
+  let subtitleCues = $state.raw([]);       // [{ start, end, text }] in seconds
   // Subtitle offset: applies to ALL THREE render paths — our own text overlay (VTT/SRT/ASS-to-VTT),
   // ASS via libass (JASSUB), and graphic tracks (PGS/VobSub) via libbitsub. Each shifts natively, so
   // no overlay is ever rebuilt: JASSUB and libbitsub read their timeOffset on every frame.
@@ -1219,6 +1224,10 @@
     if (p.length === 2) return (+p[0]) * 60 + parseFloat(p[1]);
     return parseFloat(t);
   }
+  // "Tom &amp; Jerry": the server escapes the text when it writes the VTT, tags it does not know (<font face=…>) included —
+  // so decoded first, tags out after. A <textarea> decodes and reads no tags itself.
+  const entityBox = document.createElement('textarea');
+  const unescapeText = (s) => s.includes('&') ? (entityBox.innerHTML = s, entityBox.value) : s;
   function parseVtt(text) {
     const cues = [];
     const blocks = text.replace(/\r/g, '').split('\n\n');
@@ -1229,30 +1238,21 @@
       const times = lines[tlIdx].split('-->');
       const start = parseVttTime(times[0].trim().split(/\s+/)[0]);
       const end   = parseVttTime(times[1].trim().split(/\s+/)[0]);
-      const txt = lines.slice(tlIdx + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+      const txt = unescapeText(lines.slice(tlIdx + 1).join('\n')).replace(/<[^<>]+>/g, '').trim();
       if (txt && !isNaN(start) && !isNaN(end)) cues.push({ start, end, text: txt });
     }
     return cues;
   }
 
-  // Derive the active cue from the current time (reactive, follows currentTime). Cues are
-  // start-sorted (enforced in applyExternalSubtitleIfNeeded), so a monotonic cursor finds the
-  // cue in O(1) per tick — the old find() re-scanned the whole array on every timeupdate,
-  // walking ALL cues during dialogue gaps and near the end of long films. The cursor is a
-  // plain let, not state: it only memoizes where the last lookup ended, and both loops
-  // re-validate against the actual time, so seeks in either direction and a swapped cue
-  // array simply walk it back to the right place.
-  let _cueCursor = 0;
+  // What is on screen at the current time: cues may overlap — a translated sign under a line of dialogue —, so all that
+  // run, each text once, the last three at most (karaoke turned into plain text runs dozens). Sorted by start.
   let currentSubtitleText = $derived.by(() => {
-    const cues = subtitleCues;
-    if (!cues.length) return '';
-    const t = currentTime - subtitleOffset;
-    let i = Math.min(_cueCursor, cues.length - 1);
-    while (i > 0 && t < cues[i].start) i--;              // backward seek → walk back
-    while (i < cues.length && t > cues[i].end) i++;      // playback advanced → skip ended cues
-    _cueCursor = Math.min(i, cues.length - 1);
-    const c = cues[i];
-    return c && t >= c.start && t <= c.end ? c.text : '';
+    const t = currentTime - subtitleOffset, on = new Set();
+    for (const c of subtitleCues) {
+      if (c.start > t) break;
+      if (t < c.end) on.add(c.text);
+    }
+    return [...on].slice(-3).join('\n');
   });
 
   async function applyExternalSubtitleIfNeeded(index, ms) {
@@ -1272,9 +1272,14 @@
       if (!res.ok || myToken !== subtitleFetchToken) return;   // superseded or error
       const text = await res.text();
       if (myToken !== subtitleFetchToken) return;
-      // Start-sorted: parseVtt keeps file order (chronological for every sane VTT), but the
-      // cue-cursor lookup RELIES on the order, so make it a guarantee instead of a hope.
-      subtitleCues = parseVtt(text).sort((a, b) => a.start - b.start);
+      // Start-sorted: parseVtt keeps file order, and the lookup relies on it. A cue that reaches a moment into the next
+      // is careless timing, not two lines at once — it ends there.
+      const cues = parseVtt(text).sort((a, b) => a.start - b.start);
+      cues.forEach((c, i) => {
+        const next = cues[i + 1];
+        if (next && next.start > c.start && c.end - next.start < 0.3) c.end = Math.min(c.end, next.start);
+      });
+      subtitleCues = cues;
       dlog('[OcenFin] subtitles loaded:', subtitleCues.length, 'cues');
     } catch (e) { dlog('[OcenFin] subtitle fetch error:', e?.message); }
   }
@@ -1340,10 +1345,11 @@
   let outroPromptActive = $derived(duration > 0 && currentTime > 0 && (
     showSkipCredits || (duration - currentTime) <= OUTRO_FALLBACK
   ));
-  // An interactive overlay is open → OK should trigger its focused button, not pause.
-  let overlayActive = $derived(!!activeSkip || showStillWatching || (outroPromptActive && !!upNext));
   // Exactly then ONE outro decision prompt is visible (timer OR manual) → trap focus there.
   let outroPromptShowing = $derived(!showStillWatching && !!upNext && (nextCountdown !== null || (outroPromptActive && !outroDismissed)));
+  // An interactive overlay is open → OK should trigger its focused button, not pause. A dismissed prompt is none: the
+  // credits kept OK, ▲ and ▼ dead until their end (§207).
+  let overlayActive = $derived(!!activeSkip || showStillWatching || outroPromptShowing);
   // !showStillWatching is essential: when the countdown expires it sets nextCountdown back to null,
   // which would re-trigger this effect and restart the countdown behind the open prompt.
   $effect(() => { if (playbackPrefs.autoPlayNext && !stopAfterThis && nextEpisode && !playbackPrefs.autoSkipCredits
@@ -1661,6 +1667,7 @@
     if (infoInterval)    clearInterval(infoInterval);
     if (tvAudioTimer)    clearTimeout(tvAudioTimer);
     if (tvAudioNudge)    clearTimeout(tvAudioNudge);
+    if (trackNoteTimer)  clearTimeout(trackNoteTimer);
     clearSpinner();
     clearBufferWatchdog();
     sourceLive = false;   // the destroy below empties the element — see positionTicks()
@@ -1835,6 +1842,7 @@
   // been emptied, and bailing out on it would mean never telling the server where we stopped.
   async function reportPlaybackStopped(keepalive = false) {
     if (!playSessionId) return;
+    const ticks = positionTicks(), runtime = runtimeSeconds();
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing/Stopped`, {
         method: "POST",
@@ -1842,11 +1850,14 @@
         keepalive,
         body: JSON.stringify({
           ItemId: item.Id,
-          PositionTicks: positionTicks(),
+          PositionTicks: ticks,
           PlaySessionId: playSessionId
         })
       });
     } catch { }
+    // The server's own rule for "watched" (90 % by default; the outro reports the end) — App asks the server whether it
+    // agreed before it acts on it
+    if (runtime > 0 && ticks >= runtime * 9000000) onFinished?.(item);
   }
 
   // Save the current position immediately (even paused) — `keepalive` lets the request survive the app suspend/
@@ -2020,9 +2031,10 @@
     return true;
   }
 
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     const next = !isFavorite;
     isFavorite = next;
+    if (next) popIcon(e?.currentTarget);
     resetControlsTimeout();
     // Rolled back when the server refuses or cannot be reached — the heart used to stay as set.
     if (!(await setFavorite(item.Id, selectedUser.Id, next))) isFavorite = !next;
@@ -2181,9 +2193,7 @@
     if (showSettings) {
       if (controlsTimeout) clearTimeout(controlsTimeout);
       await tick();
-      // Focus the first button in the settings panel
-      const firstBtn = settingsPanel?.querySelector('button');
-      if (firstBtn) firstBtn.focus();
+      focusPanelTrack();
     } else {
       resetControlsTimeout();
       await tick();
@@ -2203,7 +2213,11 @@
         && el !== playerContainer && el !== document.body) controlOpener = el;
     settingsTab = tab;
     if (!showSettings) { await toggleSettings(); }
-    else { await tick(); settingsPanel?.querySelector('button')?.focus(); }
+    else { await tick(); focusPanelTrack(); }
+  }
+  // The panel opens on the track that plays (§220: no ✕ above it any more — Back closes), else its first entry
+  function focusPanelTrack() {
+    (settingsPanel?.querySelector('[data-selected]') || settingsPanel?.querySelector('button'))?.focus();
   }
 
   // ── Colour buttons ────────────────────────────────────────────────────────────────────
@@ -2246,6 +2260,8 @@
         return true;
       case 'subtitleMenu':
       case 'audioMenu':      openSettings(REMOTE_MENU_TABS[action]); return true;
+      case 'audioNext':      return nextTrack('audio');
+      case 'subtitleNext':   return nextTrack('subtitle');
       // Identical to the channel rocker, including the handingOff flag the prev path needs.
       case 'episodeNext':    if (!nextEpisode) return false; goToNextEpisode(true); return true;
       case 'episodePrev':    return goToPrevEpisode();
@@ -2254,27 +2270,46 @@
     }
   }
 
+  // The next track in the panel's order (orderTracks), subtitles through "off" after the last one (§209) — one press
+  // instead of the panel. A note names the track it switched to: the sound alone does not say which language it is.
+  // false when there is nothing to switch to, so the key falls through like every unavailable action.
+  let trackNote = $state(null), trackNoteTimer = null;   // { type, index } for 2.5 s
+  function nextTrack(type) {
+    const list = (type === 'audio' ? audioMenu : subtitleMenu).map(s => s.Index);
+    if (type === 'subtitle') list.unshift(-1);
+    if (list.length < 2) return false;
+    // -1 for audio is "the server's default" — the one the info overlay names as playing
+    const cur = type === 'audio' ? (selectedAudioIndex >= 0 ? selectedAudioIndex : infoAudioStream?.Index) : selectedSubtitleIndex;
+    const index = list[(list.indexOf(cur) + 1) % list.length];
+    changeTrack(type, index);
+    trackNote = { type, index };
+    clearTimeout(trackNoteTimer);
+    trackNoteTimer = setTimeout(() => { trackNote = null; }, 2500);
+    return true;
+  }
+
   // ◄► seek by the profile's steps (seekBack / seekForward); held down they scrub faster the longer they
   // are held (CODE-HEALTH §97). "Held" = a keydown with no keyup since the previous one, as for OK in
   // installEnterRepeatGuard — e.repeat alone is not trusted on webOS; the 1 s cut-off only guards against
   // a keyup that went missing. Each repeat adds speed × time since the previous event, so the scrub does
   // not depend on the TV's key-repeat rate. Everything lands in skip(), i.e. ONE seek on release.
   const SCRUB_SPEEDS = [[1.5, 120], [4, 480], [Infinity, 1200]];   // [held up to s, video s per s held]
+  // A remote's ◄◄ ►► do the same (§209): `key` names the key for the hold, `dir` the direction.
   let holdKey = null, holdSince = 0, holdLast = 0;
-  function arrowSeek(key) {
+  function arrowSeek(key, dir = key === 'ArrowLeft' ? -1 : 1) {
     const now = performance.now();
     if (holdKey === key && now - holdLast < 1000) {
       const held = (now - holdSince) / 1000;
       const dt = Math.min(0.25, (now - holdLast) / 1000);
       const speed = SCRUB_SPEEDS.find(([upTo]) => held <= upTo)[1];
-      skip((key === 'ArrowLeft' ? -1 : 1) * Math.max(1, speed * dt));
+      skip(dir * Math.max(1, speed * dt));
     } else {
       holdKey = key; holdSince = now;
-      skip(key === 'ArrowLeft' ? -seekBack : seekForward);
+      skip(dir < 0 ? -seekBack : seekForward);
     }
     holdLast = now;
   }
-  function onArrowUp(e) { if (e.key === holdKey) holdKey = null; }
+  function onSeekKeyUp(e) { if ((mediaKey(e) || e.key) === holdKey) holdKey = null; }
 
   // Slider: Left/Right seek, Up/Down leaves the bar
   // (the native value change on Up/Down is suppressed; the group navigation
@@ -2292,6 +2327,13 @@
     else if (e.key === 'ArrowUp')   { e.preventDefault(); /* upward via the FocusManager */ }
   }
 
+  // ► plays, ❚❚ pauses, a combined key toggles — a pending jump of ◄► lands first, as OK on the bar does (§209)
+  function playKey(media) {
+    if (isSeeking) commitSeek();
+    if (media === 'playpause' || (media === 'play' && !isPlaying) || (media === 'pause' && isPlaying)) togglePlay();
+    else resetControlsTimeout();
+  }
+
   function handleKeyDown(e) {
     // Handed off to the next/previous episode: this instance is about to be replaced by {#key}, so
     // it must not process input any more. Otherwise hammering the channel keys fires
@@ -2299,8 +2341,9 @@
     // there is no reason to let a corpse steer the app. Back stays global in App.svelte.
     if (handingOff) return;
     // Error overlay open: arrows/OK control only the two buttons (spatial nav + button click), Back exits.
+    const media = mediaKey(e);
     if (playbackError) {
-      if (isBackKey(e)) { e.preventDefault(); e.stopPropagation(); onExit?.(); }
+      if (isBackKey(e) || media === 'stop') { e.preventDefault(); e.stopPropagation(); onExit?.(); }
       return;
     }
     if (showSettings) {
@@ -2312,6 +2355,8 @@
       // (arrows navigate its list, OK activates an entry, Back closes).
       const tab = REMOTE_MENU_TABS[playbackPrefs[remoteColorPref(e)]];
       if (tab) { e.preventDefault(); e.stopPropagation(); openSettings(tab); }
+      // ► and ❚❚ act as the HUD's button would; the panel keeps the rest
+      else if (media === 'play' || media === 'pause' || media === 'playpause') { e.preventDefault(); e.stopPropagation(); playKey(media); }
       return;
     }
     // If the auto-play countdown is running, Back cancels it first (instead of leaving the Player)
@@ -2330,6 +2375,28 @@
     // prompt's data-focus-trap) — not to the playback bar, and without showing the HUD.
     if (outroPromptShowing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'
                             || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      return;
+    }
+    // ── Playback keys (§209) ──────────────────────────────────────────────────────────────
+    // A conventional remote's ► ❚❚ ■ ◄◄ ►► and a keyboard's ⏮ ⏭: what the HUD's own buttons do. ◄◄ ►► seek like ◄►
+    // (held, faster), ■ leaves like Back, ⏮ ⏭ go through the same guards as the channel rocker. While "still watching?"
+    // is up only ► answers it — the prompt's button is a ►.
+    if (media) {
+      e.preventDefault(); e.stopPropagation();
+      if (showStillWatching) { if (media === 'play' || media === 'playpause') resumeFromStillWatching(); return; }
+      const hidden = !showControls;
+      if (media === 'stop') onExit?.();
+      else if (media === 'ff' || media === 'rew') {
+        resetControlsTimeout();
+        if (hidden) seekBarEl?.focus();   // as ◄► with the HUD hidden: OK then applies the jump
+        arrowSeek(media, media === 'ff' ? 1 : -1);
+      }
+      else if (media === 'next') { if (nextEpisode) goToNextEpisode(true); }
+      else if (media === 'prev') goToPrevEpisode();
+      else {
+        playKey(media);
+        if (hidden && !overlayActive) playPauseBtn?.focus();   // as OK with the HUD hidden: another OK resumes
+      }
       return;
     }
     // ── Remote shortcuts ──────────────────────────────────────────────────────────────────
@@ -2446,7 +2513,7 @@
   style:--sub-dim={subDim < 1 ? subDim : undefined}
   onpointermove={resetControlsTimeout}
   onkeydown={handleKeyDown}
-  onkeyup={onArrowUp}
+  onkeyup={onSeekKeyUp}
 >
 
   <video
@@ -2497,24 +2564,27 @@
          belongs on the block, not in retryPlayback(). Without it the focused button was simply
          removed, focus fell to <body>, and since handleKeyDown sits on the container OK and the
          arrows went dead with the video happily playing again. releaseOverlay drops the trap too. -->
+    <!-- In the dialog look (§220), as "Still watching?" next to it: a panel, the title, why, two buttons -->
     <div data-focus-trap transition:uiFade onoutrostart={releaseOverlay}
-      class="absolute inset-0 flex items-center justify-center z-[80] bg-black/80">
-      <div class="flex flex-col items-center gap-5 max-w-md text-center px-8">
-        <svg class="w-16 h-16 text-red-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+      class="absolute inset-0 flex items-center justify-center z-[80] bg-black/85">
+      <div class="{DIALOG.panel} p-10 flex flex-col items-center gap-6 w-full max-w-lg mx-6 text-center">
+        <svg class="w-14 h-14 text-red-400" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
         </svg>
-        <p class="text-white text-2xl font-bold">{i18n.t.playbackError}</p>
-        <p class="text-gray-400">{playbackRefusal === 'NotAllowed' ? i18n.t.playbackNotAllowed
-          : playbackRefusal === 'NoCompatibleStream' ? i18n.t.playbackNoStream
-          : playbackRefusal === 'RateLimitExceeded' ? i18n.t.playbackRateLimit
-          : i18n.t.playbackErrorHint}</p>
-        <div class="flex gap-4 mt-2">
+        <div>
+          <h2 class={DIALOG.title}>{i18n.t.playbackError}</h2>
+          <p class="text-lg text-gray-300 mt-3">{playbackRefusal === 'NotAllowed' ? i18n.t.playbackNotAllowed
+            : playbackRefusal === 'NoCompatibleStream' ? i18n.t.playbackNoStream
+            : playbackRefusal === 'RateLimitExceeded' ? i18n.t.playbackRateLimit
+            : i18n.t.playbackErrorHint}</p>
+        </div>
+        <div class="flex gap-3 w-full">
           <button onclick={retryPlayback} {@attach focusOnMount()}
-            class="bg-white text-black font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200 transition-colors">
+            class="{DIALOG.primary} flex-1 text-lg py-3.5">
             {i18n.t.retry}
           </button>
           <button onclick={() => onExit?.()}
-            class="bg-gray-700 text-white font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600 transition-colors">
+            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.back}
           </button>
         </div>
@@ -2522,21 +2592,37 @@
     </div>
   {/if}
 
+  <!-- The track a colour key switched to (nextTrack, §209) — upper middle, clear of the HUD, the panel and the prompts -->
+  {#if trackNote}
+    {@const l = trackNames.get(trackNote.index)}
+    <div transition:uiFade class="absolute inset-x-0 top-[18%] z-[55] flex justify-center pointer-events-none">
+      <div class="bg-black/85 border border-gray-700 rounded-xl px-8 py-4 shadow-2xl text-center max-w-[60%]">
+        <div class="text-gray-400 uppercase tracking-wider text-sm font-bold mb-1">{trackNote.type === 'audio' ? i18n.t.audio : i18n.t.subtitles}</div>
+        <div class="text-2xl text-white font-bold">
+          {#if trackNote.index === -1}{i18n.t.subtitleOff}{:else}{l?.main}{#if l?.tech}<span class="text-gray-400 font-medium">{' · ' + l.tech}</span>{/if}{/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
   <!-- PLAYBACK INFO OVERLAY (opt-in, toggled by the info button) -->
   <!-- No backdrop-blur: it sits over the running video, so every video frame would force a
-       re-sample (expensive on the B4). Slightly higher opacity keeps the text readable. -->
+       re-sample (expensive on the B4). Slightly higher opacity keeps the text readable.
+       Under the HUD's title, never over it (§222: it lay on the title while the HUD was up), whatever the title's
+       height (hudTopH — two lines, series, episode); in the track panel's look. -->
   {#if showInfoOverlay}
-    <div transition:uiFade class="absolute top-8 left-8 z-[55] bg-black/85 border border-gray-700 rounded-xl px-6 py-5 text-lg shadow-2xl pointer-events-none max-w-md">
-      <div class="text-gray-400 uppercase tracking-wider text-sm font-bold mb-3">{i18n.t.playbackInfo}</div>
+    <div transition:uiFade style="top: calc({hudTopH}px + 4rem)"
+      class="grow-in origin-top-left absolute left-10 z-[55] bg-gray-900/95 border border-gray-700 rounded-2xl p-6 text-lg shadow-2xl pointer-events-none max-w-md">
+      <h2 class="text-2xl font-bold text-white mb-4">{i18n.t.playbackInfo}</h2>
       <div class="flex flex-col gap-2">
         <div class="flex justify-between gap-8">
-          <span class="text-gray-500">{i18n.t.infoMethod}</span>
+          <span class="text-gray-400">{i18n.t.infoMethod}</span>
           <span class="font-bold {PLAY_METHODS[playMethod].color}">{PLAY_METHODS[playMethod].label}</span>
         </div>
         {#if infoVideoStream}
           <div class="flex justify-between gap-8">
-            <span class="text-gray-500">{i18n.t.infoVideo}</span>
-            <span class="text-white font-mono text-right">{[
+            <span class="text-gray-400">{i18n.t.infoVideo}</span>
+            <span class="text-white text-right tabular-nums">{[
               infoVideoStream.Codec ? infoVideoStream.Codec.toUpperCase() + (sendTargets.video ? ' → ' + sendTargets.video.Codec.toUpperCase() : '') : null,
               (liveStats.width && liveStats.height) ? `${liveStats.width}×${liveStats.height}` : (infoVideoStream.Width ? `${infoVideoStream.Width}×${infoVideoStream.Height}` : null),
               frameRateLabel(infoVideoStream) || null,
@@ -2546,21 +2632,21 @@
         {/if}
         {#if infoAudioStream}
           <div class="flex justify-between gap-8">
-            <span class="text-gray-500">{i18n.t.audio}</span>
-            <span class="text-white font-mono text-right">{[
+            <span class="text-gray-400">{i18n.t.audio}</span>
+            <span class="text-white text-right tabular-nums">{[
               soundLabel(infoAudioStream) + (sendTargets.audio ? ' → ' + soundLabel(sendTargets.audio) : ''),
               infoAudioStream.Language
             ].filter(Boolean).join(' · ')}</span>
           </div>
         {/if}
         <div class="flex justify-between gap-8">
-          <span class="text-gray-500">{i18n.t.infoBuffer}</span>
-          <span class="text-white font-mono">{liveStats.bufferAhead}s</span>
+          <span class="text-gray-400">{i18n.t.infoBuffer}</span>
+          <span class="text-white tabular-nums">{liveStats.bufferAhead}s</span>
         </div>
         {#if liveStats.total > 0}
           <div class="flex justify-between gap-8">
-            <span class="text-gray-500">{i18n.t.infoDropped}</span>
-            <span class="text-white font-mono">{liveStats.dropped} / {liveStats.total}</span>
+            <span class="text-gray-400">{i18n.t.infoDropped}</span>
+            <span class="text-white tabular-nums">{liveStats.dropped} / {liveStats.total}</span>
           </div>
         {/if}
       </div>
@@ -2575,8 +2661,9 @@
               {showControls ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}"
        onclick={(e) => { if (e.target === e.currentTarget) togglePlay(); }}>
 
-    <!-- TOP: title + clock -->
-    <div class="flex items-start justify-between gap-6">
+    <!-- TOP: title + clock. Top and bottom slide in from their edge a little as the HUD fades (§213): translate, on
+         the compositor; shown they carry no translate at all (no stacking context, no containing block). -->
+    <div bind:clientHeight={hudTopH} class="flex items-start justify-between gap-6 transition-transform duration-500 {showControls ? '' : '-translate-y-3'}">
       <!-- min-w-0 so this block can actually shrink; without it a long episode name wraps over
            several lines. The clock/buttons on the right are already protected by shrink-0. -->
       <div class="min-w-0">
@@ -2592,7 +2679,7 @@
         <button onclick={(e) => { e.stopPropagation(); controlOpener = e.currentTarget; onSyncplay?.(); }}
           aria-label={i18n.t.syncPlay} {@attach hint()}
           class="text-white/90 hover:text-blue-300 focus:text-white focus:bg-blue-600 rounded-lg p-2
-                 focus:outline-none focus:ring-2 focus:ring-white transition-colors">
+                 focus:outline-none focus:ring-2 focus:ring-white">
           <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z"/>
           </svg>
@@ -2604,11 +2691,11 @@
     </div>
 
     <!-- BOTTOM: progress + buttons -->
-    <div class="w-full flex flex-col gap-6">
+    <div class="w-full flex flex-col gap-6 transition-transform duration-500 {showControls ? '' : 'translate-y-3'}">
 
       <!-- PROGRESS BAR — clean scrubbing, chapter markers only when enabled -->
       <div class="flex items-center gap-4 w-full">
-        <span class="text-xl font-mono w-24 tabular-nums">{formatTime(hudTime)}</span>
+        <span class="text-xl w-24 tabular-nums">{formatTime(hudTime)}</span>
         <div class="relative flex-1 flex items-center">
           <input
             type="range"
@@ -2655,8 +2742,8 @@
             <span class="absolute bottom-full right-2 mb-1 text-sm font-medium text-gray-400 whitespace-nowrap pointer-events-none">{i18n.t.endsAt}</span>
           {/if}
           <button onclick={(e) => { e.stopPropagation(); cycleTimeMode(); }}
-            class="text-xl font-mono text-right tabular-nums cursor-pointer rounded-md px-2 py-1
-                   transition-colors hover:text-blue-300
+            class="text-xl text-right tabular-nums cursor-pointer rounded-md px-2 py-1
+                   hover:text-blue-300
                    focus:text-white focus:bg-blue-600 focus:ring-2 focus:ring-white focus:outline-none">
             {rightTimeLabel}
           </button>
@@ -2741,7 +2828,7 @@
                Only visible when enabled AND an auto-advance is active (otherwise pointless). -->
           {#if playbackPrefs.sleepButton && autoAdvanceOn}
             <button onclick={(e) => { e.stopPropagation(); toggleStopAfter(); }} aria-label={isFilm(item) ? i18n.t.stopAfterFilm : i18n.t.stopAfterEpisode} {@attach hint()}
-              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
+              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
                      {stopAfterThis ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
               <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
@@ -2750,7 +2837,7 @@
           {/if}
           <!-- Favorite -->
           <button onclick={toggleFavorite} aria-label={isFavorite ? i18n.t.removeFavorite : i18n.t.addFavorite} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors {isFavorite ? 'text-red-500' : 'text-gray-400 hover:text-white focus:text-white'}">
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white {isFavorite ? 'text-red-500' : 'text-gray-400 hover:text-white focus:text-white'}">
             <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
             </svg>
@@ -2758,21 +2845,21 @@
 
           <!-- Add to playlist -->
           <button onclick={(e) => { e.stopPropagation(); openPicker('playlist'); }} aria-label={i18n.t.addToPlaylist} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors text-gray-400 hover:text-white focus:text-white">
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white text-gray-400 hover:text-white focus:text-white">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6h13M3 12h9m-9 6h9m4-3v6m3-3h-6"/></svg>
           </button>
 
           {#if canManageCollections}
           <!-- Add to collection -->
           <button onclick={(e) => { e.stopPropagation(); openPicker('collection'); }} aria-label={i18n.t.addToCollection} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors text-gray-400 hover:text-white focus:text-white">
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white text-gray-400 hover:text-white focus:text-white">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
           </button>
           {/if}
 
           <!-- AUDIO — icon only (replaces the gear) -->
           <button onclick={(e) => { e.stopPropagation(); openSettings('audio'); }} aria-label={i18n.t.audio} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
                    {showSettings && settingsTab === 'audio' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
@@ -2781,7 +2868,7 @@
 
           <!-- SUBTITLES — icon only -->
           <button onclick={(e) => { e.stopPropagation(); openSettings('subtitle'); }} aria-label={i18n.t.subtitles} {@attach hint()}
-            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
+            class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
                    {showSettings && settingsTab === 'subtitle' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/>
@@ -2792,7 +2879,7 @@
           <!-- PLAYBACK INFO — only when enabled in the settings -->
           {#if playbackPrefs.showPlaybackInfo}
             <button onclick={(e) => { e.stopPropagation(); toggleInfoOverlay(); }} aria-label={i18n.t.playbackInfo} {@attach hint()}
-              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white transition-colors
+              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
                      {showInfoOverlay ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
               <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="9"/>
@@ -2811,24 +2898,17 @@
          running video it would still force a re-sample per video frame (expensive on the B4). -->
     {#if showSettings}
       <div bind:this={settingsPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro}
-        class="absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 w-96 max-h-[60vh]">
+        class="grow-in origin-bottom-right absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 w-96 max-h-[60vh]">
 
-        <div class="flex justify-between items-center">
-          <h2 class="text-2xl font-bold text-white">{settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}</h2>
-          <button onclick={toggleSettings} aria-label={i18n.t.close} class="text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-2 focus:ring-white rounded-lg p-1">
-            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </button>
-        </div>
+        <h2 class="text-2xl font-bold text-white">{settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}</h2>
 
         <div class="overflow-y-auto hide-scrollbar flex flex-col gap-2">
 
           {#if settingsTab === 'audio'}
             {#each audioMenu as stream (stream.Index)}
               {@const l = trackNames.get(stream.Index)}
-              <button onclick={() => changeTrack('audio', stream.Index)}
-                class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white transition-colors
+              <button onclick={() => changeTrack('audio', stream.Index)} data-selected={selectedAudioIndex === stream.Index || null}
+                class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedAudioIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                 {l?.main}{#if l?.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}
               </button>
@@ -2836,16 +2916,16 @@
               <p class="text-gray-500 text-sm p-3">—</p>
             {/each}
           {:else}
-            <button onclick={() => changeTrack('subtitle', -1)}
-              class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white transition-colors
+            <button onclick={() => changeTrack('subtitle', -1)} data-selected={selectedSubtitleIndex === -1 || null}
+              class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                      {selectedSubtitleIndex === -1 ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
               {i18n.t.subtitleOff}
             </button>
             {#each subtitleMenu as stream (stream.Index)}
               {@const l = trackNames.get(stream.Index)}
-              <button onclick={() => changeTrack('subtitle', stream.Index)}
+              <button onclick={() => changeTrack('subtitle', stream.Index)} data-selected={selectedSubtitleIndex === stream.Index || null}
                 onfocus={() => prefetchSubtitle(stream)} onmouseenter={() => prefetchSubtitle(stream)}
-                class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white transition-colors
+                class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedSubtitleIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                 {l?.main}{#if l?.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}
               </button>
@@ -2859,10 +2939,10 @@
               <span class="text-sm text-gray-300 font-medium">{i18n.t.subtitleOffset}</span>
               <div class="flex items-center gap-2">
                 <button onclick={() => adjustSubtitleOffset(-0.5)} aria-label={formatOffset(-0.5)}
-                  class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700 transition-colors">−</button>
-                <span class="text-sm font-mono text-white w-16 text-center tabular-nums">{formatOffset(subtitleOffset)}</span>
+                  class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700">−</button>
+                <span class="text-sm text-white w-16 text-center tabular-nums">{formatOffset(subtitleOffset)}</span>
                 <button onclick={() => adjustSubtitleOffset(0.5)} aria-label={formatOffset(0.5)}
-                  class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700 transition-colors">+</button>
+                  class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700">+</button>
               </div>
             </div>
           {/if}
@@ -2876,10 +2956,12 @@
 
 
   <!-- SUBTITLE OVERLAY — our own VTT renderer (native track display is unreliable on webOS).
-       Moves up when the control bar is visible so nothing is covered. -->
+       Moves up when the control bar is visible so nothing is covered: never lower than 11rem from the bottom, so it
+       rises by max(0, 11rem − X%) — as translate, so the compositor runs it over the film; a moving `bottom` laid the
+       line out and repainted it in every frame (§212). vh = % of this h-screen box. -->
   {#if currentSubtitleText}
-    <div class="absolute inset-x-0 z-[65] flex justify-center px-[8%] pointer-events-none transition-all duration-200"
-         style="bottom:{showControls ? `max(11rem, ${subBottom}%)` : `${subBottom}%`}">
+    <div class="absolute inset-x-0 z-[65] flex justify-center px-[8%] pointer-events-none transition-transform duration-200"
+         style="bottom:{subBottom}%" style:translate={showControls ? `0 min(0px, calc(${subBottom}vh - 11rem))` : '0 0'}>
       <span class="subtitle-box" data-text={currentSubtitleText} style={subStyle}>{currentSubtitleText}</span>
     </div>
   {/if}
@@ -2931,13 +3013,13 @@
         <div class="flex gap-3">
           <button onclick={() => goToNextEpisode(true)} {@attach focusOnMount()}
             class="flex-1 bg-white text-black font-bold text-lg py-3 rounded-lg flex items-center justify-center gap-2
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200 transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
             <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             {i18n.t.playNow}
           </button>
           <button onclick={cancelCountdown}
             class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-lg
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600 transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.cancel}
           </button>
         </div>
@@ -2964,13 +3046,13 @@
         <div class="flex gap-3">
           <button onclick={() => goToNextEpisode(true, upNext)} {@attach focusOnMount()}
             class="flex-1 bg-white text-black font-bold text-lg py-3 rounded-lg flex items-center justify-center gap-2
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200 transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
             <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             {i18n.t.playNow}
           </button>
           <button onclick={() => outroDismissed = true}
             class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-lg
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600 transition-colors">
+                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.cancel}
           </button>
         </div>
@@ -2984,7 +3066,7 @@
          not reach the player controls underneath. -->
     <div data-focus-trap role="dialog" aria-modal="true" tabindex="-1"
       transition:uiFade onoutrostart={dropTrapOnOutro} class="absolute inset-0 z-[120] bg-black/85 flex items-center justify-center">
-      <div class="bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl p-12 flex flex-col items-center gap-7 max-w-md text-center">
+      <div class="{DIALOG.panel} p-12 flex flex-col items-center gap-7 max-w-md text-center">
         <svg class="w-16 h-16 text-gray-500" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1 1 0 010-.644C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178a1 1 0 010 .644C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.964-7.178z"/>
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
@@ -2992,11 +3074,11 @@
         <h2 class="text-3xl font-bold text-white">{i18n.t.stillWatching}</h2>
         <button onclick={resumeFromStillWatching} {@attach focusOnMount()}
           class="bg-white text-black font-bold text-xl px-10 py-4 rounded-xl flex items-center gap-3
-                 focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200 transition-colors">
+                 focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
           <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           {i18n.t.continueWatching}
         </button>
-        <p class="text-gray-400 text-sm">{i18n.t.stillWatchingTimeout}</p>
+        <p class="text-gray-400 text-base">{i18n.t.stillWatchingTimeout}</p>
       </div>
     </div>
   {/if}

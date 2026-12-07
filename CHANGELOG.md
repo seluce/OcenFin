@@ -3,6 +3,99 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## 2026.12.07
+
+### Added
+
+- **Jump back when resuming.** A started film or episode now begins 10 seconds before the point where you stopped; a new
+  switch in the playback settings turns this off.
+- **Collections in the search.** Searching for a film series now finds its collection as well as the films.
+- **Rewatched shows in Next Up.** A new switch in the home screen settings makes Next Up carry on with a show you have
+  finished and are watching again.
+- **Watched together, marked for both.** What you finish watching on a shared profile is now also marked as watched in
+  the two linked profiles; a new switch under Watch Together turns this off.
+- **Channel buttons page through grids.** In the library, favourites, collections and on person pages, CH ▲▼ now jump a
+  screen at a time and take the selection along.
+- **Playback buttons.** Remotes and keyboards with ▶, ❚❚, ■, ◀◀ and ▶▶ now control the player, and ▶ on a title starts it.
+- **Next track on a colour button.** Two new colour button actions switch straight to the next audio or subtitle track and
+  briefly show which one is now on.
+- **Key overview.** Settings → Remote now lists what the other buttons do: holding OK, holding ◀▶, the channel buttons
+  and the playback buttons.
+- **Settings remember where you were.** Opening the settings again returns to the category you last had open.
+- **Turn the watchlist into a playlist.** Editing the watchlist now offers to keep its titles as a playlist of their own
+  and start afresh, or to clear it.
+- **More ways to filter.** The library can now be filtered by decade, films by picture quality (4K, HD or SD) and
+  series by whether they are still running or have ended.
+
+### Changed
+
+- **Smoother side menu.** Opening and closing the menu now costs the TV far less work, and moving through its entries no
+  longer stutters.
+- **Instant highlight.** Buttons and list entries in the settings, the player and the dialogs now light up at once when you
+  move to them instead of fading in, which keeps every press light.
+- **Gentle motion.** Menus and dialogs now open with a slight zoom, hearts, ticks and bookmarks pop briefly when set,
+  rows that load later fade in, and the player's controls slide in from the edges.
+- **Calmer title details.** The line with year, length and rating under a title now uses one weight and one colour
+  with even separators, and the player's times use the app's own font instead of a typewriter one.
+- **Darker, neutral background.** The app's grey is now a little darker and without the blue tint, so posters and the
+  accent colour stand out more; the start screen matches it.
+- **Audio and subtitles as chips.** On a title's page, the version, audio and subtitle choice is now a slim row of chips
+  under the buttons instead of a boxed form; the lists open as before.
+- **Side menu without its own column.** Pictures and backgrounds now run through to the left edge under the menu's icons,
+  and a short accent line marks the current entry instead of a blue square.
+- **Settings in the side menu's style.** The category list no longer sits in a column of its own; the open category is
+  marked by the same accent line as the side menu.
+- **Profile picker and sign-in.** Profile pictures are now round, as in the side menu, and the password, Quick Connect
+  and server pages stand on the background instead of in boxes, with the profile's picture above the password.
+- **Filter menu like the settings.** The kinds of filter stand on the left with what is chosen under each, and the right
+  side shows only the options of the one you are on, so genres are no longer at the end of a long list.
+- **Filters at a glance.** Every filter you set shows as a chip next to the sort buttons, where OK takes it out again
+  without opening the menu.
+- **Dialogs in one style.** Dialogs no longer have a close button or a frame; Back closes them, and so does a click
+  beside them, and windows that only show something can be scrolled with ▲▼ straight away.
+- **Clearer media info.** Playback, file, picture, sound and subtitles each sit on a card of their own, and a bar under
+  the title shows where you are, with ◀▶ jumping from one to the next.
+- **Profile picture saved in its window.** The window for choosing a profile picture now has its own Save button, so the
+  settings row keeps only Customize.
+- **Calmer "Server not reachable".** The red strip across the top is now a normal window, which also says that OcenFin
+  keeps trying by itself.
+- **Playback errors in a window.** When a title cannot be played, the message and its buttons now appear in a window
+  like the other questions in the player.
+- **Readable status page.** Under Settings → Status, the TV, app and component details are no longer folded away in
+  small capitals but listed like the other settings.
+- **Empty and failed pages in one style.** A page with nothing to show, or one that could not be loaded, now looks the
+  same everywhere: an icon, one line and, where it helps, a Retry button.
+
+### Fixed
+
+- **Playback info over the title.** The playback info panel in the player now sits below the title instead of covering it.
+- **Selection when a row empties.** Marking the only title of a home screen row as watched now moves the selection to the
+  next row instead of up to the banner.
+- **Buttons dead in the end credits.** After dismissing the next episode or film, OK and the up and down keys did
+  nothing until the end.
+- **Joining a SyncPlay group.** Joining a group that was already playing now opens its film or episode.
+- **Shared profile in the library.** "New for us" stopped after the first few titles; it now shows all of them.
+- **Text subtitles.** Characters such as "&" were shown as code, and a long caption hid the dialogue spoken under it.
+- **Play on this device.** A title sent from another Jellyfin app now starts where that app says, and adding to the queue
+  no longer interrupts what is playing.
+- **Watched marks.** Marking a series, season or episode as watched on its page now updates the episodes below and the
+  Play button at once.
+- **Shared profile.** Titles you watched together on the shared profile itself now count as seen, so New for us and
+  For you both leave them out.
+- **Home screen up to date.** A film you have just finished appears in Recently Watched at once, and after an hour or
+  more in the background the home screen loads afresh.
+- **Channel buttons outside the player.** They scrolled the screen away from the selection, and the next arrow press
+  jumped back.
+- **Two settings descriptions.** The channel buttons and automatic intro skipping now say what they really do.
+- **Renaming the watchlist.** A renamed watchlist went on collecting new titles until the app was restarted, and a
+  playlist could be given the watchlist's own name.
+- **Many profiles cut off.** With many profiles, or with "Add New Server" open, the top of the sign-in screen could no
+  longer be reached; the page now scrolls instead.
+
+### Internal
+
+- **Updated Svelte.** Version 5.60.2 brings bug fixes; nothing changes on screen.
+
 ## 2026.12.03
 
 ### Added

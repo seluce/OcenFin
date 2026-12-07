@@ -11,12 +11,13 @@
 <script>
   import { tick, onDestroy, untrack } from 'svelte';
   import { i18n, plural } from '../i18n.svelte.js';
-  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount, setFavorite, LIST_MAX } from '../utils.js';
+  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount, setFavorite, popIcon, LIST_MAX } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { buildPlayQueue } from '../playback.js';
-  import { watchlist, WATCHLIST_NAME } from '../watchlist.svelte.js';
+  import { watchlist, WATCHLIST_NAME, listLabel, isWatchlistName, handleWatchlistConverted } from '../watchlist.svelte.js';
   import PosterCard from './PosterCard.svelte';
   import SortChips from './SortChips.svelte';
+  import PageNote from './PageNote.svelte';
   import { session } from '../session.svelte.js';
 
   // focusItemId: the card to land on after the parent brought us back (from Details, say). Passed
@@ -82,6 +83,7 @@
   // What an empty one is called: it used to say "No items found in this library"
   let emptyText = $derived(collection?.Type !== 'Playlist' ? i18n.t.collectionEmpty
     : name === WATCHLIST_NAME ? i18n.t.watchlistEmpty : i18n.t.playlistEmpty);
+  let emptyIcon = $derived(collection?.Type !== 'Playlist' ? 'grid' : name === WATCHLIST_NAME ? 'bookmark' : 'queue');
   let shown   = $derived(steps.slice(groups));
 
   const keyOf = () => `${session.serverUrl}|${selectedUser.Id}|${collection.Id}`;
@@ -98,7 +100,7 @@
   let confirmDeletePlaylist = $state(false);
   let renamingPlaylist     = $state(false);
   let renameValue          = $state('');
-  let renameError          = $state(false);
+  let renameError          = $state('');      // '' | 'failed' | 'taken' (a watchlist name, §211)
 
 
   // Random playback from a collection/playlist — counterpart to the series shuffle in the details.
@@ -194,9 +196,10 @@
     if (col === collection) fav = on;
     if (col.UserData) col.UserData.IsFavorite = on; else col.UserData = { IsFavorite: on };
   }
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     favEdits++;
     const col = collection, next = !fav;
+    if (next) popIcon(e?.currentTarget);
     markFav(col, next);
     if (!(await setFavorite(col.Id, selectedUser.Id, next))) markFav(col, !next);
   }
@@ -363,14 +366,14 @@
   let watchedEntries = $derived(present.filter(i => i.UserData?.Played && i.PlaylistItemId));
   let confirmRemoveWatched = $state(false);
   let watchedFailed = $state(false);
-  async function removeWatched() {
-    const gone = watchedEntries.map(i => i.PlaylistItemId), id = collection.Id, had = present.length;
-    if (!gone.length) return;
+  // Takes entries out, 100 at a time — "Remove watched" and the watchlist's "Clear" (§211). Resolves false when the
+  // server refused some while the list is still on screen: those are back then, what it took stays gone.
+  async function removeEntries(entries, what) {
+    const gone = entries.map(i => i.PlaylistItemId).filter(Boolean), id = collection.Id, had = present.length;
+    if (!gone.length) return true;
     const before = items, taken = new Set(), going = new Set(gone);
-    editFailed = false; watchedFailed = false; confirmRemoveWatched = false;
     items = items.filter(i => !going.has(i.PlaylistItemId));
     keepEdit();
-    tick().then(() => editBtn?.focus());   // the confirmation and the button go — Done, at the top, takes it
     let ok = true;
     for (let at = 0; at < gone.length && ok; at += 100) {
       const part = gone.slice(at, at + 100);
@@ -378,15 +381,31 @@
         const res = await fetch(`${session.serverUrl}/Playlists/${id}/Items?EntryIds=${part.join(',')}`,
           { method: 'DELETE', headers: authHeaders() });
         if (res.ok) part.forEach(e => taken.add(e));
-        else { console.warn('[OcenFin] remove watched failed', res.status); ok = false; }
-      } catch (e) { console.warn('[OcenFin] remove watched error', e); ok = false; }
+        else { console.warn('[OcenFin]', what, 'failed', res.status); ok = false; }
+      } catch (e) { console.warn('[OcenFin]', what, 'error', e); ok = false; }
     }
-    if (!ok && id === loadedId) {
+    const refused = !ok && id === loadedId;
+    if (refused) {
       items = before.filter(i => !taken.has(i.PlaylistItemId));
       keepEdit();
-      watchedFailed = true;
     }
     onChildCountChanged?.(id, had - taken.size);   // after the requests: the watchlist's mirror asks the server again
+    return !refused;
+  }
+  async function removeWatched() {
+    if (!watchedEntries.length) return;
+    editFailed = false; watchedFailed = false; confirmRemoveWatched = false;
+    const done = removeEntries(watchedEntries, 'remove watched');
+    tick().then(() => editBtn?.focus());   // the confirmation and the button go — Done, at the top, takes it
+    if (!(await done)) watchedFailed = true;
+  }
+  // "Clear watchlist" (§211) in place of "Delete playlist": every entry out, the list itself stays — the page with it,
+  // and the "Playlists" library, which Jellyfin drops with its last playlist. Done takes the focus, as above.
+  async function clearWatchlist() {
+    confirmDeletePlaylist = false; editFailed = false; watchedFailed = false;
+    const done = removeEntries(present, 'clear watchlist');
+    tick().then(() => editBtn?.focus());
+    if (!(await done)) editFailed = true;
   }
   function endRemoveWatched() {
     confirmRemoveWatched = false;
@@ -405,27 +424,37 @@
     onPlaylistDeleted?.(collection.Id);   // App: remove from the grid, reload the sidebar, navigation
   }
 
+  // On the watchlist the same field TURNS IT INTO a playlist (§211): the app knows its watchlist by the name, so a
+  // renamed one is an ordinary playlist — said beforehand, and let go of at once (bookmarks off, the next one starts a
+  // new watchlist). The field starts empty there: its name on the server is the English "Watchlist".
   function startRename() {
-    renameValue           = name;
+    renameValue           = isWatchlist ? '' : name;
     confirmDeletePlaylist = false;
-    renameError           = false;
+    renameError           = '';
     renamingPlaylist      = true;
+    showManage();
   }
+  // The line under the field (the hint, a refusal) belongs in view with it: focus brings only the field itself, and at
+  // the end of a long list the hint stayed below the screen's edge.
+  const showManage = () => tick().then(() => editList?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
   async function savePlaylistName() {
-    const newName = renameValue.trim();
-    if (!newName) { renameError = true; return; }
-    if (newName === name) { endRename(); return; }
-    renameError = false;
+    const newName = renameValue.trim(), converting = isWatchlist, id = collection.Id;
+    if (!newName) return;   // nothing typed yet — the field says what goes in
+    if (newName === name && !converting) { endRename(); return; }
+    if (isWatchlistName(newName)) { renameError = 'taken'; showManage(); return; }
+    renameError = '';
     try {
       // Playlist's own update endpoint: uses the user's ownership rights (no admin right needed).
-      const res = await fetch(`${session.serverUrl}/Playlists/${collection.Id}`, {
+      const res = await fetch(`${session.serverUrl}/Playlists/${id}`, {
         method: 'POST', headers: authHeaders(), body: JSON.stringify({ Name: newName })
       });
-      if (!res.ok) { console.warn('[OcenFin] rename failed', res.status); renameError = true; return; }
-    } catch (e) { console.warn('[OcenFin] rename error', e); renameError = true; return; }
+      if (!res.ok) { console.warn('[OcenFin] rename failed', res.status); renameError = 'failed'; showManage(); return; }
+    } catch (e) { console.warn('[OcenFin] rename error', e); renameError = 'failed'; showManage(); return; }
+    if (converting) handleWatchlistConverted(id);
+    onPlaylistRenamed?.(id, newName);   // App: update the grid tile + sidebar
+    if (id !== loadedId) return;        // another list is open by now
     name = newName;
     endRename();
-    onPlaylistRenamed?.(collection.Id, newName);   // App: update the grid tile + sidebar
   }
 
   // Each edit sub-state takes the control that has the focus away with it (the input, Save, Cancel,
@@ -439,9 +468,10 @@
     confirmDeletePlaylist = false;
     tick().then(() => editList?.querySelector('[data-delete-btn]')?.focus());
   }
+  // An empty watchlist has no Edit button (nothing to do there, §211): leaving edit mode lands on Back then.
   function endEditMode() {
     playlistEditMode = false;
-    tick().then(() => editBtn?.focus());
+    tick().then(() => (editBtn || backBtn)?.focus());
   }
   // Up to LIST_MAX entries (§176) — the edit list goes up in steps too, as the grid does: three buttons and a picture per
   // row, all at once for a long playlist. Its indexes stay those of `present`, it is cut from the start.
@@ -452,6 +482,7 @@
     confirmRemoveWatched = false; watchedFailed = false;
     editSteps.reset();
     if (playlistEditMode) editSteps.grow(() => present.length);
+    else tick().then(() => { if (!editBtn) backBtn?.focus(); });   // Done went with the edit mode (an empty watchlist)
   }
 
   // Back key: first unwind the edit states, then (false) → App navigates back.
@@ -475,7 +506,8 @@
   function focusBackOnMount(node) { if (!untrack(() => focusItemId)) node.focus(); }
 </script>
 
-<div bind:this={scrollEl} class="p-10 pt-16 h-full overflow-y-auto hide-scrollbar ambient">
+<!-- -ml-24 + pl-34: the page and its glow run under the sidebar's rail to the screen's edge (§217) -->
+<div bind:this={scrollEl} class="-ml-24 p-10 pl-34 pt-16 h-full overflow-y-auto hide-scrollbar ambient">
 
   <!-- Label under the poster; the card itself is shared (PosterCard). -->
   {#snippet cardCaption(item)}
@@ -496,7 +528,7 @@
     </button>
     {#if isBoxSet}
       <button onclick={toggleFavorite} {@attach hint()} aria-label={fav ? i18n.t.removeFavorite : i18n.t.addFavorite}
-        class="w-10 h-10 rounded-lg focus:outline-none focus:ring-4 focus:ring-white transition-colors flex items-center justify-center
+        class="w-10 h-10 rounded-lg focus:outline-none focus:ring-4 focus:ring-white flex items-center justify-center
                {fav ? 'bg-red-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700 focus:bg-gray-700'}">
         <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M11.645 20.91l-.007-.003-.022-.012a15.247 15.247 0 01-.383-.218 25.18 25.18 0 01-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0112 5.052 5.5 5.5 0 0116.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 01-4.244 3.17 15.247 15.247 0 01-.383.219l-.022.012-.007.004-.003.001a.752.752 0 01-.704 0z"/></svg>
       </button>
@@ -510,11 +542,11 @@
        the playlist/collection name is (otherwise they'd be pushed out of view). -->
   <div class="flex items-center gap-4 mb-10">
     <svg class="w-10 h-10 shrink-0 text-blue-400" fill="currentColor" viewBox="0 0 24 24"><path d="M4 6h16v2H4zm2-4h12v2H6zm-4 8h20v10a2 2 0 01-2 2H4a2 2 0 01-2-2V10z"/></svg>
-    <h1 class="text-4xl leading-[1.3] -my-[0.0944em] font-bold text-white min-w-0 truncate">{name === WATCHLIST_NAME ? i18n.t.watchlist : name}</h1>
+    <h1 class="text-4xl leading-[1.3] -my-[0.0944em] font-bold text-white min-w-0 truncate">{listLabel(name)}</h1>
     {#if visible.length > 0 && !playlistEditMode}
       <button onclick={playAll}
         class="ml-4 shrink-0 bg-blue-600 text-white font-bold px-6 py-3 rounded-xl
-               focus:outline-none focus:ring-4 focus:ring-white transition-colors flex items-center gap-2">
+               focus:outline-none focus:ring-4 focus:ring-white flex items-center gap-2">
         {#if busy === 'all'}
           <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
         {:else}
@@ -524,7 +556,7 @@
       </button>
       <button onclick={playRandom}
         class="shrink-0 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white font-bold px-6 py-3 rounded-xl
-               focus:outline-none focus:ring-4 focus:ring-blue-500 transition-colors flex items-center gap-2">
+               focus:outline-none focus:ring-4 focus:ring-blue-500 flex items-center gap-2">
         {#if busy === 'random'}
           <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
         {:else}
@@ -539,10 +571,10 @@
         {i18n.t.shuffle}
       </button>
     {/if}
-    {#if collection?.Type === 'Playlist' && canEdit}
+    {#if collection?.Type === 'Playlist' && canEdit && (playlistEditMode || !isWatchlist || present.length > 0)}
       <button bind:this={editBtn}
         onclick={toggleEditMode}
-        class="shrink-0 px-6 py-3 rounded-xl font-bold focus:outline-none focus:ring-4 focus:ring-white transition-colors
+        class="shrink-0 px-6 py-3 rounded-xl font-bold focus:outline-none focus:ring-4 focus:ring-white
                {playlistEditMode ? 'bg-blue-600 text-white' : 'bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white'}">
         {playlistEditMode ? i18n.t.done : i18n.t.edit}
       </button>
@@ -568,16 +600,16 @@
           {#if confirmRemoveWatched}
             <span class="text-gray-200 font-semibold">{plural('removeWatchedConfirm', watchedEntries.length)}</span>
             <button onclick={removeWatched}
-              class="px-6 py-3 rounded-lg font-bold bg-red-700 hover:bg-red-600 focus:bg-red-600 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="px-6 py-3 rounded-lg font-bold bg-red-700 hover:bg-red-600 focus:bg-red-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
               {i18n.t.remove}
             </button>
             <button onclick={endRemoveWatched} {@attach focusOnMount()}
-              class="px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white">
               {i18n.t.cancel}
             </button>
           {:else if watchedEntries.length}
             <button onclick={() => { watchedFailed = false; confirmRemoveWatched = true; }} data-remove-watched
-              class="flex items-center gap-3 px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="flex items-center gap-3 px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white">
               <svg class="w-5 h-5 text-green-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
               {i18n.t.removeWatched}
             </button>
@@ -618,11 +650,13 @@
           </div>
         {/each}
       {:else}
-        <p class="text-gray-500 font-bold py-6 text-center">{emptyText}</p>
+        <PageNote icon={emptyIcon} text={emptyText} class="py-8" />
       {/if}
 
-      <!-- Manage playlist: rename / delete (reachable even with an empty list) -->
-      <div class="mt-4 border-t border-gray-700/70 pt-4">
+      <!-- Manage playlist: rename / delete (reachable even with an empty list). On the watchlist "Turn into a playlist"
+           and "Clear watchlist" (§211) — and nothing while it is empty, where neither has anything to work on. -->
+      {#if !isWatchlist || present.length > 0 || renamingPlaylist}
+      <div class="mt-4 border-t border-gray-700/70 pt-4 scroll-mb-10">
         {#if renamingPlaylist}
           <div class="flex flex-col gap-2">
             <div class="flex items-center gap-3 flex-wrap">
@@ -630,48 +664,56 @@
                 bind:value={renameValue}
                 {@attach focusOnMount()}
                 maxlength="100"
-                oninput={() => renameError = false}
+                placeholder={i18n.t.playlistNamePlaceholder}
+                oninput={() => renameError = ''}
                 onkeydown={(e) => { if (e.key === 'Enter') savePlaylistName(); }}
-                class="flex-1 min-w-[220px] bg-gray-900 text-white text-lg px-4 py-3 rounded-lg border border-gray-600
+                class="flex-1 min-w-[220px] bg-gray-900 text-white text-lg px-4 py-3 rounded-lg border border-gray-600 placeholder-gray-500
                        focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
               <button onclick={savePlaylistName}
-                class="px-6 py-3 rounded-lg font-bold bg-blue-600 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
-                {i18n.t.save}
+                class="px-6 py-3 rounded-lg font-bold bg-blue-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
+                {isWatchlist ? i18n.t.watchlistConvertDo : i18n.t.save}
               </button>
               <button onclick={endRename}
-                class="px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+                class="px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white">
                 {i18n.t.cancel}
               </button>
             </div>
             {#if renameError}
-              <p class="text-red-400 text-sm font-semibold">{i18n.t.actionFailed}</p>
+              <p class="text-red-400 text-sm font-semibold">{renameError === 'taken' ? i18n.t.watchlistNameTaken : i18n.t.actionFailed}</p>
+            {:else if isWatchlist}
+              <p class="text-gray-400 text-sm">{i18n.t.watchlistConvertHint}</p>
             {/if}
           </div>
         {:else if confirmDeletePlaylist}
           <div class="flex items-center gap-4 flex-wrap">
-            <span class="text-gray-200 font-semibold">{i18n.t.deletePlaylistConfirm}</span>
-            <button onclick={deletePlaylist}
-              class="px-6 py-3 rounded-lg font-bold bg-red-700 hover:bg-red-600 focus:bg-red-600 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
-              {i18n.t.deletePlaylist}
+            <span class="text-gray-200 font-semibold">{isWatchlist ? i18n.t.watchlistClearConfirm : i18n.t.deletePlaylistConfirm}</span>
+            <button onclick={isWatchlist ? clearWatchlist : deletePlaylist}
+              class="px-6 py-3 rounded-lg font-bold bg-red-700 hover:bg-red-600 focus:bg-red-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
+              {isWatchlist ? i18n.t.watchlistClear : i18n.t.deletePlaylist}
             </button>
             <button onclick={endDeleteConfirm} {@attach focusOnMount()}
-              class="px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+              class="px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white">
               {i18n.t.cancel}
             </button>
           </div>
         {:else}
           <div class="flex items-center gap-3 flex-wrap">
             <button onclick={startRename} data-rename-btn
-              class="flex items-center gap-3 px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white transition-colors">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-              {i18n.t.renamePlaylist}
+              class="flex items-center gap-3 px-6 py-3 rounded-lg font-bold bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white">
+              {#if isWatchlist}
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>
+                {i18n.t.watchlistConvert}
+              {:else}
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                {i18n.t.renamePlaylist}
+              {/if}
             </button>
             {#if canDelete}
             <button onclick={() => confirmDeletePlaylist = true} data-delete-btn
-              class="flex items-center gap-3 px-6 py-3 rounded-lg font-bold bg-red-900/40 hover:bg-red-900/60 focus:bg-red-900/60 text-red-300 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-red-500 transition-colors">
+              class="flex items-center gap-3 px-6 py-3 rounded-lg font-bold bg-red-900/40 hover:bg-red-900/60 focus:bg-red-900/60 text-red-300 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-red-500">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
-              {i18n.t.deletePlaylist}
+              {isWatchlist ? i18n.t.watchlistClear : i18n.t.deletePlaylist}
             </button>
             {/if}
           </div>
@@ -680,11 +722,10 @@
           <p class="text-red-400 text-sm font-semibold mt-3">{i18n.t.actionFailed}</p>
         {/if}
       </div>
+      {/if}
     </div>
   {:else if allSeen}
-    <div class="flex items-center justify-center h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.listAllSeen}</p>
-    </div>
+    <PageNote icon="seen" text={i18n.t.listAllSeen} class="h-64" />
   {:else if visible.length > 0}
     <!-- Headings as the person page's and the favourites', with the count (§171): they were a size larger and stood
          10 px right of the cards' edge -->
@@ -703,16 +744,8 @@
       {/each}
     </div>
   {:else if failed}
-    <div class="flex flex-col items-center justify-center gap-6 h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.loadFailed}</p>
-      <button bind:this={retryBtn} onclick={retry}
-        class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-        {i18n.t.retry}
-      </button>
-    </div>
+    <PageNote text={i18n.t.loadFailed} onRetry={retry} bind:retryBtn class="h-64" />
   {:else}
-    <div class="flex items-center justify-center h-64">
-      <p class="text-2xl text-gray-500 font-bold">{emptyText}</p>
-    </div>
+    <PageNote icon={emptyIcon} text={emptyText} class="h-64" />
   {/if}
 </div>

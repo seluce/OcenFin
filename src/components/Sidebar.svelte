@@ -18,6 +18,10 @@
   } = $props();
 
   let isExpanded      = $state(false);
+  // The rail's ground and the edge's line (§217): opaque at once when the bar opens, clear only once the closing bar has
+  // nearly stopped — by the CURVE, not by a delay or a shorter duration: everything ends with the movement at 300 ms, so
+  // the layers are dropped in one step (ending apart, they were repainted twice — +8 ms paint per three openings).
+  const groundFade = $derived(isExpanded ? 'opacity-100 ease-[cubic-bezier(0.16,1,0.3,1)]' : 'opacity-0 ease-[cubic-bezier(0.7,0,0.84,0)]');
   let showProfileMenu = $state(false);
   let profileButton;   // for focus return after closing the menu (bind:this)
 
@@ -61,36 +65,47 @@
 
 <svelte:window onclick={() => showProfileMenu = false} />
 
-<!-- Fixed placeholder (w-24): keeps the flex layout constant so the content does NOT
-     reflow on expand (the main source of jank). The visible bar sits
-     absolutely on top and overlaps the content when expanded (like modern TV apps). -->
-<div class="h-full w-24 shrink-0 relative z-40">
-<!-- The sidebar expands on focus/hover of its child buttons (a container-level enhancement) and
+<!-- The rail (w-24) lies OVER the content area, which starts under it (CODE-HEALTH §217): closed it is only its icons, the
+     page and its pictures run through to the screen's edge, and the content keeps its place by the content area's own
+     padding (App: main's pl-24). Open, the bar overlaps the content (like modern TV apps) — nothing reflows.
+     The sidebar expands on focus/hover of its child buttons (a container-level enhancement) and
      delegates D-pad keys to the nav manager. It stays a <nav> landmark; an interactive role would
-     misrepresent a navigation region that holds multiple buttons.
+     misrepresent a navigation region that holds multiple buttons. It is also the focus group, so
+     spatialnav measures the group by the collapsed column whatever the bar's state.
      Hover = a pointer that really MOVES over it, not mouseenter (CODE-HEALTH §122): Chrome for Testing 132 (webOS 26's
      engine) reports a resting cursor as entering whatever lies at (0,0) right at start, which is this bar. LG's own
      webOS 26 build (simulator) does not, but a hover is a moving pointer either way, as for spatialnav's focus. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <nav
   data-focus-group="sidebar"
-  class="absolute top-0 left-0 h-full bg-gray-900 border-r border-gray-800 flex flex-col pt-8 pb-8 [contain:layout]
-         transition-[width] duration-300 ease-in-out overflow-visible
-         {isExpanded ? 'w-72' : 'w-24'}"
+  class="absolute inset-y-0 left-0 w-24 z-40"
   onfocusin={() => isExpanded = true}
   onfocusout={handleFocusOut}
   onpointermove={(e) => { if (!isExpanded && (e.movementX || e.movementY)) isExpanded = true; }}
   onmouseleave={() => { isExpanded = false; showProfileMenu = false; }}
   onkeydown={handleNavKeyDown}
 >
-  <!-- Edge shadow as a gradient with an opacity fade instead of box-shadow: a box-shadow on an
-       element whose width animates is re-rasterized on EVERY frame on the B4 (large
-       blur radius = expensive) — that was the last big cost on expand. Opacity runs
-       on the compositor; when collapsed the border-r separates the bar from the content.
-       [contain:layout] above: per-frame layout recalculation stays strictly limited to the panel
-       (deliberately NO contain:paint — that would clip the profile flyout). -->
-  <div class="absolute inset-y-0 -right-6 w-6 bg-gradient-to-r from-black/35 to-transparent pointer-events-none
-              transition-opacity duration-300 {isExpanded ? 'opacity-100' : 'opacity-0'}" aria-hidden="true"></div>
+  <!-- Opening and closing MOVE things, nothing changes its size (CODE-HEALTH §212). The bar is a w-72 panel that clips
+       its content (overflow-clip, not hidden: a hidden box scrolls, and focusing a row would scroll it sideways); closed,
+       it sits 12rem to the left, so its last 6rem are the rail. Its content is pushed back by the same 12rem and stays put
+       on screen while the panel's edge travels over it. Both are transforms with the same timing, so the compositor runs
+       the 300 ms on its own: the old width transition laid out, painted and layerized the page in every frame of it.
+       Closed, the rail has no ground of its own (§217). The ground sits in the content layer, which stands still on
+       screen: right of the rail it is opaque at once and the travelling edge uncovers it. The strip under the rail and
+       the edge's line stay opaque for the whole movement, so the bar closes exactly as it did with a ground of its own
+       (fading them WITH the movement left the labels' first letters standing on the picture, Ferris saw it on closing):
+       they fade in at once when the bar opens and fade out only once it has nearly stopped (the labels are at ~7 % by
+       then) — see groundFade. The edge shadow (a gradient, never a blurred box-shadow) travels with the edge and fades
+       with the movement, as before. -->
+  <div class="absolute inset-y-0 left-24 w-6 bg-gradient-to-r from-black/35 to-transparent pointer-events-none
+              transition-[transform,opacity] duration-300 ease-in-out {isExpanded ? 'opacity-100' : 'opacity-0'}"
+       style:transform={isExpanded ? 'translateX(12rem)' : 'translateX(0)'} aria-hidden="true"></div>
+  <div class="absolute top-0 left-0 h-full w-72 overflow-clip transition-transform duration-300 ease-in-out"
+       style:transform={isExpanded ? 'translateX(0)' : 'translateX(-12rem)'}>
+  <div class="h-full w-full flex flex-col pt-8 pb-8 transition-transform duration-300 ease-in-out"
+       style:transform={isExpanded ? 'translateX(0)' : 'translateX(12rem)'}>
+  <div class="absolute inset-y-0 left-0 w-24 -z-10 bg-gray-900 transition-opacity duration-300 {groundFade}" aria-hidden="true"></div>
+  <div class="absolute inset-y-0 left-24 right-0 -z-10 bg-gray-900" aria-hidden="true"></div>
 
   <!-- LOGO + NAME (above the profile) — hideable via a setting -->
   <!-- ml-1.5 centres the mark on the column axis the avatar and the nav icons share (3rem): same px-5
@@ -126,44 +141,14 @@
     </div>
   </button>
 
-  <!-- PROFILE DROPDOWN -->
-  {#if showProfileMenu && isExpanded}
-    <div data-focus-trap class="absolute top-24 left-20 bg-gray-800 border border-gray-700 shadow-2xl
-                rounded-xl p-2 flex flex-col gap-1 z-[60] min-w-[220px]">
-      <button
-        {@attach focusOnMount()}
-        onclick={(e) => { e.stopPropagation(); showProfileMenu = false; onSwitchUser?.(); }}
-        class="text-left px-5 py-4 rounded-lg text-white font-semibold text-lg
-               hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white
-               transition-colors flex items-center gap-3"
-      >
-        <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7"/>
-        </svg>
-        {i18n.t.switchUser}
-      </button>
-      <button
-        onclick={(e) => { e.stopPropagation(); showProfileMenu = false; onLogOutServer?.(); }}
-        class="text-left px-5 py-4 rounded-lg text-red-400 font-semibold text-lg
-               hover:bg-red-900/60 focus:bg-red-900/60 focus:outline-none focus:ring-2 focus:ring-red-500
-               transition-colors flex items-center gap-3"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
-        </svg>
-        {i18n.t.logout}
-      </button>
-    </div>
-  {/if}
-
   <!-- NAV BUTTONS -->
-  <!-- The active row deliberately has NO box-shadow. It used to carry shadow-lg shadow-blue-600/30,
-       which is precisely the case the edge-shadow note above rules out: a BLURRED shadow on an
-       element whose width animates is re-rasterized on every frame of the expand on the B4. That
-       rule was applied to the bar's own edge but never to the rows, so one blurred shadow kept
-       being re-blurred 300 ms long, every time. The focus ring stays — ring-4 has no blur radius,
-       so it rasterizes cheaply. Cost of dropping it: the active row is flat blue instead of blue
-       with a soft glow. -->
+  <!-- The current entry is a white icon with a short accent bar beside it (§217) — no filled square, which on a rail
+       without its own ground would float over the page as a blue tile. A row is always full width; it shows a fill and
+       the ring only while the bar is OPEN (a class that follows isExpanded, not a fade): opening, the focused row's fill
+       is cut by the panel's travelling edge and is round once the bar stands; closed with focus left in it (the pointer
+       went away), the icon alone is white. The label fades as before. No colour transition on the rows: a 150 ms fade
+       restyled and repainted the page in every frame of every step through the menu (CODE-HEALTH §212). Nothing here
+       has a blurred shadow (§17). -->
   <!-- flex-1 + min-h-0 + overflow-y-auto: with more entries than space, the list scrolls
        so even the bottom entry (e.g. Settings) always stays reachable. -->
   <!-- py-2 + scroll-my-2 on the buttons: the focus ring (ring-4) extends beyond the button
@@ -175,22 +160,55 @@
         onclick={() => activate(navItem)}
         data-group-current={activeNavId === navItem.id ? '' : null}
         onfocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest' })}
-        class="w-full flex items-center gap-6 px-4 py-3.5 rounded-xl transition-colors focus:outline-none shrink-0 scroll-my-2
-               {activeNavId === navItem.id
-                 ? 'bg-blue-600 text-white focus:ring-4 focus:ring-white'
-                 : 'text-gray-400 hover:bg-gray-800 hover:text-white focus:bg-gray-800 focus:text-white focus:ring-4 focus:ring-white'}"
+        class="group relative w-full flex items-center gap-6 px-4 py-3.5 rounded-xl focus:outline-none shrink-0 scroll-my-2
+               {activeNavId === navItem.id ? 'text-white' : 'text-gray-400 focus:text-white'}
+               {isExpanded ? 'hover:bg-gray-800 hover:text-white focus:bg-gray-800 focus:ring-4 focus:ring-white' : ''}"
       >
+        {#if activeNavId === navItem.id}
+          <span class="absolute left-1 top-1/2 -translate-y-1/2 h-7 w-1 rounded-full bg-blue-500" aria-hidden="true"></span>
+        {/if}
         <svg class="w-8 h-8 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={navItem.icon}/>
         </svg>
-        <div class="overflow-hidden text-ellipsis whitespace-nowrap transition-opacity duration-300
-                    {isExpanded ? 'opacity-100' : 'opacity-0'}">
+        <div class="overflow-hidden whitespace-nowrap transition-opacity duration-300 {isExpanded ? 'opacity-100' : 'opacity-0'}">
           <span class="text-xl font-semibold">{navItem.label}</span>
         </div>
       </button>
     {/each}
   </div>
+  </div>
+  <div class="absolute inset-y-0 right-0 w-px bg-gray-800 transition-opacity duration-300 {groundFade}" aria-hidden="true"></div>
+  </div>
+
+  <!-- PROFILE DROPDOWN — outside the panel, whose clip would cut it. As wide as it was inside the open bar: its text's
+       width, at least 220px, at most up to the bar's edge (w-max: in the w-24 nav it would squeeze to its longest word). -->
+  {#if showProfileMenu && isExpanded}
+    <div data-focus-trap class="pop-in origin-top-left absolute top-24 left-20 bg-gray-800 border border-gray-700 shadow-2xl
+                rounded-xl p-2 flex flex-col gap-1 z-[60] min-w-[220px] w-max max-w-[calc(13rem-1px)]">
+      <button
+        {@attach focusOnMount()}
+        onclick={(e) => { e.stopPropagation(); showProfileMenu = false; onSwitchUser?.(); }}
+        class="text-left px-5 py-4 rounded-lg text-white font-semibold text-lg
+               hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white
+               flex items-center gap-3"
+      >
+        <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7"/>
+        </svg>
+        {i18n.t.switchUser}
+      </button>
+      <button
+        onclick={(e) => { e.stopPropagation(); showProfileMenu = false; onLogOutServer?.(); }}
+        class="text-left px-5 py-4 rounded-lg text-red-400 font-semibold text-lg
+               hover:bg-red-900/60 focus:bg-red-900/60 focus:outline-none focus:ring-2 focus:ring-red-500
+               flex items-center gap-3"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+        </svg>
+        {i18n.t.logout}
+      </button>
+    </div>
+  {/if}
 
 </nav>
-</div>
-

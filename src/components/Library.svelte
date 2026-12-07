@@ -10,9 +10,12 @@
   import { session } from '../session.svelte.js';
   import { i18n } from '../i18n.svelte.js';
   import { getItemSubtitle, getItemImageUrl, backdropPreview, blurUp, itemBlurHash, longPress,
-           focusOnMount, isBackKey, makeFocusReturn, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
+           isBackKey, makeFocusReturn, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
   import Dialog from './Dialog.svelte';
+  import PageNote from './PageNote.svelte';
+  import { focusFromPointer } from '../spatialnav.js';
   import { posterQueue } from '../posterqueue.js';
+  import { listLabel } from '../watchlist.svelte.js';
   const FUNNEL_ICON = 'M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z';
 
   let {
@@ -261,8 +264,24 @@
   // every title for it), at once only when a remembered rating filter needs checking. The selection holds the
   // server's own strings: the query sends exactly what the titles carry, and "FSK 12" / "FSK-12" share one chip.
   let ratingsRaw      = $state([]);
-  let ratingsFor      = null;   // the library the list belongs to, or is being asked for
+  let legacyFor       = null;   // the library the /Items/Filters lists belong to, or are being asked for
+  let legacyLoading   = $state(false);   // its kinds stand in the menu while it is out, so nothing moves when it lands
   let selectedRatings = $state([]);
+  // Decades (§219): the years the titles carry come with the same /Items/Filters answer; a decade is kept as its first
+  // year and sent as its ten (Years=2010,…,2019). Picture quality — films only — is ONE choice: Is4K and IsHd are two
+  // flags the server ANDs, "4K or SD" cannot be asked. Series status — series only — Jellyfin's Continuing / Ended.
+  let yearsRaw             = $state([]);
+  let decadeList           = $derived([...new Set(yearsRaw.map(y => Math.floor(y / 10) * 10))].sort((a, b) => b - a));
+  let selectedDecades      = $state([]);
+  let selectedQuality      = $state(null);
+  let selectedSeriesStatus = $state([]);
+  const QUALITIES       = ['4k', 'hd', 'sd'];
+  const QUALITY_LABEL   = { '4k': '4K', hd: 'HD', sd: 'SD' };
+  const SERIES_STATUSES = ['Continuing', 'Ended'];
+  const decadeLabel        = (d) => `${d}–${d + 9}`;
+  const seriesStatusLabel  = (st) => st === 'Continuing' ? i18n.t.seriesContinuing : i18n.t.seriesEnded;
+  // The library's type for the menu — currentLibraryType itself is read inside the load effect and must stay plain
+  let libraryType = $state('');
   let ratingGroups    = $derived(groupRatings(ratingsRaw));
   let ratingRows      = $derived([ratingGroups.filter(g => g.isAge), ratingGroups.filter(g => !g.isAge)].filter(r => r.length));
   // Track languages (Jellyfin 12+, via /Items/Filters2): raw { Name, Value } lists from the server,
@@ -276,7 +295,8 @@
   let subtitleLangGroups = $derived(groupLanguages(subtitleLangsRaw));
   let hasFilters = $derived(activeFilters.isFavorite || activeFilters.isPlayed || activeFilters.isNotPlayed
                   || selectedGenres.length > 0 || selectedRatings.length > 0
-                  || selectedAudioLangs.length > 0 || selectedSubtitleLangs.length > 0);
+                  || selectedAudioLangs.length > 0 || selectedSubtitleLangs.length > 0
+                  || selectedDecades.length > 0 || !!selectedQuality || selectedSeriesStatus.length > 0);
 
   // ── Sorting ─────────────────────────────────────────────────
   let currentSort  = $state({ by: 'SortName', order: 'Ascending' });
@@ -296,13 +316,17 @@
 
   // ── Watch together ──────────────────────────────────────────
   let sharedWatchMode = $state(false);
+  // What the two watched together on THIS profile counts too (§208) — its own mark comes with every title
   let visibleLibraryItems = $derived((sharedWatchMode && partnerPlayedIds)
-                           ? currentItems.filter(i => !partnerPlayedIds.has(i.Id))
+                           ? currentItems.filter(i => !partnerPlayedIds.has(i.Id) && !i.UserData?.Played)
                            : currentItems);
   function toggleSharedWatch() {
     sharedWatchMode = !sharedWatchMode;
     onSharedWatchToggle?.(sharedWatchMode);
   }
+  // Titles left out can leave a page that does not fill the screen: nothing scrolls then, so nothing asked for the next
+  // one — the list stood at what the first 75 titles had left, or said there was nothing (§207).
+  $effect(() => { if (sharedWatchMode && visibleLibraryItems && libraryScrollContainer?.clientHeight) untrack(handleLibraryScroll); });
 
   // ── View cache (own LRU, at most 5 libraries) ──────────────
   const MAX_CACHED_VIEWS = 5;
@@ -317,7 +341,8 @@
   function currentlyHasFilters() {
     return activeFilters.isFavorite || activeFilters.isPlayed || activeFilters.isNotPlayed
            || selectedGenres.length > 0 || selectedRatings.length > 0
-           || selectedAudioLangs.length > 0 || selectedSubtitleLangs.length > 0;
+           || selectedAudioLangs.length > 0 || selectedSubtitleLangs.length > 0
+           || selectedDecades.length > 0 || !!selectedQuality || selectedSeriesStatus.length > 0;
   }
   function currentlyDefaultSort() {
     return currentSort.by === 'SortName' && currentSort.order === 'Ascending';
@@ -358,13 +383,14 @@
     } catch { }
   }
 
-  // The age ratings the library's titles carry (§144). Only the legacy /Items/Filters has them (QueryFiltersLegacy;
-  // Jellyfin's web client takes its rating filter from there too) — it loads every title of the library on the
-  // server, so it is asked once per library visit, when the menu opens. Same types as the listing; a failed request
-  // is asked again at the next open.
-  async function loadRatings(libraryId, collectionType) {
-    if (!libraryId || ratingsFor === libraryId) return;
-    ratingsFor = libraryId;
+  // The age ratings the library's titles carry (§144), and its years (§219). Only the legacy /Items/Filters has them
+  // (QueryFiltersLegacy; Jellyfin's web client takes its rating and year filters from there too) — it loads every
+  // title of the library on the server, so it is asked once per library visit, when the menu opens. Same types as the
+  // listing; a failed request is asked again at the next open.
+  async function loadLegacyFilters(libraryId, collectionType) {
+    if (!libraryId || legacyFor === libraryId) return;
+    legacyFor = libraryId;
+    legacyLoading = true;
     const t0 = performance.now();
     const types = LIBRARY_ITEM_TYPES[(collectionType || '').toLowerCase()] || 'Movie,Series';
     try {
@@ -373,9 +399,13 @@
       const d = await res.json();
       if (currentLibraryId !== libraryId) return;   // switched library meanwhile
       ratingsRaw = (d.OfficialRatings || []).filter(r => typeof r === 'string' && r.trim());
+      yearsRaw   = (d.Years || []).filter(y => Number.isInteger(y) && y > 1800 && y < 2200);
       dropUnknownFilters('ratings');
-      dlog('[Library] ratings', ratingsRaw.length, 'in', Math.round(performance.now() - t0), 'ms');
-    } catch { if (ratingsFor === libraryId) ratingsFor = null; }
+      dropUnknownFilters('decades');
+      dlog('[Library] ratings', ratingsRaw.length, '· years', yearsRaw.length, 'in', Math.round(performance.now() - t0), 'ms');
+    } catch { if (legacyFor === libraryId) legacyFor = null; }
+    // Not when another library's request has started meanwhile — that one ends its own wait
+    finally { if (legacyFor === libraryId || legacyFor === null) legacyLoading = false; }
   }
 
   // One chip per rating as people read it (parseRating, utils.js, §150): every spelling of an age is one chip with the
@@ -427,6 +457,12 @@
     // Any of the chosen languages; a series counts when one of its episodes has it (server side).
     if (selectedAudioLangs.length)    q += `&AudioLanguages=${selectedAudioLangs.map(encodeURIComponent).join(',')}`;
     if (selectedSubtitleLangs.length) q += `&SubtitleLanguages=${selectedSubtitleLangs.map(encodeURIComponent).join(',')}`;
+    // §219: a decade as its ten years; the quality as the two flags (HD alone would take 4K in too); the series status
+    if (selectedDecades.length) q += `&Years=${selectedDecades.flatMap(d => Array.from({ length: 10 }, (_, i) => d + i)).join(',')}`;
+    if (selectedQuality === '4k')      q += '&Is4K=true';
+    else if (selectedQuality === 'hd') q += '&IsHd=true&Is4K=false';
+    else if (selectedQuality === 'sd') q += '&IsHd=false';
+    if (selectedSeriesStatus.length) q += `&SeriesStatus=${selectedSeriesStatus.join(',')}`;
     // Only the server's DATABASE query knows these two filters, and it runs for recursive requests.
     // A plain listing is not recursive: the server then filters the folder's children in memory
     // (UserViewBuilder.Filter), which handles genres, ratings and played state but not languages —
@@ -473,15 +509,32 @@
     if (!showFilterMenu) applyFilters();
   }
 
+  function toggleDecade(d) {
+    selectedDecades = selectedDecades.includes(d) ? selectedDecades.filter(x => x !== d) : [...selectedDecades, d];
+    if (!showFilterMenu) applyFilters();
+  }
+  function setQuality(q) {
+    selectedQuality = selectedQuality === q ? null : q;
+    if (!showFilterMenu) applyFilters();
+  }
+  function toggleSeriesStatus(st) {
+    selectedSeriesStatus = selectedSeriesStatus.includes(st) ? selectedSeriesStatus.filter(x => x !== st) : [...selectedSeriesStatus, st];
+    if (!showFilterMenu) applyFilters();
+  }
+
   // Filter menu: changes are collected and applied ONCE on close — instead of
   // a full reload per chip tap (tapping 3 genres = 3 fetches, all but the
   // last discarded). Snapshot on open; reload only on an actual change.
   let filterMenuSnapshot = '';
-  const filterStateKey = () => JSON.stringify([activeFilters, selectedGenres, selectedRatings, selectedAudioLangs, selectedSubtitleLangs]);
+  const filterStateKey = () => JSON.stringify([activeFilters, selectedGenres, selectedRatings, selectedAudioLangs, selectedSubtitleLangs,
+                                               selectedDecades, selectedQuality, selectedSeriesStatus]);
   function openFilterMenu(e) {
-    loadRatings(currentLibraryId, currentLibraryType);
+    loadLegacyFilters(currentLibraryId, currentLibraryType);
     filterFocus.capture(e.currentTarget);
     filterMenuSnapshot = filterStateKey();
+    // The kind shown last, if this library has it — fixed now, so a kind whose list arrives later (the ratings, asked
+    // just above) does not take the right side over from the one focus is on.
+    filterKind = kindFocusOnOpen = shownKind;
     showFilterMenu = true;
   }
   function closeFilterMenu() {
@@ -502,11 +555,15 @@
     selectedRatings       = [...new Set([...strings(f.ratings), ...strings(f.fsk).filter(v => /^\d{1,2}$/.test(v)).map(v => `FSK ${v}`)])];
     selectedAudioLangs    = strings(f.audio);
     selectedSubtitleLangs = strings(f.subtitle);
+    selectedDecades       = [...new Set((Array.isArray(f.decades) ? f.decades : []).filter(d => Number.isInteger(d) && d % 10 === 0 && d > 1800 && d < 2200))];
+    selectedQuality       = QUALITIES.includes(f.quality) ? f.quality : null;
+    selectedSeriesStatus  = [...new Set(strings(f.seriesStatus).filter(st => SERIES_STATUSES.includes(st)))];
   }
   function applyFilters() {
     if (currentLibraryId) onFiltersPersist?.(currentLibraryId, hasFilters ? {
       ...activeFilters, genres: [...selectedGenres], ratings: [...selectedRatings],
       audio: [...selectedAudioLangs], subtitle: [...selectedSubtitleLangs],
+      decades: [...selectedDecades], quality: selectedQuality, seriesStatus: [...selectedSeriesStatus],
     } : null);
     reloadCurrent();
   }
@@ -522,6 +579,11 @@
       const keep = selectedGenres.filter(x => has.has(x));
       dropped = selectedGenres.length - keep.length;
       if ((changed = dropped > 0)) selectedGenres = keep;
+    } else if (kind === 'decades') {
+      const has = new Set(decadeList);
+      const keep = selectedDecades.filter(d => has.has(d));
+      dropped = selectedDecades.length - keep.length;
+      if ((changed = dropped > 0)) selectedDecades = keep;
     } else if (kind === 'ratings') {
       // By CHIP, not by string: a remembered "FSK 16" (the old fixed chip's) means the chip "FSK 16" even where the
       // titles say "DE-16", and a chosen chip takes every string of it along ("FSK 12" + "FSK-12") — else it would
@@ -548,6 +610,77 @@
     filterDoneBtn?.focus();
   }
 
+  // The menu is laid out like Settings (§219): the kinds of filter on the left, with what is chosen under each name, and
+  // only the focused kind's options on the right — the one long list made genres a dozen presses away. A kind shows only
+  // where the library has something to pick; the one shown last stays while the view lives (Library stays mounted).
+  const KIND_ICONS = {
+    status:   'M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178zM15 12a3 3 0 11-6 0 3 3 0 016 0z',
+    rating:   'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z',
+    audio:    'M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z',
+    subtitle: 'M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z',
+    decade:   'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5',
+    quality:  'M6 20.25h12m-7.5-3v3m3-3v3m-10.125-3h17.25c.621 0 1.125-.504 1.125-1.125V4.875c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125z',
+    series:   'M9.348 14.651a3.75 3.75 0 010-5.303m5.304 0a3.75 3.75 0 010 5.303m-7.425 2.122a6.75 6.75 0 010-9.546m9.546 0a6.75 6.75 0 010 9.546M5.106 18.894c-3.808-3.808-3.808-9.98 0-13.789m13.788 0c3.808 3.808 3.808 9.981 0 13.79M12 12h.008v.007H12V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z',
+    genres:   'M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3zM6 6h.008v.008H6V6z',
+  };
+  // What is chosen, grouped as the options are: by the SELECTION, not the library's lists — those come with the menu
+  // (the ratings) or a moment after the library (the languages), the chips beside the sort must not wait for them.
+  let chosenRatings  = $derived(groupRatings(selectedRatings));
+  let chosenAudio    = $derived(groupLanguages(selectedAudioLangs.map(Value => ({ Value }))));
+  let chosenSubtitle = $derived(groupLanguages(selectedSubtitleLangs.map(Value => ({ Value }))));
+  let chosenStatus   = $derived(activeFilters.isNotPlayed ? 'isNotPlayed' : activeFilters.isPlayed ? 'isPlayed' : null);
+  const statusLabel  = (key) => key === 'isNotPlayed' ? i18n.t.filterUnplayed : i18n.t.filterPlayed;
+
+  let filterKind = $state('status');
+  // Ordered by how often a kind is reached for: watched state and genre first, the track languages last.
+  let chosenDecades = $derived([...selectedDecades].sort((a, b) => b - a));
+  let filterKinds = $derived([
+    { id: 'status', label: i18n.t.status,
+      summary: [activeFilters.isFavorite && i18n.t.filterFavorites, chosenStatus && statusLabel(chosenStatus)].filter(Boolean) },
+    availableGenres.length && { id: 'genres', label: i18n.t.genres, summary: selectedGenres },
+    (decadeList.length || legacyLoading) && { id: 'decade', label: i18n.t.decade, summary: chosenDecades.map(decadeLabel) },
+    (ratingGroups.length || legacyLoading) && { id: 'rating', label: i18n.t.ageRating, summary: chosenRatings.map(g => g.label) },
+    libraryType === 'movies' && { id: 'quality', label: i18n.t.videoQuality, summary: selectedQuality ? [QUALITY_LABEL[selectedQuality]] : [] },
+    libraryType === 'tvshows' && { id: 'series', label: i18n.t.seriesStatus, summary: selectedSeriesStatus.map(seriesStatusLabel) },
+    audioLangGroups.length && { id: 'audio', label: i18n.t.audio, summary: chosenAudio.map(g => g.label) },
+    subtitleLangGroups.length && { id: 'subtitle', label: i18n.t.subtitles, summary: chosenSubtitle.map(g => g.label) },
+  ].filter(Boolean));
+  let shownKind = $derived(filterKinds.some(k => k.id === filterKind) ? filterKind : 'status');
+  // Focus at the open: the shown kind, once. A plain variable read by the attachment — as a rune (or read through
+  // shownKind) the attachment would run again when the kind changes, and a kind arriving later would take focus.
+  // Another kind starts at its top: the options share one scroller, which kept the last kind's offset (a long genre list).
+  let optionsPane = $state(null);
+  $effect(() => { shownKind; if (optionsPane) optionsPane.scrollTop = 0; });
+  let kindFocusOnOpen = '';
+  function focusKindOnOpen(node) {
+    if (kindFocusOnOpen && node.dataset.kind === kindFocusOnOpen) { kindFocusOnOpen = ''; node.focus(); }
+  }
+
+  // The filters that are set, as chips beside the sort (§219): one per choice, OK takes it out at once — before, only
+  // "Active" on the Filter button said that titles were missing, and the menu had to open to see why. Favourites keeps
+  // its own chip there.
+  let filterChips = $derived([
+    chosenStatus && { key: 'status', label: statusLabel(chosenStatus), drop: () => toggleFilter(chosenStatus) },
+    ...[...new Set(selectedGenres)].map(name => ({ key: 'g:' + name, label: name, drop: () => toggleGenre(name) })),
+    ...chosenDecades.map(d => ({ key: 'd:' + d, icon: 'decade', label: decadeLabel(d), drop: () => toggleDecade(d) })),
+    ...chosenRatings.map(g => ({ key: 'r:' + g.key, icon: 'rating', label: g.label,
+      drop: () => { selectedRatings = selectedRatings.filter(r => ratingKey(r) !== g.key); applyFilters(); } })),
+    selectedQuality && { key: 'quality', icon: 'quality', label: QUALITY_LABEL[selectedQuality], drop: () => setQuality(selectedQuality) },
+    ...selectedSeriesStatus.map(st => ({ key: 'st:' + st, icon: 'series', label: seriesStatusLabel(st), drop: () => toggleSeriesStatus(st) })),
+    ...[['audio', chosenAudio], ['subtitle', chosenSubtitle]].flatMap(([kind, groups]) => groups.map(g => ({
+      key: kind + ':' + g.label, icon: kind, label: g.label, drop: () => toggleLanguage(kind, g) }))),
+  ].filter(Boolean));
+  let filterCount = $derived(filterChips.length + (activeFilters.isFavorite ? 1 : 0));
+  // The chip goes with its filter: focus moves on to the chip now at its place, else the one before, else Favourites.
+  let chipRow;
+  function dropFilterChip(chip, i) {
+    chip.drop();
+    tick().then(() => {
+      const left = chipRow?.querySelectorAll('[data-filter-chip]') || [];
+      (left[i] || left[i - 1] || chipRow?.querySelector('[data-fav-chip]'))?.focus();
+    });
+  }
+
   function setSort(option) {
     if (currentSort.by === option.by && option.by !== 'Random') {
       currentSort = { by: option.by, order: currentSort.order === 'Ascending' ? 'Descending' : 'Ascending' };
@@ -561,12 +694,13 @@
 
   // Index of the first title of a letter in the (filtered) full list – via a count query.
   async function letterStartIndex(libraryId, letter) {
-    if (!letter || letter === '#') return 0;
+    const up = currentSort.order === 'Ascending';
+    if (!letter || (letter === '#' && up)) return 0;
     let q;
-    if (currentSort.order === 'Ascending') {
+    if (up) {
       q = `&NameLessThan=${encodeURIComponent(letter)}`;
     } else {
-      const next = String.fromCharCode(letter.charCodeAt(0) + 1);
+      const next = letter === '#' ? 'A' : String.fromCharCode(letter.charCodeAt(0) + 1);   // Z–A: the digits come last
       q = `&NameStartsWithOrGreater=${encodeURIComponent(next)}`;
     }
     const url = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${libraryId}&Limit=1&StartIndex=0${q}${getFilterQuery()}`;
@@ -598,9 +732,10 @@
       const typed = !!LIBRARY_ITEM_TYPES[(lib.CollectionType || '').toLowerCase()];
       if (!typed) loadGenres(lib.Id);
       loadLanguages(lib.Id, typed);
-      ratingsRaw = []; ratingsFor = null;
-      if (untrack(() => selectedRatings.length)) loadRatings(lib.Id, lib.CollectionType);
+      ratingsRaw = []; yearsRaw = []; legacyFor = null;
+      if (untrack(() => selectedRatings.length || selectedDecades.length)) loadLegacyFilters(lib.Id, lib.CollectionType);
       currentLibraryType = (lib.CollectionType || '').toLowerCase();
+      libraryType = currentLibraryType;
     }
     currentLibraryName = lib.Name;
     currentLibraryId   = lib.Id;
@@ -806,7 +941,7 @@
         if (kids[mid].getBoundingClientRect().bottom > 150) { idx = mid; hi = mid - 1; }
         else lo = mid + 1;
       }
-      const item = idx >= 0 ? currentItems[idx] : null;
+      const item = idx >= 0 ? visibleLibraryItems[idx] : null;
       if (item) {
         // ?? '' rather than a bare [0]: this runs on every scroll settle, and a title without a
         // usable name would throw inside the timeout on each one.
@@ -936,9 +1071,9 @@
 
 <div bind:this={rootEl} class="flex h-full w-full relative">
 
-  <!-- Backdrop preview -->
+  <!-- Backdrop preview — from the screen's edge, under the sidebar's rail (§217) -->
   {#if previewBackdrop}
-    <div class="absolute inset-0 z-0 pointer-events-none">
+    <div class="absolute inset-y-0 right-0 -left-24 z-0 pointer-events-none">
       {#key previewBackdrop}
         <img src={previewBackdrop} alt="" class="w-full h-full object-cover object-top preview-fade" />
       {/key}
@@ -971,27 +1106,29 @@
       <div class="flex items-center gap-3 shrink-0">
         <!-- "Surprise me", not "Shuffle": this opens ONE random title, and the sort row below has a
              "Random" ORDER — in German both read "Zufällig", side by side. -->
+        <!-- Flat, without the frame and shadow they had (§219): the same grey as the chips below, the white ring on focus -->
         <button onclick={playRandomItem}
           class="flex items-center gap-3 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-xl text-white font-bold
-                 focus:outline-none focus:ring-4 focus:ring-white transition-transform shadow-lg border border-gray-700 focus:scale-105">
+                 focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h4l12 16h4M4 20h4l3-4m4-9l2-3h3M20 4v4m0 12v-4"/>
           </svg>
           {i18n.t.surpriseMe}
         </button>
         <button onclick={openFilterMenu}
-          class="flex items-center gap-3 bg-gray-800 hover:bg-gray-700 px-6 py-3 rounded-xl text-white font-bold
-                 focus:outline-none focus:ring-4 focus:ring-white transition-transform shadow-lg border border-gray-700 focus:scale-105">
+          class="flex items-center gap-3 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-xl text-white font-bold
+                 focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
           </svg>
           {i18n.t.filter}
-          {#if hasFilters}<span class="bg-blue-600 text-white text-xs px-2 py-1 rounded-full ml-1 font-bold">{i18n.t.filterActive}</span>{/if}
+          <!-- How many filters are set — the chips below name them, but the row may scroll them out of sight -->
+          {#if filterCount}<span class="min-w-7 h-7 px-2 -my-1 rounded-full bg-blue-600 text-white text-sm font-bold tabular-nums flex items-center justify-center">{filterCount}</span>{/if}
         </button>
         {#if sharedReady}
           <button onclick={toggleSharedWatch}
-            class="flex items-center gap-3 px-6 py-3 rounded-xl font-bold focus:outline-none focus:ring-4 focus:ring-white transition-transform shadow-lg border focus:scale-105
-                   {sharedWatchMode ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-800 hover:bg-gray-700 border-gray-700 text-white'}">
+            class="flex items-center gap-3 px-6 py-3 rounded-xl font-bold focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105
+                   {sharedWatchMode ? 'bg-blue-600 text-white' : 'bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white'}">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4zm6 0a3 3 0 10-2.5-1.34M5 11a3 3 0 102.5-1.34"/>
             </svg>
@@ -1004,18 +1141,30 @@
     <!-- Quick-filter chips: favorites + sorting. The ONE place to sort — a "Sort" button with a dialog
          of the very same options sat above it; pressing the active chip again flips the direction,
          and its arrow shows which way (hence "Name", no longer "Name (A-Z)" under a Z→A arrow). -->
-    <div class="flex gap-3 mb-6 px-2 py-3 overflow-x-auto hide-scrollbar">
-      <button onclick={() => toggleFilter('isFavorite')}
+    <div bind:this={chipRow} class="flex gap-3 mb-6 px-2 py-3 overflow-x-auto hide-scrollbar">
+      <button onclick={() => toggleFilter('isFavorite')} data-fav-chip
         class="shrink-0 flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap
-               focus:outline-none focus:ring-4 focus:ring-white transition-all focus:scale-105
+               focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105
                {activeFilters.isFavorite ? 'bg-red-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}">
         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
         {i18n.t.filterFavorites}
       </button>
+      <!-- The filters set in the menu, each with its ×: OK takes it out (§219). A rating or a language carries its kind's
+           icon — "12" or "English" alone would not say whether it is the age, the audio or the subtitles. -->
+      {#each filterChips as chip, i (chip.key)}
+        <button onclick={() => dropFilterChip(chip, i)} data-filter-chip
+          class="shrink-0 flex items-center gap-2 pl-4 pr-3.5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap bg-blue-600 text-white
+                 focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105">
+          {#if chip.icon}{@render kindIcon(chip.icon, 'w-4 h-4')}{/if}
+          {chip.label}
+          <svg class="w-4 h-4 shrink-0 opacity-80" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      {/each}
+      {#if filterChips.length}<span class="shrink-0 w-px my-1.5 mx-1 bg-gray-700" aria-hidden="true"></span>{/if}
       {#each sortOptions as opt}
         <button onclick={() => setSort(opt)}
           class="shrink-0 flex items-center gap-1.5 px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap
-                 focus:outline-none focus:ring-4 focus:ring-white transition-all focus:scale-105
+                 focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105
                  {currentSort.by === opt.by ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}">
           {i18n.t[opt.key]}
           {#if currentSort.by === opt.by && opt.by !== 'Random'}
@@ -1068,7 +1217,7 @@
               <CardStatus {item} unplayed={displaySettings.episodeCount} />
             </div>
             <div class="mt-3 flex flex-col items-start w-full overflow-hidden">
-              <span class="text-sm font-bold text-gray-300 group-focus:text-white truncate block w-full">{item.Name}</span>
+              <span class="text-sm font-bold text-gray-300 group-focus:text-white truncate block w-full">{item.Type === 'Playlist' ? listLabel(item.Name) : item.Name}</span>
               <span class="text-xs text-gray-400 group-focus:text-gray-300 block truncate w-full mt-0.5">{getItemSubtitle(item)}</span>
             </div>
           </button>
@@ -1084,26 +1233,17 @@
       {/if}
     </div>
 
-    {#if sharedWatchMode && !isLoading && currentItems.length > 0 && visibleLibraryItems.length === 0}
-      <div class="text-center text-gray-400 py-24 text-lg">{i18n.t.watchTogetherEmpty}</div>
+    {#if sharedWatchMode && !isLoading && currentItems.length > 0 && visibleLibraryItems.length === 0 && firstLoadedIndex + currentItems.length >= totalLibraryItems}
+      <PageNote icon="syncplay" text={i18n.t.watchTogetherEmpty} class="py-24" />
     {/if}
     {#if loadFailed}
-      <div class="flex flex-col items-center justify-center gap-6 py-24 text-center">
-        <p class="text-xl text-gray-400 font-bold">{i18n.t.loadFailed}</p>
-        <button bind:this={retryBtn} onclick={retryLoad} class:animate-pulse={isLoading}
-          class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-          {i18n.t.retry}
-        </button>
-      </div>
-    <!-- Empty state: empty library or 0 hits due to active filters — instead of a mute empty grid -->
-    {:else if !isLoading && currentItems.length === 0}
-      <div class="flex flex-col items-center justify-center py-24 text-center">
-        <!-- The funnel only when a filter emptied it; an empty library shows its own icon (sidebar, home tile). -->
-        <svg class="w-16 h-16 text-gray-700 mb-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d={hasFilters ? FUNNEL_ICON : libraryIcon(library, displaySettings.navIcons)}/></svg>
-        <p class="text-xl text-gray-400 font-bold">
-          {hasFilters ? i18n.t.libraryEmptyFiltered : i18n.t.libraryEmpty}
-        </p>
-      </div>
+      <!-- Message and button stay while it reloads (§172), the button dimmed -->
+      <PageNote text={i18n.t.loadFailed} onRetry={retryLoad} busy={isLoading} bind:retryBtn class="py-24" />
+    <!-- Empty state: empty library or 0 hits due to active filters — instead of a mute empty grid. The funnel only
+         when a filter emptied it; an empty library shows its own icon (sidebar, home tile). -->
+    {:else if !isLoading && currentItems.length === 0 && !firstLoadedIndex}
+      <PageNote icon={hasFilters ? FUNNEL_ICON : libraryIcon(library, displaySettings.navIcons)}
+        text={hasFilters ? i18n.t.libraryEmptyFiltered : i18n.t.libraryEmpty} class="py-24" />
     {/if}
 
     {#if currentItems.length > 0 && firstLoadedIndex + currentItems.length < totalLibraryItems}
@@ -1122,11 +1262,11 @@
   {#if info}
     <div class="absolute inset-0 z-20 overflow-hidden pointer-events-none" class:info-fade={!info.follow} data-info-layer>
       <div class="absolute rounded-xl"
-        style="left:{info.hole.x}px;top:{info.hole.y}px;width:{info.hole.w}px;height:{info.hole.h}px;box-shadow:0 0 0 200vmax rgb(3 7 18 / .5)"></div>
+        style="left:{info.hole.x}px;top:{info.hole.y}px;width:{info.hole.w}px;height:{info.hole.h}px;box-shadow:0 0 0 200vmax color-mix(in oklab, var(--color-gray-950) 50%, transparent)"></div>
       <div {@attach placeInfo} class="absolute bg-gray-900 border border-white/20 rounded-2xl p-7 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
         style="left:{info.x}px;top:{info.top}px;width:{info.w}px">
         <h2 class="text-3xl leading-[1.3] -my-[0.05em] font-bold text-white line-clamp-2">{info.item.Name}</h2>
-        <TitleMeta item={info.item} class="flex items-center flex-wrap gap-x-3 gap-y-2 mt-3 text-lg font-semibold text-gray-200" />
+        <TitleMeta item={info.item} class="flex items-center flex-wrap gap-x-[0.5em] gap-y-2 mt-3 text-lg text-gray-200" />
         {#if info.extra.Genres.length}
           <div class="mt-2 text-base text-gray-400 truncate">{info.extra.Genres.join(' · ')}</div>
         {/if}
@@ -1159,100 +1299,118 @@
 
 
 <!-- FILTER MENU -->
+{#snippet kindIcon(kind, cls)}
+  <svg class="{cls} shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d={KIND_ICONS[kind]}/>
+  </svg>
+{/snippet}
+
+<!-- One option: filled grey, chosen in the accent with a tick (no frame, §219) -->
+{#snippet option(on, label, onclick, cls = '')}
+  <button {onclick} aria-pressed={on}
+    class="flex items-center justify-center gap-2 px-5 py-2.5 rounded-full font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white {cls}
+           {on ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-200 hover:bg-gray-600 focus:text-white'}">
+    {#if on}<svg class="w-5 h-5 -ml-1 shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>{/if}
+    {label}
+  </button>
+{/snippet}
+
 {#if showFilterMenu}
-  <Dialog onBack={closeFilterMenu}>
-    <div class="bg-gray-800 border border-gray-700 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl">
+  <Dialog onBack={closeFilterMenu} onBackdrop={closeFilterMenu}>
+    <!-- Laid out like Settings (§219): the kinds left — data-hbar, so ◄ from the options comes back to the shown one and
+         ▲▼ stay in the column, down to Reset and Done —, the focused kind's options right. One height for every kind,
+         so the panel does not jump while ▲▼ walk the list. Back and Done both close, and apply on closing. -->
+    <div class="bg-gray-800 rounded-2xl w-full max-w-4xl h-[min(46rem,90vh)] flex shadow-2xl overflow-hidden">
 
-      <div class="flex justify-between items-center p-8 pb-4 shrink-0">
-        <h2 class="text-4xl text-white font-bold">{i18n.t.filter}</h2>
-        <button onclick={closeFilterMenu} {@attach focusOnMount()} aria-label={i18n.t.close}
-          class="text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white rounded-full p-2">
-          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
+      <!-- Only the kinds scroll (seven, each with what is chosen, outgrow the panel at 120 %); Reset and Done stay in
+           sight below them. p-1/-m-1: room for the focus ring inside the scroller. -->
+      <nav data-hbar class="w-80 shrink-0 p-6 flex flex-col">
+        <h2 class="shrink-0 text-3xl font-bold text-white mb-4 ml-2">{i18n.t.filter}</h2>
+        <div class="flex-1 min-h-0 -m-1 p-1 flex flex-col gap-1 overflow-y-auto hide-scrollbar isolate">
+        {#each filterKinds as k (k.id)}
+          <!-- ▲▼ show a kind's options at once; the pointer only with OK — on its way to the options it crosses other kinds -->
+          <button onfocus={(e) => { if (!focusFromPointer(e.currentTarget)) filterKind = k.id; }} onclick={() => filterKind = k.id} data-kind={k.id}
+            data-hbar-current={shownKind === k.id ? '' : null} {@attach focusKindOnOpen}
+            class="relative flex items-center gap-4 px-4 py-2.5 rounded-xl text-left hover:bg-gray-700 focus:bg-gray-700
+                   focus:outline-none focus:ring-4 focus:ring-white {shownKind === k.id ? 'text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
+            {#if shownKind === k.id}<span class="absolute left-1 top-1/2 -translate-y-1/2 h-7 w-1 rounded-full bg-blue-500" aria-hidden="true"></span>{/if}
+            {@render kindIcon(k.id, 'w-6 h-6')}
+            <span class="min-w-0 flex flex-col">
+              <span class="font-bold text-lg">{k.label}</span>
+              {#if k.summary.length}<span class="text-sm text-gray-400 truncate">{k.summary.join(', ')}</span>{/if}
+            </span>
+          </button>
+        {/each}
+        </div>
+        <div class="shrink-0 pt-5 flex flex-col gap-2">
+          {#if hasFilters}
+            <button onclick={resetFilters}
+              class="py-3 rounded-xl text-lg font-bold text-gray-400 hover:text-white hover:bg-gray-700 focus:text-white focus:bg-gray-700
+                     focus:outline-none focus:ring-4 focus:ring-white">
+              {i18n.t.filterReset}
+            </button>
+          {/if}
+          <button onclick={closeFilterMenu} bind:this={filterDoneBtn}
+            class="py-3 rounded-xl text-lg font-bold bg-blue-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
+            {i18n.t.filterClose}
+          </button>
+        </div>
+      </nav>
 
-      <div class="flex-1 overflow-y-auto hide-scrollbar px-8 flex flex-col gap-6">
-
-        <div class="flex flex-col gap-3">
-          <h3 class="text-lg font-bold text-gray-400 uppercase tracking-wider">{i18n.t.status}</h3>
+      <!-- data-enter-top: ► from a kind lands on the first option, not on one at its height -->
+      <div data-enter-top bind:this={optionsPane} class="flex-1 min-w-0 overflow-y-auto hide-scrollbar isolate p-8 pl-4">
+        <h3 class="h-9 mb-4 flex items-center text-lg font-bold text-gray-400 uppercase tracking-wider">
+          {filterKinds.find(k => k.id === shownKind)?.label}
+        </h3>
+        {#if shownKind === 'status'}
           <div class="flex flex-wrap gap-3">
-            {#each [['isFavorite', i18n.t.filterFavorites],['isNotPlayed', i18n.t.filterUnplayed],['isPlayed', i18n.t.filterPlayed]] as [key, label]}
-              <button onclick={() => toggleFilter(key)}
-                class="px-5 py-2 rounded-full font-bold text-lg border-2 transition-all focus:outline-none focus:ring-4 focus:ring-white
-                       {activeFilters[key] ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-900 border-gray-700 text-gray-400 hover:bg-gray-700 hover:text-white'}">
-                {label}
-              </button>
+            {#each [['isFavorite', i18n.t.filterFavorites], ['isNotPlayed', i18n.t.filterUnplayed], ['isPlayed', i18n.t.filterPlayed]] as [key, label]}
+              {@render option(activeFilters[key], label, () => toggleFilter(key))}
             {/each}
           </div>
-        </div>
-
-        {#if ratingGroups.length > 0}
+        {:else if shownKind === 'rating'}
+          <!-- the ages in one row, the letter codes in the next; one width, so each row reads as a scale -->
           <div class="flex flex-col gap-3">
-            <h3 class="text-lg font-bold text-gray-400 uppercase tracking-wider">{i18n.t.ageRating}</h3>
-            <!-- the ages in one row, the letter codes in the next; one width, so each row reads as a scale -->
             {#each ratingRows as row}
               <div class="flex flex-wrap gap-3">
                 {#each row as group (group.key)}
-                  <button onclick={() => toggleRating(group)}
-                    class="min-w-[4.5rem] px-5 py-2 rounded-full font-bold text-lg tabular-nums border-2 transition-all focus:outline-none focus:ring-4 focus:ring-white
-                           {ratingSelected(group) ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-900 border-gray-700 text-gray-400 hover:bg-gray-700 hover:text-white'}">
-                    {group.label}
-                  </button>
+                  {@render option(ratingSelected(group), group.label, () => toggleRating(group), 'min-w-[5.5rem] tabular-nums')}
                 {/each}
               </div>
             {/each}
           </div>
-        {/if}
-
-        {#each [['audio', i18n.t.audio, audioLangGroups, selectedAudioLangs], ['subtitle', i18n.t.subtitles, subtitleLangGroups, selectedSubtitleLangs]] as [kind, title, groups, sel] (kind)}
-          {#if groups.length > 0}
-            <div class="flex flex-col gap-3">
-              <h3 class="text-lg font-bold text-gray-400 uppercase tracking-wider">{title}</h3>
-              <div class="flex flex-wrap gap-3">
-                {#each groups as group (group.label)}
-                  <button onclick={() => toggleLanguage(kind, group)}
-                    class="px-5 py-2 rounded-full font-bold text-lg border-2 transition-all focus:outline-none focus:ring-4 focus:ring-white
-                           {langSelected(sel, group) ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-900 border-gray-700 text-gray-400 hover:bg-gray-700 hover:text-white'}">
-                    {group.label}
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        {/each}
-
-        {#if availableGenres.length > 0}
-          <div class="flex flex-col gap-3 pb-2">
-            <h3 class="text-lg font-bold text-gray-400 uppercase tracking-wider">{i18n.t.genres}</h3>
-            <div class="flex flex-wrap gap-3">
-              {#each availableGenres as genre (genre)}
-                <button onclick={() => toggleGenre(genre.Name)}
-                  class="px-5 py-2 rounded-full font-bold text-lg border-2 transition-all focus:outline-none focus:ring-4 focus:ring-white
-                         {selectedGenres.includes(genre.Name) ? 'bg-blue-600 border-blue-400 text-white' : 'bg-gray-900 border-gray-700 text-gray-400 hover:bg-gray-700 hover:text-white'}">
-                  {genre.Name}
-                </button>
-              {/each}
-            </div>
+        {:else if shownKind === 'decade'}
+          <div class="flex flex-wrap gap-3">
+            {#each decadeList as d (d)}
+              {@render option(selectedDecades.includes(d), decadeLabel(d), () => toggleDecade(d), 'tabular-nums')}
+            {/each}
+          </div>
+        {:else if shownKind === 'quality'}
+          <div class="flex flex-wrap gap-3">
+            {#each QUALITIES as q}
+              {@render option(selectedQuality === q, QUALITY_LABEL[q], () => setQuality(q), 'min-w-[5.5rem]')}
+            {/each}
+          </div>
+        {:else if shownKind === 'series'}
+          <div class="flex flex-wrap gap-3">
+            {#each SERIES_STATUSES as st}
+              {@render option(selectedSeriesStatus.includes(st), seriesStatusLabel(st), () => toggleSeriesStatus(st))}
+            {/each}
+          </div>
+        {:else if shownKind === 'audio' || shownKind === 'subtitle'}
+          {@const kind = shownKind}
+          <div class="flex flex-wrap gap-3">
+            {#each kind === 'audio' ? audioLangGroups : subtitleLangGroups as group (group.label)}
+              {@render option(langSelected(kind === 'audio' ? selectedAudioLangs : selectedSubtitleLangs, group), group.label, () => toggleLanguage(kind, group))}
+            {/each}
+          </div>
+        {:else if shownKind === 'genres'}
+          <div class="flex flex-wrap gap-3">
+            {#each availableGenres as genre (genre)}
+              {@render option(selectedGenres.includes(genre.Name), genre.Name, () => toggleGenre(genre.Name))}
+            {/each}
           </div>
         {/if}
-
-      </div>
-
-      <div class="p-8 pt-4 shrink-0 flex gap-4">
-        {#if hasFilters}
-          <button onclick={resetFilters}
-            class="flex-1 bg-gray-900 border-2 border-gray-700 hover:bg-gray-700 text-gray-300 focus:text-white font-bold text-xl py-5 rounded-xl
-                   focus:outline-none focus:ring-4 focus:ring-white">
-            {i18n.t.filterReset}
-          </button>
-        {/if}
-        <button onclick={closeFilterMenu} bind:this={filterDoneBtn}
-          class="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold text-xl py-5 rounded-xl
-                 focus:outline-none focus:ring-4 focus:ring-white transition-colors">
-          {i18n.t.filterClose}
-        </button>
       </div>
 
     </div>

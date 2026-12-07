@@ -1,7 +1,8 @@
 <script>
   // The frame of every dialog (§142): the darkening, the focus trap, the fade, Back. Fourteen dialogs built their own,
   // at four darknesses (70/80/85/90 %) and one with a blur over the whole screen — now one. What sits inside, the
-  // panel with its width, padding and colour, stays with each dialog.
+  // panel with its width, padding and colour, stays with each dialog. The panel grows in from 96 % while the darkening
+  // fades (`.dialog-frame > *` in app.css, §213) — whatever dialog it is, by being its first child.
   //   onBack     — Back closes it (stopPropagation, so App's own Back handling stays out). Left out where App handles
   //                Back itself (SyncPlay, the exit question) or the dialog listens on the window (the card menu).
   //   onkeydown  — the dialog's other keys (▲▼ scrolling a long text); Back is decided first.
@@ -33,7 +34,7 @@
 
 <div data-focus-trap role="dialog" aria-modal="true" tabindex="-1"
   transition:uiFade onoutrostart={dropTrapOnOutro}
-  class="fixed inset-0 {z} {solid ? 'bg-gray-900' : 'bg-black/90'} flex items-center justify-center p-8"
+  class="dialog-frame fixed inset-0 {z} {solid ? 'bg-gray-900' : 'bg-black/90'} flex items-center justify-center p-8"
   onkeydown={keydown} onclick={click} onmousedown={keepFocus}>
   {@render children()}
 </div>

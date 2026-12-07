@@ -7,7 +7,7 @@
   // only offers the entry to such profiles.
   import { i18n, LANGUAGES } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
-  import { authHeaders, focusOnMount } from '../utils.js';
+  import { authHeaders, focusOnMount, DIALOG } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import { onMount } from 'svelte';
 
@@ -72,24 +72,19 @@
   onMount(() => search(lang));
 </script>
 
-<Dialog onBack={() => onClose?.()}>
+<Dialog onBack={() => onClose?.()} onBackdrop={() => onClose?.()}>
   <div data-modal
-    class="bg-gray-800 border border-gray-700 rounded-2xl p-8 w-full max-w-3xl max-h-[85vh] flex flex-col gap-5 shadow-2xl">
-    <div class="flex items-center justify-between gap-4">
-      <div class="min-w-0">
-        <h2 class="text-3xl text-white font-bold">{i18n.t.subtitleSearchTitle}</h2>
-        <p class="text-gray-400 truncate">{item?.Name}</p>
-      </div>
-      <button onclick={() => onClose?.()}
-        class="shrink-0 px-5 py-3 rounded-xl font-bold bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white
-               focus:outline-none focus:ring-4 focus:ring-white transition-colors">{i18n.t.close}</button>
+    class="{DIALOG.panel} p-8 w-full max-w-3xl max-h-[85vh] flex flex-col gap-5">
+    <div class="min-w-0">
+      <h2 class={DIALOG.title}>{i18n.t.subtitleSearchTitle}</h2>
+      <p class="text-gray-400 text-lg truncate">{item?.Name}</p>
     </div>
 
     <!-- Language: the app's own languages; the search runs again on every pick -->
     <div class="flex flex-wrap gap-2">
       {#each LANGUAGES as l (l.key)}
         <button onclick={() => search(l.key)} {@attach focusOnMount(l.key === lang)}
-          class="px-4 py-2 rounded-lg text-sm font-bold focus:outline-none focus:ring-2 focus:ring-white transition-colors
+          class="px-4 py-2 rounded-full text-base font-bold focus:outline-none focus:ring-4 focus:ring-white
                  {l.key === lang ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
           {l.name}
         </button>
@@ -108,11 +103,11 @@
       {:else}
         {#each results as r (r.Id)}
           <button onclick={() => download(r)}
-            class="text-left px-4 py-3 rounded-xl bg-gray-900 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white
+            class="text-left px-4 py-3 rounded-xl bg-gray-900 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white
                    flex items-center gap-4 {busyId && busyId !== r.Id ? 'opacity-50' : ''}">
             <div class="flex-1 min-w-0">
-              <div class="text-white font-semibold truncate">{r.Name || r.Id}</div>
-              <div class="text-sm text-gray-400 truncate">{meta(r)}</div>
+              <div class="text-white text-lg font-semibold truncate">{r.Name || r.Id}</div>
+              <div class="text-base text-gray-400 truncate">{meta(r)}</div>
             </div>
             <div class="flex gap-1.5 shrink-0">
               {#if r.IsHashMatch}<span class="px-2 py-0.5 rounded bg-green-700/60 text-green-200 text-xs font-bold">{i18n.t.subtitleExactMatch}</span>{/if}

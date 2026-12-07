@@ -3,6 +3,7 @@
   import { authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import PersonCard from './PersonCard.svelte';
+  import PageNote from './PageNote.svelte';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick } from 'svelte';
 
@@ -105,6 +106,7 @@
   let movies   = $derived(results.filter(r => r.Type === 'Movie'));
   let series   = $derived(results.filter(r => r.Type === 'Series'));
   let episodes = $derived(results.filter(r => r.Type === 'Episode'));
+  let boxSets  = $derived(results.filter(r => r.Type === 'BoxSet'));
   let people   = $state([]);
 
 
@@ -156,24 +158,26 @@
       }
     };
     try {
-      // Titles + people in parallel. The titles in TWO lists, as on the person page (§174): films and series, and the
-      // episodes — under one shared limit a term that hits many episodes crowded the films and series out. No Fields:
-      // the cards read none (Overview came along and was shown nowhere).
+      // Titles + people in parallel. The titles in lists of their own (§174): films and series, the episodes — under one
+      // shared limit a term that hits many episodes crowded the films and series out — and the collections (§206). No
+      // Fields: the cards read none (Overview came along and was shown nowhere). A collection says how much this profile
+      // sees in it: one empty by its age limit stays out, as on the home screen.
       const base = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&searchTerm=${encodeURIComponent(term)}&Recursive=true` +
         `&Limit=24&ImageTypeLimit=1&SortBy=SortName&EnableTotalRecordCount=false`;
-      const pTitles   = fetch(`${base}&IncludeItemTypes=Movie,Series`, { headers: authHeaders() });
-      const pEpisodes = fetch(`${base}&IncludeItemTypes=Episode`, { headers: authHeaders() });
+      const kinds = ['Movie,Series', 'Episode', 'BoxSet&Fields=ChildCount'];
+      const pTitles = kinds.map(k => fetch(`${base}&IncludeItemTypes=${k}`, { headers: authHeaders() }));
       const pPeople = fetch(`${session.serverUrl}/Persons?searchTerm=${encodeURIComponent(term)}&Limit=10&userId=${selectedUser.Id}`,
         { headers: authHeaders() });
       pPeople.catch(() => {});   // awaited below — only so a failure before that is not reported as unhandled
-      const [titlesRes, episodesRes] = await Promise.all([pTitles, pEpisodes]);
+      const answers = await Promise.all(pTitles);
       if (stale()) return;
-      // Both lists or none: films without the episodes would read as everything there is.
-      if (titlesRes.ok && episodesRes.ok) {
-        const [titles, eps] = await Promise.all([titlesRes.json(), episodesRes.json()]);
+      // All lists or none: films without the episodes would read as everything there is.
+      if (answers.every(r => r.ok)) {
+        const lists = await Promise.all(answers.map(r => r.json()));
         if (stale()) return;
-        // Each list keeps its own type, so a title can never come twice — the rows are keyed by Id.
-        const items = [...(titles.Items || []).filter(r => r.Type !== 'Episode'), ...(eps.Items || []).filter(r => r.Type === 'Episode')];
+        // Each list keeps its own types, so a title can never come twice — the rows are keyed by Id. (A server that
+        // groups films into collections may answer the first list with collections.)
+        const items = lists.flatMap((d, i) => (d.Items || []).filter(r => kinds[i].includes(r.Type) && r.ChildCount !== 0));
         results = items;
         titlesOk = true;
         if (items.length) { people = []; show(); }   // the previous term's people must not linger below
@@ -235,7 +239,8 @@
 
 </script>
 
-<div class="p-10 pt-16 h-full flex flex-col ambient">
+<!-- -ml-24 + pl-34: the page and its glow run under the sidebar's rail to the screen's edge (§217) -->
+<div class="-ml-24 p-10 pl-34 pt-16 h-full flex flex-col ambient">
 
   <!-- SEARCH FIELD — the field's chrome (background, rounding, border) sits on the WRAPPER, so the
        clear button can be a real sibling of the input and still look like it is inside the field.
@@ -245,7 +250,7 @@
        The button only exists while something is typed — its whole purpose is emptying a long entry
        without holding Backspace on the remote or leaving the view and coming back. -->
   <div class="mb-8 shrink-0 relative flex items-center bg-gray-800 rounded-2xl border-2 border-transparent
-              focus-within:border-white shadow-xl transition-colors">
+              focus-within:border-white shadow-xl">
     <svg class="w-8 h-8 absolute left-6 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
     </svg>
@@ -262,7 +267,7 @@
       <button onclick={reset} aria-label={i18n.t.clearSearch} {@attach hint()}
         class="mr-4 shrink-0 w-14 h-14 rounded-full flex items-center justify-center text-gray-400
                hover:bg-gray-700 hover:text-white focus:bg-gray-700 focus:text-white
-               focus:outline-none focus:ring-4 focus:ring-white transition-colors">
+               focus:outline-none focus:ring-4 focus:ring-white">
         <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/>
         </svg>
@@ -280,7 +285,7 @@
         {#each searchHistory as term (term)}
           <button onclick={() => useHistory(term)}
             class="max-w-[22rem] truncate bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-gray-300 focus:text-white
-                   px-6 py-3 rounded-full font-bold focus:outline-none focus:ring-4 focus:ring-blue-500 transition-all border border-gray-700">
+                   px-6 py-3 rounded-full font-bold focus:outline-none focus:ring-4 focus:ring-blue-500 border border-gray-700">
             {term}
           </button>
         {/each}
@@ -288,7 +293,7 @@
              last term (previously top right in the header, which you couldn't reach). -->
         <button onclick={clearHistory}
           class="flex items-center gap-2 bg-gray-800 hover:bg-red-900/80 focus:bg-red-900/80 text-gray-400 hover:text-red-200 focus:text-red-200
-                 px-6 py-3 rounded-full text-sm font-bold transition-all focus:outline-none focus:ring-4 focus:ring-red-500 border border-gray-700 shrink-0">
+                 px-6 py-3 rounded-full text-sm font-bold focus:outline-none focus:ring-4 focus:ring-red-500 border border-gray-700 shrink-0">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
           </svg>
@@ -332,19 +337,14 @@
     </div>
 
   {:else if searchFailed && query.trim().length >= 2}
-    <div class="flex-1 flex flex-col items-center justify-center gap-6">
-      <p class="text-3xl text-gray-500 font-bold">{i18n.t.searchFailed}</p>
-      <button bind:this={retryBtn} onclick={retrySearch}
-        class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-        {i18n.t.retry}
-      </button>
-    </div>
+    <PageNote text={i18n.t.searchFailed} onRetry={retrySearch} bind:retryBtn class="flex-1" />
 
   {:else if results.length > 0 || people.length > 0}
     <div bind:this={scrollEl} class="flex flex-col gap-12 overflow-y-auto hide-scrollbar pb-32">
 
       {@render resultRow(i18n.t.series, series)}
       {@render resultRow(i18n.t.movies, movies)}
+      {@render resultRow(i18n.t.collections, boxSets)}
       {@render resultRow(i18n.t.episodes, episodes, true)}
 
       <!-- PEOPLE (at the very bottom) -->
@@ -362,9 +362,7 @@
     </div>
 
   {:else if query.trim().length >= 2}
-    <div class="flex-1 flex items-center justify-center">
-      <p class="text-3xl text-gray-500 font-bold">{i18n.t.noResults}</p>
-    </div>
+    <PageNote icon="search" text={i18n.t.noResults} class="flex-1" />
   {/if}
 
 </div>

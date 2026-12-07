@@ -1,7 +1,7 @@
 <script>
   import { i18n, LANGUAGES, plural, baseLang } from '../i18n.svelte.js';
   import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
-  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
+  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, DIALOG, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
@@ -260,6 +260,12 @@
   }
 
   // ---- Custom dropdowns (resolution/audio/subtitle) -------------------------------------------
+  // The track chips under the action row (§216): a choice is a filled pill with an arrow, a fact a quiet one.
+  const CHIP = 'max-w-[32rem] flex items-center gap-2.5 pl-4 pr-3.5 py-2 rounded-full bg-gray-800/80 shadow-lg focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-blue-500';
+  const CHIP_STATIC = 'max-w-[32rem] min-w-0 flex items-center gap-2.5 px-4 py-2 rounded-full border border-white/10 bg-black/30 text-gray-300';
+  const CHIP_ICON = 'w-5 h-5 shrink-0 text-gray-400';
+  const CHIP_LIST = 'pop-in absolute left-0 z-30 w-max min-w-full max-w-[36rem] overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded-xl border border-gray-700 p-1 shadow-2xl';
+  const CHIP_OPT = 'text-left text-base px-4 py-2 scroll-my-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-white';
   // A native <select> freezes on webOS on the back button → D-pad-capable custom dropdowns.
   let openDropdown = $state(null);     // 'resolution' | 'audio' | 'subtitle' | 'kebab'
   let openTrigger  = null;     // trigger button (DOM ref; focus returns there on close)
@@ -276,7 +282,7 @@
     // preventScroll: a list scrolls itself to its active entry (placeList), the page stays where it is
     (active || panel?.querySelector('[data-opt]'))?.focus({ preventScroll: true });
   }
-  // The open version/audio/subtitle list floats over the page (§134): below its field, or above it where the room
+  // The open version/audio/subtitle list floats over the page (§134): below its chip, or above it where the room
   // below is short and above is larger, as tall as its entries, that room or 60 % of the screen allow, scrolling in
   // itself with the active entry in the middle. Opened above, ▼ from its last entry lands on the field below it —
   // the same as ▲ from the first entry of a list below (and of the inline lists before). Opened inline, 25 subtitles pushed the page along until the field itself was gone.
@@ -291,6 +297,10 @@
     // at most 60 % of the screen, like the Player's track panel: the page around it stays readable
     node.style.maxHeight = `${Math.max(Math.min(h, up ? above : below, 0.6 * area.height), 8 * gap)}px`;
     if (up) node.style.bottom = `calc(100% + ${gap}px)`; else node.style.top = `calc(100% + ${gap}px)`;
+    // From its chip's left edge, as wide as its entries (§216); where that would run past the screen, from its right edge
+    const left = node.offsetWidth <= area.right - r.left - 2 * gap;
+    if (!left) { node.style.left = 'auto'; node.style.right = '0'; }
+    node.style.transformOrigin = `${up ? 'bottom' : 'top'} ${left ? 'left' : 'right'}`;   // it opens out of its chip (pop-in, §213)
     const active = node.querySelector('[data-active="true"]');
     if (active) node.scrollTop = active.offsetTop - (node.clientHeight - active.offsetHeight) / 2;
   }
@@ -462,6 +472,63 @@
     return `${new Intl.NumberFormat(i18n.lang, { maximumFractionDigits: mb ? 1 : 0 }).format(bps / (mb ? 1e6 : 1e3))} ${mb ? 'Mbit/s' : 'kbit/s'}`;
   }
 
+  // The media info's groups (§220): each a card of its own, named in a bar under the title that marks the group in
+  // view and takes ◄► (and a click) to the next one — eight audio tracks and twenty subtitles ran into each other, and
+  // the sound was a long way down. ▲▼ still scroll. A group shows only where the file has something for it.
+  const MI_ICONS = {
+    play:     'M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 010 1.972l-11.54 6.347a1.125 1.125 0 01-1.667-.986V5.653z',
+    file:     'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z',
+    Video:    'M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h1.5C5.496 19.5 6 18.996 6 18.375m-3.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-1.5A1.125 1.125 0 0118 18.375M20.625 4.5H3.375m17.25 0c.621 0 1.125.504 1.125 1.125M20.625 4.5h-1.5C18.504 4.5 18 5.004 18 5.625m3.75 0v1.5c0 .621-.504 1.125-1.125 1.125M3.375 4.5c-.621 0-1.125.504-1.125 1.125M3.375 4.5h1.5C5.496 4.5 6 5.004 6 5.625m-3.75 0v1.5c0 .621.504 1.125 1.125 1.125m0 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m1.5-3.75C5.496 8.25 6 7.746 6 7.125v-1.5M4.875 8.25C5.496 8.25 6 8.754 6 9.375v1.5m0-5.25v5.25m0-5.25C6 5.004 6.504 4.5 7.125 4.5h9.75c.621 0 1.125.504 1.125 1.125m1.125 2.625h1.5m-1.5 0A1.125 1.125 0 0118 7.125v-1.5m1.125 2.625c-.621 0-1.125.504-1.125 1.125v1.5m2.625-2.625c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125M18 5.625v5.25M7.125 12h9.75m-9.75 0A1.125 1.125 0 016 10.875M7.125 12C6.504 12 6 12.504 6 13.125m0-2.25C6 11.496 5.496 12 4.875 12M18 10.875c0 .621-.504 1.125-1.125 1.125M18 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m-12 5.25v-5.25m0 5.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125m-12 0v-1.5c0-.621-.504-1.125-1.125-1.125M18 18.375v-5.25m0 5.25v-1.5c0-.621.504-1.125 1.125-1.125M18 13.125v1.5c0 .621.504 1.125 1.125 1.125M18 13.125c0-.621.504-1.125 1.125-1.125M6 13.125v1.5c0 .621-.504 1.125-1.125 1.125M6 13.125C6 12.504 5.496 12 4.875 12m-1.5 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M19.125 12h1.5m0 0c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h1.5m14.25 0h1.5',
+    Audio:    'M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z',
+    Subtitle: 'M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z',
+  };
+  let miGroups = $derived.by(() => {
+    const src = selectedSource;
+    if (!src) return [];
+    const count = (type) => (src.MediaStreams || []).filter(s => s.Type === type).length;
+    const file = src.Container || formatBytes(src.Size) || formatBitrate(src.Bitrate) || fileName(src.Path);
+    return [
+      { key: 'play', label: i18n.t.miPlayback },
+      ...(file ? [{ key: 'file', label: i18n.t.miFile }] : []),
+      ...(count('Video') ? [{ key: 'Video', label: i18n.t.infoVideo }] : []),
+      ...(count('Audio') ? [{ key: 'Audio', label: i18n.t.audio, count: count('Audio') }] : []),
+      ...(count('Subtitle') ? [{ key: 'Subtitle', label: i18n.t.subtitles, count: count('Subtitle') }] : []),
+    ];
+  });
+  let miCurrent = $state(0);       // the group the bar marks
+  let miHead = $state();           // the sticky title + bar, whose height the groups land under
+  let miJumpedAt = 0;              // a jump marks its group at once; the scroll it starts must not mark another
+  let miFrame = 0;
+  function mediaInfoKey(e) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault(); e.stopPropagation();
+      miGo(Math.max(0, Math.min(miGroups.length - 1, miCurrent + (e.key === 'ArrowRight' ? 1 : -1))));
+      return;
+    }
+    scrollByKey(e, mediaInfoScroll);
+  }
+  function miGo(i) {
+    const sc = mediaInfoScroll, sec = sc?.querySelector(`[data-mi="${miGroups[i]?.key}"]`);
+    if (!sec) return;
+    miCurrent = i; miJumpedAt = performance.now();
+    const top = i === 0 ? 0 : sc.scrollTop + sec.getBoundingClientRect().top - sc.getBoundingClientRect().top - (miHead?.offsetHeight || 0) - 16;
+    sc.scrollTo({ top, behavior: 'smooth' });
+  }
+  // Scrolled by ▲▼ or the wheel: the bar marks the last group whose card has reached it (the last one at the bottom)
+  function miScrolled() {
+    if (miFrame || performance.now() - miJumpedAt < 700) return;
+    miFrame = requestAnimationFrame(() => {
+      miFrame = 0;
+      const sc = mediaInfoScroll;
+      if (!sc) return;
+      if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) { miCurrent = miGroups.length - 1; return; }
+      const line = sc.getBoundingClientRect().top + (miHead?.offsetHeight || 0) + 48;
+      let cur = 0;
+      miGroups.forEach((g, i) => { const el = sc.querySelector(`[data-mi="${g.key}"]`); if (el && el.getBoundingClientRect().top <= line) cur = i; });
+      miCurrent = cur;
+    });
+  }
+
   const YOUTUBE_APP_ID = 'youtube.leanback.v4';   // LG webOS YouTube app
 
   // The trailer button, for the way back: the overlay takes the focus and closing it removed the
@@ -544,6 +611,9 @@
     const date = d && !isNaN(d) ? d.toLocaleDateString(i18n.lang, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
     return code || date || fullItem.ProductionYear ? { code, date } : null;
   });
+  let metaLead = $derived(episodeMeta
+    ? [episodeMeta.code, episodeMeta.date || (fullItem.ProductionYear ? String(fullItem.ProductionYear) : '')].filter(Boolean)
+    : null);
   // A started title says how much is left, in the words of the Continue watching pill (minutesLeft, utils.js), in the
   // meta row before "ends at" — on the Resume button it pushed the icon buttons onto a second line (§137).
   let resumeLeft = $derived(minutesLeft(fullItem));
@@ -660,6 +730,8 @@
   // page is judged by. One frame later is still a whole round trip earlier than they used to come.
   // Not the next episode: it names the play button, which belongs to the title.
   let titleDrawn = Promise.resolve();
+  // ... and fades in when it comes (§213; the cast arrives WITH the title and does not)
+  const rowIn = lateFade();
   function askRows(it, myToken) {
     const want = rowsFor(it);
     if (want.similar !== asked.similar) { asked.similar = want.similar; similarItems = []; loadSimilarItems(want.similar, myToken); }
@@ -867,11 +939,12 @@
   // we came in on: after a jump through "more like this" the entry is a different film, and marking
   // THIS one watched used to put the tick on ITS card in the library. Both are captured once, so a
   // rollback cannot land on a title the user navigated to in the meantime.
-  async function togglePlayed() {
+  async function togglePlayed(e) {
     // Toggle optimistically and locally — no reload of the whole detail page
     const shown = fullItem;
     const carry = !!item && item.Id === shown.Id;
     const willBePlayed = !shown.UserData?.Played;
+    if (willBePlayed) popIcon(e?.currentTarget);
     const was = shown.UserData, wasItem = carry ? item.UserData : null;
     // The position goes too, as on the server (the card menu's reset relies on it, "mark earlier" below writes it, §168):
     // the card Back returned to showed the tick AND the bar of a started title, and this page kept "Resume"
@@ -881,6 +954,13 @@
       // The home screen's Continue watching and Up next follow — a series or season marked here takes its
       // episode out of Continue watching, an episode moves Up next on (CODE-HEALTH §140)
       onProgressChanged?.();
+      // The rest of the page follows, as on the server (§207): a series' or season's mark reaches everything in the row
+      // below, an episode's its own card there, and Play names the next episode afresh.
+      if (fullItem === shown) {
+        for (const it of relatedItems) if (shown.Type !== 'Episode' || it.Id === shown.Id)
+          it.UserData = { ...it.UserData, Played: willBePlayed, PlaybackPositionTicks: 0 };
+        if (asked.next) loadNextToPlay(shown, detailToken);
+      }
     } else {
       // Roll back — an error ANSWER counts too: the tick used to stay although the server had refused
       shown.UserData = was;
@@ -909,10 +989,11 @@
     }
   }
 
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     const shown = fullItem;
     const carry = !!item && item.Id === shown.Id;   // see togglePlayed above
     const willBeFav = !shown.UserData?.IsFavorite;
+    if (willBeFav) popIcon(e?.currentTarget);
     shown.UserData = { ...shown.UserData, IsFavorite: willBeFav };
     if (carry) item.UserData = { ...item.UserData, IsFavorite: willBeFav };
     if (!(await setFavorite(shown.Id, selectedUser.Id, willBeFav))) {   // rolled back, see togglePlayed
@@ -1078,17 +1159,21 @@
 
 <!-- The meta line's parts that only the title page has (TitleMeta): an episode's number and air date in place of the
      year, and after the running time what is left of a started title and when it would end -->
-{#snippet episodeLead()}
-  {#if episodeMeta.code}<span class="text-blue-400 whitespace-nowrap">{episodeMeta.code}</span>{/if}
-  {#if episodeMeta.date}<span class="whitespace-nowrap">{episodeMeta.date}</span>{:else if fullItem.ProductionYear}<span>{fullItem.ProductionYear}</span>{/if}
-{/snippet}
-{#snippet endsAt()}
-  <span class="text-base font-normal text-gray-400 ml-1">{resumeLeft ? `${resumeLeft} ${i18n.t.mins} ${i18n.t.remaining} · ` : ''}{endsAtLabel(fullItem, use24h)}</span>
-{/snippet}
 
 <!-- An audio or subtitle track: language, forced/SDH/original and what its title adds, then codec or format dimmer (tracklabel.js, §138) -->
 <!-- A track that turns the playback into a transcode, said before it is picked (playbackPlan's rule, §149) -->
 {#snippet trackTag(key)}<span class="shrink-0 ml-3 text-xs text-amber-300">{i18n.t[key]}</span>{/snippet}
+
+<!-- The track chips' pieces (§216) -->
+{#snippet chevron(key)}
+  <svg class="w-4 h-4 shrink-0 opacity-70 transition-transform {openDropdown === key ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+{/snippet}
+{#snippet audioIcon()}
+  <svg class={CHIP_ICON} fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+{/snippet}
+{#snippet subtitleIcon()}
+  <svg class={CHIP_ICON} fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"/></svg>
+{/snippet}
 
 {#snippet trackName(s)}
   {@const l = trackNames.get(s?.Index)}
@@ -1101,14 +1186,16 @@
   {#if l}{#if l.name}{l.name}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{:else}{l.tech}{/if}{#if l.extra}<span class="opacity-70">{' · ' + l.extra}</span>{/if}{/if}
 {/snippet}
 
-<div bind:this={rootEl} class="flex flex-col h-full relative overflow-hidden" style:background-color={tint?.bg}>
+<!-- -ml-24: the page (its title colour too) and its backdrop run under the sidebar's rail to the screen's edge (§217); its
+     three states keep their place by pl-24 -->
+<div bind:this={rootEl} class="-ml-24 flex flex-col h-full relative overflow-hidden" style:background-color={tint?.bg}>
   {#if isLoading}
-    <div class="flex-1 flex items-center justify-center">
+    <div class="flex-1 flex items-center justify-center pl-24">
       <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
     </div>
 
   {:else if loadError}
-    <div class="flex-1 flex flex-col items-center justify-center gap-6 p-10 text-center" data-focus-group="details-top">
+    <div class="flex-1 flex flex-col items-center justify-center gap-6 p-10 pl-34 text-center" data-focus-group="details-top">
       <p class="text-2xl text-gray-300 font-semibold max-w-xl">{i18n.t.itemLoadFailed}</p>
       <button onclick={() => { if (!handleBackKey()) onClose?.(); }} {@attach focusOnMount()}
         class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-8 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
@@ -1121,15 +1208,15 @@
     <!-- scroll-padding-top: spatial navigation scrolls with block:'nearest', which parks an
          element flush against the top edge — the back button would sit at the very screen
          edge with its ring-4 focus ring clipped. Same value as in Library/Settings. -->
-    <div bind:this={scrollEl} class="flex-1 overflow-y-auto hide-scrollbar [scroll-padding-top:4rem]">
+    <div bind:this={scrollEl} class="flex-1 overflow-y-auto hide-scrollbar pl-24 [scroll-padding-top:4rem]">
 
       <!-- ════ CINEMATIC HERO BANNER — the backdrop scrolls along, fading into the page colour (title tint, else app gray) at bottom/left ════ -->
       <div class="relative">
         {#if detailsBackdrop && getItemBackdropUrl(fullItem)}
-          <div class="absolute inset-0 z-0 max-h-[95vh] overflow-hidden" style:--color-gray-900={tint?.bg}>
+          <div class="absolute inset-y-0 right-0 -left-24 z-0 max-h-[95vh] overflow-hidden" style:--color-gray-900={tint?.bg}>
             <img src={getItemBackdropUrl(fullItem)} {@attach blurUp(itemBlurHash(fullItem, 'Backdrop'))} alt="" class="w-full h-full object-cover object-top" />
             <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/60 to-gray-900/20"></div>
-            <div class="absolute inset-0 bg-gradient-to-r from-gray-900 via-gray-900/40 to-transparent"></div>
+            <div class="absolute inset-0 bg-gradient-to-r from-gray-900/85 via-gray-900/40 to-transparent"></div>
           </div>
         {/if}
 
@@ -1222,8 +1309,9 @@
 
           <!-- META — the line the banner and the library's preview show too (TitleMeta, §141); an episode leads with its
                number and air date (§136), a film or episode adds time left and "ends at" after its running time -->
-          <TitleMeta item={fullItem} lead={episodeMeta ? episodeLead : null} extra={endsAt}
-            class="max-w-4xl flex items-center flex-wrap gap-4 text-lg font-semibold text-gray-200 mb-6 [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]" />
+          <TitleMeta item={fullItem} lead={metaLead}
+            extra={[resumeLeft ? `${resumeLeft} ${i18n.t.mins} ${i18n.t.remaining}` : '', endsAtLabel(fullItem, use24h)].filter(Boolean)}
+            class="max-w-4xl flex items-center flex-wrap gap-x-[0.5em] gap-y-2 text-lg text-gray-200 mb-6 [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]" />
 
           {#if techBadges.length}
             <!-- Technical capabilities of the selected version (reactive: see techBadges) -->
@@ -1256,7 +1344,7 @@
           {/if}
 
           <!-- ACTION BUTTONS -->
-          <div class="flex flex-wrap items-center gap-4 mb-12">
+          <div class="flex flex-wrap items-center gap-4 {fullItem.MediaSources?.length > 0 ? 'mb-7' : 'mb-12'}">
             <button onclick={handlePlay} {@attach focusUnlessRestoring} data-primary-action
               class="bg-white hover:bg-gray-200 focus:bg-gray-200 text-black font-bold text-2xl px-12 py-4 rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-blue-500 flex items-center gap-3 shadow-lg">
@@ -1329,7 +1417,7 @@
               </svg>
             </button>
 
-            <button onclick={() => toggleWatchlist(fullItem)} {@attach hint()}
+            <button onclick={(e) => { if (!inWatchlist(fullItem.Id)) popIcon(e.currentTarget); toggleWatchlist(fullItem); }} {@attach hint()}
               aria-label={inWatchlist(fullItem.Id) ? i18n.t.removeFromWatchlist : i18n.t.addToWatchlist}
               class="p-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-500 shadow-lg
                      {inWatchlist(fullItem.Id) ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-white focus:text-white'}">
@@ -1345,7 +1433,7 @@
                   <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
                 </button>
                 {#if openDropdown === 'kebab'}
-                  <div class="absolute right-0 mt-2 z-50 w-80 max-h-[70vh] overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded-xl border border-gray-700 p-2 shadow-2xl">
+                  <div class="pop-in origin-top-right absolute right-0 mt-2 z-50 w-80 max-h-[70vh] overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded-xl border border-gray-700 p-2 shadow-2xl">
                     {#if hasEarlierEpisodes(fullItem)}
                       <!-- Stays open on purpose: the entry itself reports the result (see markEarlier). -->
                       <button onclick={markEarlier}
@@ -1355,7 +1443,7 @@
                       </button>
                     {/if}
                     {#if fullItem.MediaSources?.length > 0}
-                      <button onclick={() => { menuReturn.capture(kebabBtnEl); closeDropdown(false); showMediaInfo = true; askPlayPlan(); }}
+                      <button onclick={() => { menuReturn.capture(kebabBtnEl); closeDropdown(false); showMediaInfo = true; miCurrent = 0; askPlayPlan(); }}
                         class="text-left text-base px-4 py-3 rounded-lg text-gray-200 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white flex items-center gap-3">
                         <svg class="w-6 h-6 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         {i18n.t.mediaInfo}
@@ -1388,131 +1476,106 @@
             {/if}
           </div>
 
-          <!-- STREAM-INFO -->
+          <!-- TRACKS as chips (§216): a version, audio or subtitle choice is a chip that opens its list; a single audio
+               track or no subtitles is a quiet chip without the arrow. A single version needs none — the badges under the
+               meta line name its resolution, range and codec. The lists float as before (placeList), as wide as their
+               entries need. -->
           {#if fullItem.MediaSources?.length > 0}
-            <div class="bg-gray-800/80 border border-gray-700 rounded-xl p-4 flex flex-col gap-4 max-w-2xl">
+            <div class="flex flex-wrap items-center gap-3">
 
-              <!-- RESOLUTION / VERSION: own dropdown with multiple sources, otherwise static -->
+              <!-- VERSION: only with several -->
               {#if fullItem.MediaSources.length > 1}
-                <div class="flex items-start gap-4 w-full">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0 mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/>
-                  </svg>
-                  <div class="flex-1 min-w-0 relative" data-dropdown data-focus-trap={openDropdown === 'resolution' || undefined}>
-                    <button onclick={(e) => toggleDropdown('resolution', e)}
-                      class="w-full flex items-center justify-between bg-gray-900 text-gray-300 text-sm px-4 py-2 rounded border border-gray-600 focus:outline-none focus:ring-2 focus:ring-white">
-                      <span class="truncate">{@render versionLabel(selectedSource)}</span>
-                      <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'resolution' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    {#if openDropdown === 'resolution'}
-                      <div {@attach placeList} class="absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
-                        {#each fullItem.MediaSources as src (src.Id)}
-                          <button onclick={() => { selectedMediaSourceId = src.Id; onSourceChange(); closeDropdown(); }} data-opt data-active={src.Id === selectedMediaSourceId || undefined}
-                            class="text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {src.Id === selectedMediaSourceId ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                            {@render versionLabel(src)}
-                          </button>
-                        {/each}
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-              {:else}
-                {#each getMediaStreams('Video') as stream (stream.Index)}
-                  <div class="flex items-center gap-4">
-                    <svg class="w-6 h-6 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/>
-                    </svg>
-                    <span class="text-sm font-semibold text-gray-300">{stream.DisplayTitle || stream.Codec}</span>
-                  </div>
-                {/each}
-              {/if}
-
-              <!-- AUDIO: own dropdown with multiple tracks, otherwise static -->
-              {#if getMediaStreams('Audio').length > 1}
-                <div class="flex items-start gap-4 w-full">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0 mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
-                  </svg>
-                  <div class="flex-1 min-w-0 relative" data-dropdown data-focus-trap={openDropdown === 'audio' || undefined}>
-                    <button onclick={(e) => toggleDropdown('audio', e)}
-                      class="w-full flex items-center justify-between bg-gray-900 text-gray-300 text-sm px-4 py-2 rounded border border-gray-600 focus:outline-none focus:ring-2 focus:ring-white">
-                      <span class="truncate mr-auto">{@render trackName(getMediaStreams('Audio').find(s => s.Index === selectedAudioIndex))}</span>
-                      {#if audioConverts(selectedAudioIndex)}{@render trackTag('miTagTranscode')}{/if}
-                      <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'audio' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    {#if openDropdown === 'audio'}
-                      <div {@attach placeList} class="absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
-                        {#each audioChoices as stream (stream.Index)}
-                          <button onclick={() => { pickTrack('audio', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedAudioIndex || undefined}
-                            class="flex items-baseline text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {stream.Index === selectedAudioIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                            <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
-                            {#if audioConverts(stream.Index)}{@render trackTag('miTagTranscode')}{/if}
-                          </button>
-                        {/each}
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-              {:else if getMediaStreams('Audio').length === 1}
-                <div class="flex items-center gap-4">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
-                  </svg>
-                  <span class="text-sm font-semibold text-gray-300">{@render trackName(getMediaStreams('Audio')[0])}</span>
-                </div>
-              {/if}
-
-              <!-- SUBTITLES: own dropdown (with "Off") -->
-              {#if getMediaStreams('Subtitle').length > 0}
-                <div class="flex items-start gap-4 w-full">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0 mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
-                  </svg>
-                  <div class="flex-1 min-w-0 relative" data-dropdown data-focus-trap={openDropdown === 'subtitle' || undefined}>
-                    <button onclick={(e) => toggleDropdown('subtitle', e)} data-subtitle-trigger
-                      class="w-full flex items-center justify-between bg-gray-900 text-gray-300 text-sm px-4 py-2 rounded border border-gray-600 focus:outline-none focus:ring-2 focus:ring-white">
-                      <span class="truncate mr-auto">{#if selectedSubtitleIndex === -1}{i18n.t.subtitleOff}{:else}{@render trackName(getMediaStreams('Subtitle').find(s => s.Index === selectedSubtitleIndex))}{/if}</span>
-                      {#if selectedSubtitleIndex !== -1 && subtitleBurns(getMediaStreams('Subtitle').find(s => s.Index === selectedSubtitleIndex), playbackPrefs)}{@render trackTag('miTagBurned')}{/if}
-                      <svg class="w-4 h-4 ml-2 shrink-0 transition-transform {openDropdown === 'subtitle' ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    {#if openDropdown === 'subtitle'}
-                      <div {@attach placeList} class="absolute inset-x-0 z-30 overflow-y-auto hide-scrollbar flex flex-col gap-1 bg-gray-900 rounded border border-gray-700 p-1 shadow-2xl">
-                        <button onclick={() => { pickTrack('subtitle', -1); closeDropdown(); }} data-opt data-active={selectedSubtitleIndex === -1 || undefined}
-                          class="text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {selectedSubtitleIndex === -1 ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                          {i18n.t.subtitleOff}
+                <div class="relative min-w-0" data-dropdown data-focus-trap={openDropdown === 'resolution' || undefined}>
+                  <button onclick={(e) => toggleDropdown('resolution', e)} class="{CHIP} text-gray-200">
+                    <svg class={CHIP_ICON} fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/></svg>
+                    <span class="truncate">{@render versionLabel(selectedSource)}</span>
+                    {@render chevron('resolution')}
+                  </button>
+                  {#if openDropdown === 'resolution'}
+                    <div {@attach placeList} class={CHIP_LIST}>
+                      {#each fullItem.MediaSources as src (src.Id)}
+                        <button onclick={() => { selectedMediaSourceId = src.Id; onSourceChange(); closeDropdown(); }} data-opt data-active={src.Id === selectedMediaSourceId || undefined}
+                          class="{CHIP_OPT} {src.Id === selectedMediaSourceId ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
+                          {@render versionLabel(src)}
                         </button>
-                        {#each subtitleChoices as stream (stream.Index)}
-                          <button onclick={() => { pickTrack('subtitle', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedSubtitleIndex || undefined}
-                            class="flex items-baseline text-left text-sm px-3 py-2 scroll-my-1 rounded focus:outline-none focus:ring-2 focus:ring-white {stream.Index === selectedSubtitleIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                            <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
-                            {#if subtitleBurns(stream, playbackPrefs)}{@render trackTag('miTagBurned')}{/if}
-                          </button>
-                        {/each}
-                        {#if canSearchSubtitles}
-                          <button onclick={openSubtitleSearch} data-opt
-                            class="text-left text-sm px-3 py-2 mt-1 scroll-my-1 rounded border-t border-gray-700/70 text-blue-300 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white">
-                            {i18n.t.subtitleSearch}
-                          </button>
-                        {/if}
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-              {:else}
-                <!-- No subtitle tracks: show a non-selectable "No subtitles" entry (consistent with audio/resolution) -->
-                <div class="flex items-center gap-4">
-                  <svg class="w-6 h-6 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
-                  </svg>
-                  <span class="text-sm font-semibold text-gray-300">{i18n.t.subtitleOff}</span>
-                  <!-- No track at all is exactly when a search helps most. -->
-                  {#if canSearchSubtitles}
-                    <button onclick={openSubtitleSearch}
-                      class="ml-auto text-sm px-4 py-2 rounded border border-gray-600 bg-gray-900 text-blue-300 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white">
-                      {i18n.t.subtitleSearch}
-                    </button>
+                      {/each}
+                    </div>
                   {/if}
                 </div>
+              {/if}
+
+              <!-- AUDIO: a list with several tracks, else what the one track is -->
+              {#if getMediaStreams('Audio').length > 1}
+                <div class="relative min-w-0" data-dropdown data-focus-trap={openDropdown === 'audio' || undefined}>
+                  <button onclick={(e) => toggleDropdown('audio', e)} class="{CHIP} text-gray-200">
+                    {@render audioIcon()}
+                    <span class="truncate">{@render trackName(getMediaStreams('Audio').find(s => s.Index === selectedAudioIndex))}</span>
+                    {#if audioConverts(selectedAudioIndex)}{@render trackTag('miTagTranscode')}{/if}
+                    {@render chevron('audio')}
+                  </button>
+                  {#if openDropdown === 'audio'}
+                    <div {@attach placeList} class={CHIP_LIST}>
+                      {#each audioChoices as stream (stream.Index)}
+                        <button onclick={() => { pickTrack('audio', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedAudioIndex || undefined}
+                          class="flex items-baseline {CHIP_OPT} {stream.Index === selectedAudioIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
+                          <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
+                          {#if audioConverts(stream.Index)}{@render trackTag('miTagTranscode')}{/if}
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              {:else if getMediaStreams('Audio').length === 1}
+                <span class={CHIP_STATIC}>
+                  {@render audioIcon()}
+                  <span class="truncate">{@render trackName(getMediaStreams('Audio')[0])}</span>
+                </span>
+              {/if}
+
+              <!-- SUBTITLES: a list with "Off" when there are tracks -->
+              {#if getMediaStreams('Subtitle').length > 0}
+                <div class="relative min-w-0" data-dropdown data-focus-trap={openDropdown === 'subtitle' || undefined}>
+                  <button onclick={(e) => toggleDropdown('subtitle', e)} data-subtitle-trigger class="{CHIP} text-gray-200">
+                    {@render subtitleIcon()}
+                    <span class="truncate">{#if selectedSubtitleIndex === -1}{i18n.t.subtitleOff}{:else}{@render trackName(getMediaStreams('Subtitle').find(s => s.Index === selectedSubtitleIndex))}{/if}</span>
+                    {#if selectedSubtitleIndex !== -1 && subtitleBurns(getMediaStreams('Subtitle').find(s => s.Index === selectedSubtitleIndex), playbackPrefs)}{@render trackTag('miTagBurned')}{/if}
+                    {@render chevron('subtitle')}
+                  </button>
+                  {#if openDropdown === 'subtitle'}
+                    <div {@attach placeList} class={CHIP_LIST}>
+                      <button onclick={() => { pickTrack('subtitle', -1); closeDropdown(); }} data-opt data-active={selectedSubtitleIndex === -1 || undefined}
+                        class="{CHIP_OPT} {selectedSubtitleIndex === -1 ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
+                        {i18n.t.subtitleOff}
+                      </button>
+                      {#each subtitleChoices as stream (stream.Index)}
+                        <button onclick={() => { pickTrack('subtitle', stream.Index); closeDropdown(); }} data-opt data-active={stream.Index === selectedSubtitleIndex || undefined}
+                          class="flex items-baseline {CHIP_OPT} {stream.Index === selectedSubtitleIndex ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
+                          <span class="min-w-0 mr-auto">{@render trackName(stream)}</span>
+                          {#if subtitleBurns(stream, playbackPrefs)}{@render trackTag('miTagBurned')}{/if}
+                        </button>
+                      {/each}
+                      {#if canSearchSubtitles}
+                        <button onclick={openSubtitleSearch} data-opt
+                          class="{CHIP_OPT} mt-1 border-t border-gray-700/70 rounded-t-none text-blue-300 hover:bg-gray-700 focus:bg-gray-700">
+                          {i18n.t.subtitleSearch}
+                        </button>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              {:else}
+                <!-- No subtitle track: say so, quietly; with the right to search, the search beside it — no track at all
+                     is exactly when it helps most -->
+                <span class={CHIP_STATIC}>
+                  {@render subtitleIcon()}
+                  <span class="truncate">{i18n.t.subtitleOff}</span>
+                </span>
+                {#if canSearchSubtitles}
+                  <button onclick={openSubtitleSearch} class="{CHIP} text-blue-300">
+                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+                    <span class="truncate">{i18n.t.subtitleSearch}</span>
+                  </button>
+                {/if}
               {/if}
 
             </div>
@@ -1530,7 +1593,7 @@
 
       <!-- SEASONS / EPISODES -->
       {#if relatedItems.length > 0}
-        <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-episodes">
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-episodes">
           <h2 class="text-3xl font-bold text-white mb-6">
             {#if fullItem.Type === 'Series'}{i18n.t.seasons}
             {:else if fullItem.Type === 'Season'}{i18n.t.episodes}
@@ -1580,7 +1643,7 @@
 
       <!-- EXTRAS (special features) — play directly, extras have no own detail page -->
       {#if extras.length > 0}
-        <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-extras">
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-extras">
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.extras}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each extras as ex (ex.Id)}
@@ -1617,7 +1680,7 @@
 
       <!-- INCLUDED IN — the collections holding this title; a card opens the collection view -->
       {#if collections.length > 0}
-        <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-collections">
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-collections">
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.includedIn}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each collections as col (col.Id)}
@@ -1636,7 +1699,7 @@
 
       <!-- SIMILAR -->
       {#if similarItems.length > 0}
-        <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-similar">
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-similar">
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.similar}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each similarItems as si (si.Id)}
@@ -1674,7 +1737,7 @@
       {@attach focusOnMount()}
       aria-label={i18n.t.close}
       class="absolute top-6 right-8 z-10 text-white/80 hover:text-white focus:text-white
-             bg-black/50 rounded-full p-3 focus:outline-none focus:ring-4 focus:ring-white transition-colors"
+             bg-black/50 rounded-full p-3 focus:outline-none focus:ring-4 focus:ring-white"
     >
       <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
@@ -1702,77 +1765,108 @@
   </div>
 {/if}
 
-<!-- MEDIA INFO MODAL (codec, bitrate, languages, …) -->
+<!-- MEDIA INFO (codec, bitrate, languages, …) — only to read: the panel holds focus, ▲▼ scroll it, ◄► jump between its
+     groups, Back or a click beside it closes (§220). How it plays, the file, then the tracks by kind — each group a card. -->
+{#snippet miHeading(g)}
+  <h3 class="{DIALOG.heading} flex items-center gap-2.5 mb-2">
+    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d={MI_ICONS[g.key]}/></svg>
+    {g.label}{#if g.count}<span class="ml-1 text-gray-500 tabular-nums">{g.count}</span>{/if}
+  </h3>
+{/snippet}
 {#if showMediaInfo && fullItem?.MediaSources?.length}
-  <Dialog z="z-[200]" onBack={() => showMediaInfo = false} onkeydown={(e) => scrollByKey(e, mediaInfoScroll)}>
-    <div bind:this={mediaInfoScroll} class="bg-gray-800 border border-gray-700 rounded-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto hide-scrollbar shadow-2xl">
-      <div class="flex justify-between items-center p-8 pb-4 sticky top-0 bg-gray-800 z-10">
-        <h2 class="text-4xl text-white font-bold">{i18n.t.mediaInfo}</h2>
-        <button onclick={() => showMediaInfo = false} {@attach focusOnMount()} aria-label={i18n.t.close}
-          class="text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white rounded-full p-2">
-          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+  <Dialog z="z-[200]" onBack={() => showMediaInfo = false} onBackdrop={() => showMediaInfo = false} onkeydown={mediaInfoKey}>
+    <div bind:this={mediaInfoScroll} tabindex="-1" {@attach focusOnMount()} onscroll={miScrolled}
+      class="{DIALOG.panel} {DIALOG.still} w-full max-w-3xl max-h-[85vh] overflow-y-auto hide-scrollbar">
+      <!-- The title and the groups' bar stay; the bar marks the group in view. Its entries are for the pointer (no
+           focus — the panel keeps it, ◄► do the same on the remote). -->
+      <div bind:this={miHead} class="px-8 pt-8 sticky top-0 bg-gray-800 z-10">
+        <h2 class={DIALOG.title}>{i18n.t.mediaInfo}</h2>
+        <div class="flex flex-wrap gap-x-7 mt-4 border-b border-gray-700">
+          {#each miGroups as g, i (g.key)}
+            <button tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => miGo(i)}
+              class="-mb-px pb-3 text-lg font-bold border-b-[3px] focus:outline-none {i === miCurrent ? 'text-white border-blue-500' : 'text-gray-400 border-transparent hover:text-white'}">
+              {g.label}{#if g.count}<span class="ml-2 font-semibold tabular-nums {i === miCurrent ? 'text-gray-300' : 'text-gray-500'}">{g.count}</span>{/if}
+            </button>
+          {/each}
+        </div>
       </div>
       <!-- Shows the currently CHOSEN version (not stubbornly the first) — follows the resolution selection -->
       {#each (selectedSource ? [selectedSource] : []) as src (src.Id)}
-        <div class="px-8 pb-8 flex flex-col gap-5">
-          <!-- File: container / size / total bitrate -->
-          <div class="grid grid-cols-3 gap-3">
-            <!-- How the current choice plays — the Player's names and colours; why, and what it does to picture and sound -->
-            <div class="col-span-3">
-              <div class="text-gray-400 text-xs uppercase tracking-wider">{i18n.t.miPlayback}</div>
-              {#if !playPlan}
-                <div class="text-gray-400 font-semibold">…</div>
-              {:else if playPlan.error}
-                <div class="text-gray-300">{i18n.t[playPlan.error]}</div>
-              {:else}
-                <div lang="en" class="font-semibold {PLAY_METHODS[playPlan.method].color}">{PLAY_METHODS[playPlan.method].label}</div>
-                {#each playPlan.notes as note (note)}<div class="text-sm text-gray-300">{i18n.t[note].replace('{sound}', playPlan.sound)}</div>{/each}
-              {/if}
-            </div>
-            {#if src.Container}
-              <div lang="en"><div class="text-gray-400 text-xs uppercase tracking-wider">Container</div><div class="text-white font-semibold uppercase">{src.Container}</div></div>
+        {@const group = (key) => miGroups.find(g => g.key === key)}
+        <div class="px-8 pt-6 pb-8 flex flex-col gap-4">
+          <!-- How the current choice plays — the Player's names and colours; why, and what it does to picture and sound -->
+          <section data-mi="play" class="bg-gray-900/50 rounded-xl px-6 py-5">
+            {@render miHeading(group('play'))}
+            {#if !playPlan}
+              <div class="text-xl text-gray-400 font-bold">…</div>
+            {:else if playPlan.error}
+              <div class="text-lg text-gray-300">{i18n.t[playPlan.error]}</div>
+            {:else}
+              <div lang="en" class="text-xl font-bold {PLAY_METHODS[playPlan.method].color}">{PLAY_METHODS[playPlan.method].label}</div>
+              {#each playPlan.notes as note (note)}<div class="text-lg text-gray-300">{i18n.t[note].replace('{sound}', playPlan.sound)}</div>{/each}
             {/if}
-            {#if formatBytes(src.Size)}
-              <div><div class="text-gray-400 text-xs uppercase tracking-wider">{i18n.t.miSize}</div><div class="text-white font-semibold">{formatBytes(src.Size)}</div></div>
-            {/if}
-            {#if formatBitrate(src.Bitrate)}
-              <div><div lang="en" class="text-gray-400 text-xs uppercase tracking-wider">Bitrate</div><div class="text-white font-semibold">{formatBitrate(src.Bitrate)}</div></div>
-            {/if}
-            <!-- which file this version is (several versions, or a title found twice) — the name, not the server's folders -->
-            {#if fileName(src.Path)}
-              <div class="col-span-3"><div class="text-gray-400 text-xs uppercase tracking-wider">{i18n.t.miFile}</div><div class="text-white font-semibold break-all">{fileName(src.Path)}</div></div>
-            {/if}
-          </div>
+          </section>
 
-          <!-- Individual tracks — named as everywhere else (§148): a video track like its version (sourceLabels), audio and
-               subtitles by trackLabels (language in the app's language, flags, format), never the server's DisplayTitle -->
-          {#each (src.MediaStreams || []) as s (s.Index)}
-            {@const name = s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), codecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index)}
-            <div class="bg-gray-900 rounded-xl p-4 border border-gray-700/50">
-              <div class="flex items-baseline gap-3">
-                <!-- Video/Audio are the server's English type names: lang="en", or Turkish capitals write VİDEO -->
-                <span lang={s.Type === 'Subtitle' ? null : 'en'} class="self-center text-xs uppercase font-bold px-2 py-1 rounded bg-blue-600 text-white shrink-0">{s.Type === 'Subtitle' ? i18n.t.miSubtitle : s.Type}</span>
-                <span class="text-white font-semibold truncate">{name?.main || s.Codec?.toUpperCase() || '—'}</span>
-                {#if name?.tech}<span class="text-gray-400 text-sm shrink-0">{name.tech}</span>{/if}
+          <!-- The file: container / size / total bitrate, and which file this version is (several versions, or a title
+               found twice) — the name, not the server's folders -->
+          {#if group('file')}
+            <section data-mi="file" class="bg-gray-900/50 rounded-xl px-6 py-5">
+              {@render miHeading(group('file'))}
+              <div class="grid grid-cols-3 gap-x-6 gap-y-4">
+                {#if src.Container}
+                  <div lang="en"><div class="text-base text-gray-400">Container</div><div class="text-lg text-white font-semibold uppercase">{src.Container}</div></div>
+                {/if}
+                {#if formatBytes(src.Size)}
+                  <div><div class="text-base text-gray-400">{i18n.t.miSize}</div><div class="text-lg text-white font-semibold">{formatBytes(src.Size)}</div></div>
+                {/if}
+                {#if formatBitrate(src.Bitrate)}
+                  <div><div lang="en" class="text-base text-gray-400">Bitrate</div><div class="text-lg text-white font-semibold">{formatBitrate(src.Bitrate)}</div></div>
+                {/if}
+                <!-- the card's heading already says "File": the name stands on its own -->
+                {#if fileName(src.Path)}
+                  <div class="col-span-3 text-lg text-white font-semibold break-all">{fileName(src.Path)}</div>
+                {/if}
               </div>
-              {#if s.Type === 'Video'}
-                <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-2 text-sm text-gray-300">
-                  {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[codecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
-                  {#if s.Width}<div><span class="text-gray-500">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
-                  {#if rangeDetail(s)}<div><span class="text-gray-500">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
-                  {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                  {#if frameRateLabel(s)}<div><span class="text-gray-500">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
-                  {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+            </section>
+          {/if}
+
+          <!-- The tracks by kind, in the file's order — named as everywhere else (§148): a video track like its version
+               (sourceLabels), audio and subtitles by trackLabels (language in the app's language, flags, format), never
+               the server's DisplayTitle. Cover pictures, fonts and data streams are left out. -->
+          {#each ['Video', 'Audio', 'Subtitle'] as type (type)}
+            {@const streams = (src.MediaStreams || []).filter(s => s.Type === type)}
+            {#if streams.length && group(type)}
+              <section data-mi={type} class="bg-gray-900/50 rounded-xl px-6 pt-5 pb-2">
+                {@render miHeading(group(type))}
+                <div class="flex flex-col divide-y divide-gray-700/60">
+                  {#each streams as s (s.Index)}
+                    {@const name = s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), codecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index)}
+                    <div class="py-3">
+                      <div class="flex items-baseline gap-3">
+                        <span class="text-xl text-white font-semibold truncate">{name?.main || s.Codec?.toUpperCase() || '—'}</span>
+                        {#if name?.tech}<span class="text-lg text-gray-400 shrink-0">{name.tech}</span>{/if}
+                      </div>
+                      {#if s.Type === 'Video'}
+                        <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
+                          {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[codecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
+                          {#if s.Width}<div><span class="text-gray-500">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
+                          {#if rangeDetail(s)}<div><span class="text-gray-500">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
+                          {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
+                          {#if frameRateLabel(s)}<div><span class="text-gray-500">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
+                          {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+                        </div>
+                      {:else if s.Type === 'Audio' && (s.SampleRate || s.BitDepth || s.BitRate)}
+                        <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
+                          {#if s.SampleRate}<div><span class="text-gray-500">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
+                          {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
+                          {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+                        </div>
+                      {/if}
+                    </div>
+                  {/each}
                 </div>
-              {:else if s.Type === 'Audio' && (s.SampleRate || s.BitDepth || s.BitRate)}
-                <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-2 text-sm text-gray-300">
-                  {#if s.SampleRate}<div><span class="text-gray-500">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
-                  {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                  {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
-                </div>
-              {/if}
-            </div>
+              </section>
+            {/if}
           {/each}
         </div>
       {/each}

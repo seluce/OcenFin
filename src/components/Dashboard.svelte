@@ -1,8 +1,9 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, dlog } from '../utils.js';
+  import { minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, lateFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, dlog } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import TitleMeta from './TitleMeta.svelte';
+  import PageNote from './PageNote.svelte';
   import { focusFromPointer } from '../spatialnav.js';
   import { session } from '../session.svelte.js';
   import { watchlist, refreshWatchlist } from '../watchlist.svelte.js';
@@ -18,6 +19,7 @@
     showLibraries    = true,    // show the "My Libraries" row
     showHistory      = true,    // show the "Recently Watched" row
     showNextUp       = true,    // show the "Up Next" row
+    nextUpRewatch    = false,   // …with the next episode of a finished series being watched again (§206)
     showWatchlist    = true,    // show the watchlist row (unwatched titles only)
     showRecommendations = true, // show the "Because you watched …" row
     recommendationRows   = 1,   // 1 or 2 recommendation rows
@@ -106,6 +108,8 @@
   // HOLD_MAX ends the wait (inside App's 3 s start-focus window): a request that hangs must not hide
   // the rest of the page.
   const HOLD_MAX = 2500;
+  // A row that comes after the first frame fades in (§213); from the cache the whole page stands at once
+  const rowIn = lateFade();
   let answered = $state({});   // row → its request is through, with data or without
   let holdOver = $state(false);
   let holdTimer;
@@ -328,10 +332,16 @@
   const HERO_MIN = 3;     // use the "For You" pool only from this many usable titles on, otherwise new-additions fallback
                           // (exceptions deliberate: hero = 5-item rotation, collections = curated, their own cap)
 
-  // Clean NextUp of titles already in "Continue Watching" (by episode or series ID).
+  const askNextUp = (uId, opts) => fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${FIELDS}` +
+    `&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false${nextUpRewatch ? '&enableRewatching=true' : ''}`, opts);
+
+  // Clean NextUp of titles already in "Continue Watching" (by episode or series ID), and to one entry per series: with
+  // enableRewatching the server may send two, even the same one twice, and keeps a watched special for ever
+  // (jellyfin#18509, #18510). What is still unwatched comes first — it is where the series goes on.
   function filterNextUp(raw) {
     const inProgress = heroInProgressSet();
-    return raw.filter(i => !inProgress.has(i.Id) && !inProgress.has(i.SeriesId));
+    const entryOf = (id) => raw.find(i => i.SeriesId === id && !i.UserData?.Played) || raw.find(i => i.SeriesId === id && i.ParentIndexNumber !== 0);
+    return raw.filter(i => !inProgress.has(i.Id) && !inProgress.has(i.SeriesId) && i === entryOf(i.SeriesId));
   }
 
   // The fresh answer can take the focused card away: the title Back returned to was finished or marked watched, and
@@ -351,9 +361,41 @@
     };
   }
 
-  // After playback or a watched mark: fetch ONLY Resume + NextUp fresh and merge them into the cache — the
-  // instant display from the cache stays, but the one row that actually changed is
-  // correct again (progress/new title). No full reload, the hero stays put (no reshuffle).
+  // History: recently watched movies/episodes. Fetch more (40), since series are then
+  // collapsed to one entry each (buffer for a good mix).
+  const askHistory = (uId, opts) => fetch(`${session.serverUrl}/Items?UserId=${uId}&SortBy=DatePlayed&SortOrder=Descending&Filters=IsPlayed` +
+    `&IncludeItemTypes=Movie,Episode&Recursive=true&Limit=40&Fields=${FIELDS}&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts);
+  async function takeHistory(res, uId, opts, cache) {
+    const d = await res.json();
+    // Twice the row: historyRow drops what Up next/Continue watching show, and the row should stay full.
+    // Still capped BEFORE the enrichment, which looks the series up in one request.
+    let items = dedupeHistory(d.Items || []).slice(0, ROW_LIMIT * 2);
+    // Show series with a real year range like in the library ("2016 – 2019" / "2024 – today"):
+    // load the real series info (year/status/EndDate) once for all series entries.
+    const seriesIds = items.filter(i => i.Type === 'Series').map(i => i.Id);
+    if (seriesIds.length) {
+      try {
+        const r2 = await fetch(`${session.serverUrl}/Items?UserId=${uId}&Ids=${seriesIds.join(',')}&EnableImages=false&EnableTotalRecordCount=false`, opts);
+        // Enrichment only — on an error response keep the items we already have rather than
+        // letting res.json() throw and lose the whole row.
+        const info = r2.ok ? new Map(((await r2.json()).Items || []).map(s => [s.Id, s])) : new Map();
+        items = items.map(i => {
+          const s = i.Type === 'Series' ? info.get(i.Id) : null;
+          // Take the REAL series' UserData along: the pseudo-entries from dedupeHistory have
+          // none — without it the watched tick stays blind for fully watched series.
+          return s ? { ...i, ProductionYear: s.ProductionYear, Status: s.Status, EndDate: s.EndDate, UserData: s.UserData } : i;
+        });
+      } catch { /* enrichment optional — if it fails, only the title remains */ }
+    }
+    const refocus = holdFocus();
+    recentlyWatched = items;
+    cache.recentlyWatched = recentlyWatched;
+    tick().then(refocus);
+  }
+
+  // After playback or a watched mark: fetch ONLY the rows it changes — Resume, NextUp and the history (§207: a film just
+  // seen was missing there until the next start) — and merge them into the cache. The instant display from the cache
+  // stays. No full reload, the hero stays put (no reshuffle).
   async function refreshResume() {
     const cache = myCache;
     try {
@@ -361,7 +403,7 @@
       const opts = { headers: authHeaders() };
       const [rRes, rNext] = await Promise.all([
         fetch(`${session.serverUrl}/UserItems/Resume?UserId=${uId}&MediaTypes=Video&Limit=${ROW_LIMIT}&Fields=${FIELDS}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts),
-        showNextUp ? fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${FIELDS}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts) : noRow(),
+        showNextUp ? askNextUp(uId, opts) : noRow(),
       ]);
       // An error answer must not empty the rows — it parsed as "no items" and went into the cache.
       if (!rRes.ok || !rNext.ok) { console.warn('dashboard refresh: HTTP', rRes.status, rNext.status); return; }
@@ -374,6 +416,10 @@
       if (cache) { cache.continueWatching = continueWatching; cache.nextUp = nextUp; }
       onResumeRefreshed?.();
       tick().then(refocus);
+      if (showHistory && cache) {
+        const res = await askHistory(uId, opts);
+        if (res.ok && alive) await takeHistory(res, uId, opts, cache);
+      }
     } catch { /* the flag stays set → the next dashboard visit tries again */ }
   }
 
@@ -491,14 +537,14 @@
   // banner's fallback. Recommendations: one lookup per shown row. Kept with the cache, so a visit served from it after a
   // row was switched on (Settings unmounts the home screen) loads afresh instead of showing that row empty.
   function askedRows() {
-    return { nextUp: showNextUp, latest: showLatest || showHero, history: showHistory, collections: showCollections,
+    return { nextUp: showNextUp && (nextUpRewatch ? 'rewatch' : 'new'), latest: showLatest || showHero, history: showHistory, collections: showCollections,
              hero: showHero, recs: showRecommendations ? (recommendationRows >= 2 ? 2 : 1) : 0 };
   }
   // A row switched off answers as an empty list without asking: the code that reads the answers stays one path.
   const noRow = () => Promise.resolve({ ok: true, json: () => ({}) });
   function cacheCovers(a) {
     const w = askedRows();
-    return !!a && (!w.nextUp || a.nextUp) && (!w.latest || a.latest) && (!w.history || a.history)
+    return !!a && (!w.nextUp || a.nextUp === w.nextUp) && (!w.latest || a.latest) && (!w.history || a.history)
       && (!w.collections || a.collections) && (!w.hero || a.hero) && a.recs >= w.recs;
   }
 
@@ -579,7 +625,7 @@
       // Views/Resume, so it also goes out before the await.
       const cache = myCache = { libraries: [], continueWatching: [], nextUp: [], latestMovies: [], latestSeries: [], recentlyWatched: [], recommendations: [], collections: [], heroItems: [], answered: {}, asked };
       const pRecs = (asked.recs ? loadRecommendations(uId, opts, fields, cache, pPlayed, asked.recs) : Promise.resolve()).then(() => answer('recommendations'));
-      const pNextUp       = asked.nextUp ? fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${fields}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts) : none;
+      const pNextUp       = asked.nextUp ? askNextUp(uId, opts) : none;
       // Both "recently added" rows ask by DateCreated rather than through /Items/Latest. Measured
       // against a real library, that endpoint answers in 504 ms for Movie but 9951 ms for Series —
       // same endpoint, same fields — and neither dropping the fields nor GroupItems=false changes it
@@ -600,9 +646,7 @@
         `&SortBy=DateCreated&SortOrder=Descending&Limit=${ROW_LIMIT}&Fields=${HERO_FIELDS}&ImageTypeLimit=1&EnableTotalRecordCount=false`;
       const pLatestMovies = asked.latest ? fetch(latestQuery('Movie'), opts) : none;
       const pLatestSeries = asked.latest ? fetch(latestQuery('Series'), opts) : none;
-      // History: recently watched movies/episodes. Fetch more (40), since series are then
-      // collapsed to one entry each (buffer for a good mix).
-      const pHistory      = asked.history ? fetch(`${session.serverUrl}/Items?UserId=${uId}&SortBy=DatePlayed&SortOrder=Descending&Filters=IsPlayed&IncludeItemTypes=Movie,Episode&Recursive=true&Limit=40&Fields=${fields}&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts) : none;
+      const pHistory      = asked.history ? askHistory(uId, opts) : none;
       // Collections (BoxSets)
       const pCollections  = asked.collections ? fetch(`${session.serverUrl}/Items?UserId=${uId}&IncludeItemTypes=BoxSet&Recursive=true&SortBy=SortName&Fields=ChildCount&ImageTypeLimit=1&Limit=50&EnableTotalRecordCount=false`, opts) : none;
 
@@ -642,31 +686,7 @@
       }).catch(() => {}).then(() => answer('collections'));
 
 
-      // Load history + collapse by series
-      const pHist = pHistory.then(r => r.json()).then(async d => {
-        // Twice the row: historyRow drops what Up next/Continue watching show, and the row should stay full.
-        // Still capped BEFORE the enrichment, which looks the series up in one request.
-        let items = dedupeHistory(d.Items || []).slice(0, ROW_LIMIT * 2);
-        // Show series with a real year range like in the library ("2016 – 2019" / "2024 – today"):
-        // load the real series info (year/status/EndDate) once for all series entries.
-        const seriesIds = items.filter(i => i.Type === 'Series').map(i => i.Id);
-        if (seriesIds.length) {
-          try {
-            const r2 = await fetch(`${session.serverUrl}/Items?UserId=${uId}&Ids=${seriesIds.join(',')}&EnableImages=false&EnableTotalRecordCount=false`, opts);
-            // Enrichment only — on an error response keep the items we already have rather than
-            // letting res.json() throw and lose the whole row.
-            const info = r2.ok ? new Map(((await r2.json()).Items || []).map(s => [s.Id, s])) : new Map();
-            items = items.map(i => {
-              const s = i.Type === 'Series' ? info.get(i.Id) : null;
-              // Take the REAL series' UserData along: the pseudo-entries from dedupeHistory have
-              // none — without it the watched tick stays blind for fully watched series.
-              return s ? { ...i, ProductionYear: s.ProductionYear, Status: s.Status, EndDate: s.EndDate, UserData: s.UserData } : i;
-            });
-          } catch { /* enrichment optional — if it fails, only the title remains */ }
-        }
-        recentlyWatched = items;
-        cache.recentlyWatched = recentlyWatched;
-      }).catch(() => {}).then(() => answer('history'));
+      const pHist = pHistory.then(r => takeHistory(r, uId, opts, cache)).catch(() => {}).then(() => answer('history'));
 
       // Update secondary sections independently — the fastest comes first; each has its own
       // .catch so a single error doesn't block the rest.
@@ -760,7 +780,7 @@
        own height again, so the content sits above it instead of sliding underneath. Shown only
        while the banner is fully away (heroHandoff); the fade is opacity, run by the compositor. -->
   {#if dashboardBackdrop && previewBackdrop}
-    <div style="opacity:{bgOpacity}" class="sticky top-0 h-screen w-full -mb-[100vh] z-0 pointer-events-none overflow-hidden transition-opacity duration-300">
+    <div style="opacity:{bgOpacity}" class="sticky top-0 h-screen -ml-24 w-[calc(100%+6rem)] -mb-[100vh] z-0 pointer-events-none overflow-hidden transition-opacity duration-300">
       {#key previewBackdrop}
         <img src={previewBackdrop} alt="" class="w-full h-full object-cover object-top preview-fade" />
       {/key}
@@ -874,7 +894,7 @@
        `card` is one of the card snippets above. -->
   {#snippet shelf(heading, items, card)}
     {#if items.length > 0}
-      <div>
+      <div {@attach rowIn}>
         <h2 class="text-2xl font-bold text-white mb-4 px-2">{heading}</h2>
         <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar py-4 px-2">
           {#each items as it (it.Id)}{@render card(it)}{/each}
@@ -886,9 +906,9 @@
   <!-- Hero skeleton: reserves the banner height + hints at the title/text/button. ONE snippet for both
        loading phases (initial skeleton AND heroLoading) so nothing shifts up from the first paint. -->
   {#snippet heroSkeleton()}
-    <div class="relative -mx-10 -mt-16 mb-2 h-[48vh] min-h-[320px] overflow-hidden bg-gradient-to-br from-gray-800/40 via-gray-900/70 to-gray-900">
+    <div class="relative -ml-34 -mr-10 -mt-16 mb-2 h-[48vh] min-h-[320px] overflow-hidden bg-gradient-to-br from-gray-800/40 via-gray-900/70 to-gray-900">
       <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/40 to-transparent"></div>
-      <div class="absolute bottom-0 left-0 p-10 pb-8 max-w-3xl flex flex-col gap-3 {reduceAnimations ? '' : 'animate-pulse'}">
+      <div class="absolute bottom-0 left-24 p-10 pb-8 max-w-3xl flex flex-col gap-3 {reduceAnimations ? '' : 'animate-pulse'}">
         <div class="h-14 w-80 max-w-[60%] bg-white/10 rounded-lg"></div>
         <div class="h-4 w-44 bg-white/10 rounded"></div>
         <div class="h-3.5 w-full max-w-xl bg-white/10 rounded"></div>
@@ -926,7 +946,10 @@
            48vh (and the skeleton's) is the ceiling: the most at which the first row still fits below the whole banner
            at every UI size — Continue watching first at 120 % with 13 px to spare; any more and the start scrolls the
            banner away (heroHandoff, §146). -->
-      <div data-hero transition:uiFade class="relative -mx-10 -mt-16 mb-2 h-[48vh] min-h-[320px] overflow-hidden bg-gray-900">
+      <!-- -ml-34: the page's own padding AND the rail's (§217) — the picture runs to the screen's edge, under the sidebar's
+           icons; the left gradient starts a little short of opaque there, so it shows through dimly, and the text keeps its
+           place (left-24). -->
+      <div data-hero transition:uiFade class="relative -ml-34 -mr-10 -mt-16 mb-2 h-[48vh] min-h-[320px] overflow-hidden bg-gray-900">
         <!-- Full-bleed backdrop: crossfade — the PREVIOUS image stays as a base,
              the new one fades in on top (no more dip-to-black). Blurhash → sharp. -->
         {#if prevHeroIndex >= 0 && prevHeroIndex !== heroIndex && heroItems[prevHeroIndex] && getHeroBackdrop(heroItems[prevHeroIndex])}
@@ -940,11 +963,11 @@
           {/if}
         {/key}
         <!-- Gradients: left for text legibility, bottom for a seamless transition into the rows below -->
-        <div class="absolute inset-0 bg-gradient-to-r from-gray-900 via-gray-900/50 to-transparent"></div>
+        <div class="absolute inset-0 bg-gradient-to-r from-gray-900/85 via-gray-900/50 to-transparent"></div>
         <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/50 to-transparent"></div>
 
         <!-- Content -->
-        <div class="absolute bottom-0 left-0 p-10 pb-8 max-w-3xl flex flex-col gap-3">
+        <div class="absolute bottom-0 left-24 p-10 pb-8 max-w-3xl flex flex-col gap-3">
           {#if getHeroLogo(heroCurrent)}
             <img src={getHeroLogo(heroCurrent)} alt={getItemTitle(heroCurrent)}
               class="max-h-[130px] max-w-[60%] object-contain object-left drop-shadow-lg" />
@@ -953,7 +976,7 @@
           {/if}
           <!-- The same meta line as the library's preview and the title page (TitleMeta, §141), with the genres at its
                end. It does not wrap: the genres shorten instead, so the banner keeps its height from title to title. -->
-          <TitleMeta item={heroCurrent} genres={heroCurrent.Genres} class="flex items-center gap-3 min-w-0 text-gray-300 font-semibold" />
+          <TitleMeta item={heroCurrent} genres={heroCurrent.Genres} class="flex items-center gap-x-[0.5em] min-w-0 text-gray-200" />
           {#if heroCurrent.Overview}
             <p class="text-gray-300 text-lg line-clamp-2 max-w-2xl drop-shadow">{heroCurrent.Overview}</p>
           {/if}
@@ -991,13 +1014,7 @@
 
     <!-- Libraries and Continue watching did not come (loadFailed, §173): the note where the rows begin -->
     {#if loadFailed}
-      <div class="flex items-center gap-6 px-2 py-2">
-        <p class="text-xl text-gray-400 font-bold">{i18n.t.homeRowsFailed}</p>
-        <button onclick={() => onRetry?.()}
-          class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-          {i18n.t.retry}
-        </button>
-      </div>
+      <PageNote inline text={i18n.t.homeRowsFailed} onRetry={() => onRetry?.()} class="px-2 py-2" />
     {/if}
 
     <!-- ROWS in the profile's order, as far down as they have their answers (shownRows, §106). Each

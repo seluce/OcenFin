@@ -1,4 +1,23 @@
 @import "tailwindcss";
+
+/* The app's grey (CODE-HEALTH §215): Tailwind's gray is a blue-grey (chroma up to .034, the web-dashboard look);
+   this one is all but neutral (a breath of the same cool hue) and its surfaces sit a little darker — page 900 at 19 %
+   instead of 21 %, cards and controls shifted with it, so every step between two surfaces keeps its contrast. The
+   text greys (400/500) keep Tailwind's lightness and read a little clearer on the darker ground. Every `gray-*`
+   utility, the graphite accent and the few colours written out in code (tooltip, title tint, splash.png) follow. */
+@theme {
+  --color-gray-50: oklch(98.5% 0.002 260);
+  --color-gray-100: oklch(96.7% 0.003 260);
+  --color-gray-200: oklch(92.8% 0.004 260);
+  --color-gray-300: oklch(87.2% 0.005 260);
+  --color-gray-400: oklch(70.7% 0.008 260);
+  --color-gray-500: oklch(55.1% 0.009 260);
+  --color-gray-600: oklch(44% 0.009 260);
+  --color-gray-700: oklch(36% 0.009 260);
+  --color-gray-800: oklch(26.5% 0.008 260);
+  --color-gray-900: oklch(19% 0.007 260);
+  --color-gray-950: oklch(12.5% 0.006 260);
+}
 /* Hide scrollbars globally — everywhere .hide-scrollbar is set. */
 .hide-scrollbar::-webkit-scrollbar { display: none; }                 /* Chromium / WebKit (also webOS) */
 .hide-scrollbar { scrollbar-width: none; }                            /* Firefox (desktop dev) */
@@ -49,3 +68,14 @@
   position: absolute; inset: 0; padding: inherit; z-index: -1;
   -webkit-text-stroke: 0.35vh #000; -webkit-text-fill-color: #000; text-shadow: 0 0 3px rgba(0, 0, 0, .55);
 }
+
+/* ── Motion that costs nothing (CODE-HEALTH §213) ────────────────────────────────────────────────
+   Transform and opacity only, so the compositor runs them and the main thread only sets them up and takes them down;
+   short, once, on one element, and ending in the element's normal state — "Reduce animations" sets every duration
+   to 0, which simply skips them. Something that OPENS grows in from 96 %: a dialog's panel (Dialog.svelte fades the
+   darkening, the panel only grows — grow-in), a menu or list that floats on its own (pop-in fades as well). The
+   transform-origin is where it comes from (origin-top-right under a button, …). */
+@keyframes grow-in { from { transform: scale(0.96); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.96); } }
+.grow-in, .dialog-frame > * { animation: grow-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pop-in { animation: pop-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1); }

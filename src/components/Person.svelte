@@ -11,13 +11,14 @@
 
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort, hint } from '../utils.js';
+  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort, hint, popIcon, DIALOG } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import Dialog from './Dialog.svelte';
+  import PageNote from './PageNote.svelte';
   import SortChips from './SortChips.svelte';
   import { tick, untrack } from 'svelte';
 
@@ -321,9 +322,10 @@
   // Set/remove the person as a favorite (optimistic; roll back on error). A press while the page loads — a kept page
   // takes presses at once — outranks the answer that load brings (asked before the press).
   let favEdits = 0;
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     favEdits++;
     const next = !fav;
+    if (next) popIcon(e?.currentTarget);
     markFav(next);
     if (!(await setFavorite(person.Id, selectedUser.Id, next))) markFav(!next);
     const page = kept.get(keyOf());
@@ -351,7 +353,8 @@
   function focusFirstButton(node) { node.querySelector('button')?.focus(); }
 </script>
 
-<div bind:this={scrollEl} class="p-10 pt-16 h-full overflow-y-auto hide-scrollbar ambient">
+<!-- -ml-24 + pl-34: the page and its glow run under the sidebar's rail to the screen's edge (§217) -->
+<div bind:this={scrollEl} class="-ml-24 p-10 pl-34 pt-16 h-full overflow-y-auto hide-scrollbar ambient">
 
   <!-- Label under the poster; the card itself is shared (PosterCard). A guest tile names its one episode, or counts
        them. -->
@@ -370,7 +373,7 @@
       {i18n.t.back}
     </button>
     <button onclick={toggleFavorite} {@attach hint()} aria-label={fav ? i18n.t.removeFavorite : i18n.t.addFavorite}
-      class="w-10 h-10 rounded-lg focus:outline-none focus:ring-4 focus:ring-white transition-colors flex items-center justify-center
+      class="w-10 h-10 rounded-lg focus:outline-none focus:ring-4 focus:ring-white flex items-center justify-center
              {fav ? 'bg-red-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700 focus:bg-gray-700'}">
       <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M11.645 20.91l-.007-.003-.022-.012a15.247 15.247 0 01-.383-.218 25.18 25.18 0 01-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0112 5.052 5.5 5.5 0 0116.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 01-4.244 3.17 15.247 15.247 0 01-.383.219l-.022.012-.007.004-.003.001a.752.752 0 01-.704 0z"/></svg>
     </button>
@@ -434,21 +437,11 @@
       </div>
     {/each}
   {:else if hidden && all.length}
-    <div class="flex items-center justify-center h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.personAllSeen}</p>
-    </div>
+    <PageNote icon="seen" text={i18n.t.personAllSeen} class="h-64" />
   {:else if failed}
-    <div class="flex flex-col items-center justify-center gap-6 h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.loadFailed}</p>
-      <button bind:this={retryBtn} onclick={retry}
-        class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-        {i18n.t.retry}
-      </button>
-    </div>
+    <PageNote text={i18n.t.loadFailed} onRetry={retry} bind:retryBtn class="h-64" />
   {:else}
-    <div class="flex items-center justify-center h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.personNoTitles}</p>
-    </div>
+    <PageNote icon="movies" text={i18n.t.personNoTitles} class="h-64" />
   {/if}
 </div>
 
@@ -465,23 +458,17 @@
 <!-- A guest series' episodes (§166): the series first, then the episodes in their order; OK opens one -->
 {#if pick}
   <Dialog z="z-[200]" onBack={() => closePick()} onBackdrop={() => closePick()}>
-    <div class="bg-gray-800 border border-gray-700 rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto hide-scrollbar shadow-2xl p-8 flex flex-col gap-5">
-      <div class="flex justify-between items-center gap-6">
-        <h2 class="text-3xl leading-[1.3] -my-[0.05em] text-white font-bold truncate">{pick.Name}</h2>
-        <button onclick={() => closePick()} aria-label={i18n.t.close}
-          class="shrink-0 text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white rounded-full p-2">
-          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
+    <div class="{DIALOG.panel} w-full max-w-2xl max-h-[85vh] overflow-y-auto hide-scrollbar p-8 flex flex-col gap-5">
+      <h2 class="{DIALOG.title} leading-[1.3] -my-[0.05em] truncate">{pick.Name}</h2>
       <button onclick={() => { const s = seriesOf[pick.Id] || pick; closePick(() => onOpenDetails(s)); }}
-        class="flex items-center gap-3 self-start px-5 py-3 rounded-lg font-bold bg-gray-700/60 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white">
+        class="flex items-center gap-3 self-start px-5 py-3 rounded-xl text-lg font-bold bg-gray-700/60 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
         {i18n.t.goToShow}
       </button>
       <div class="flex flex-col gap-1" {@attach focusFirstButton}>
         {#each pickEpisodes as ep (ep.Id)}
           <button onclick={() => closePick(() => onOpenDetails(ep))}
-            class="flex items-center gap-4 text-left px-4 py-3 rounded-lg text-gray-200 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white">
+            class="flex items-center gap-4 text-left px-4 py-3 rounded-xl text-gray-200 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white">
             <span class="shrink-0 min-w-[5.5rem] font-bold tabular-nums text-gray-400">{episodeCode(ep)}</span>
             <span class="flex-1 min-w-0 truncate text-lg">{ep.Name}</span>
             {#if ep.UserData?.Played}

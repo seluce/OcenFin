@@ -1,9 +1,9 @@
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { isBackKey, focusOnMount, authHeaders, setPlayed, setFavorite } from '../utils.js';
+  import { isBackKey, focusOnMount, authHeaders, setPlayed, setFavorite, popIcon, DIALOG } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import { session } from '../session.svelte.js';
-  import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
+  import { toggleWatchlist, inWatchlist, listLabel } from '../watchlist.svelte.js';
   import { hasEarlierEpisodes, markEarlierPlayed } from '../playback.js';
   import { onMount, onDestroy, untrack } from 'svelte';
 
@@ -40,9 +40,10 @@
   // Each action below changes the card optimistically and puts it back when the server did not take
   // it (setPlayed/setFavorite resolve to that — an error ANSWER counts as a refusal).
 
-  async function toggleWatched() {
+  async function toggleWatched(e) {
     if (!armed) return;
     const next = !played, hadResume = hasResume, was = item.UserData ? { ...item.UserData } : null;
+    if (next) popIcon(e?.currentTarget);
     played = next;                         // toggle optimistically
     hasResume = false;
     // The server drops the position either way (resetProgress below relies on it, "mark earlier" writes it too, §168):
@@ -54,9 +55,10 @@
     } else onProgressChanged?.();   // a series' episode leaves Continue watching, Up next moves on (§140)
     onChanged?.();                   // reload only AFTER the server write (otherwise a race: reload reads stale data)
   }
-  async function toggleFavorite() {
+  async function toggleFavorite(e) {
     if (!armed) return;
     const next = !favorite;
+    if (next) popIcon(e?.currentTarget);
     favorite = next;
     if (item.UserData) item.UserData.IsFavorite = next;
     if (!(await setFavorite(item.Id, userId, next))) {
@@ -119,7 +121,7 @@
   }
 
   // Title: for episodes "Series · Episode title", otherwise the name
-  let title = $derived(item?.SeriesName ? `${item.SeriesName} · ${item.Name}` : item?.Name);
+  let title = $derived(item?.SeriesName ? `${item.SeriesName} · ${item.Name}` : item?.Type === 'Playlist' ? listLabel(item.Name) : item?.Name);
 
   // The entries' icons (24×24 paths)
   const ICON = {
@@ -146,7 +148,7 @@
 {#snippet entry(onclick, label, d, { tint = 'text-gray-400', solid = false, filled = false, busy = false, focus = false } = {})}
   <button {onclick} {@attach focus}
     class="flex items-center gap-4 px-4 py-3.5 rounded-xl text-left text-white text-lg
-           hover:bg-white/10 focus:bg-white/15 focus:outline-none transition-colors {busy ? 'opacity-60' : ''}">
+           hover:bg-white/10 focus:bg-white/15 focus:outline-none {busy ? 'opacity-60' : ''}">
     <svg class="w-6 h-6 shrink-0 {tint}" fill={solid || filled ? 'currentColor' : 'none'} stroke={solid ? 'none' : 'currentColor'} stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
       <path stroke-linecap="round" stroke-linejoin="round" {d}/>
     </svg>
@@ -160,11 +162,10 @@
      Where it fits it looks as before: the frame's padding may still be used, only the screen's edge may not. -->
 <Dialog z="z-[90]" onBackdrop={onClose}>
 
-  <div class="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100vh-0.5rem)] overflow-y-auto hide-scrollbar ring-1 ring-white/10">
-    <!-- Header -->
+  <div class="{DIALOG.panel} w-full max-w-md max-h-[calc(100vh-0.5rem)] overflow-y-auto hide-scrollbar">
+    <!-- Header: the title alone (§220 — the "Options" overline went with the frame line) -->
     <div class="px-6 pt-6 pb-4 border-b border-white/10">
-      <p class="text-xs uppercase tracking-wider text-gray-400 font-bold mb-1">{i18n.t.options}</p>
-      <h2 class="text-xl font-bold text-white line-clamp-2">{title}</h2>
+      <h2 class="text-2xl font-bold text-white line-clamp-2">{title}</h2>
     </div>
 
     <!-- Actions -->
@@ -188,7 +189,7 @@
         {/if}
         {@render entry(toggleFavorite, favorite ? i18n.t.removeFavorite : i18n.t.addFavorite, ICON.heart,
           { tint: favorite ? 'text-red-500' : 'text-gray-400', filled: favorite })}
-        {@render entry(() => toggleWatchlist(item), inWatchlist(item.Id) ? i18n.t.removeFromWatchlist : i18n.t.addToWatchlist, ICON.bookmark,
+        {@render entry((e) => { if (!armed) return; if (!inWatchlist(item.Id)) popIcon(e.currentTarget); toggleWatchlist(item); }, inWatchlist(item.Id) ? i18n.t.removeFromWatchlist : i18n.t.addToWatchlist, ICON.bookmark,
           { tint: inWatchlist(item.Id) ? 'text-blue-400' : 'text-gray-400', filled: inWatchlist(item.Id) })}
         {#if hasResume}
           {@render entry(resetProgress, i18n.t.resetProgress, ICON.reset)}
