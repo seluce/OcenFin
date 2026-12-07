@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Unplayed",
     filterPlayed: "Played",
     filterClose: "Done & Close",
-    filterActive: "Active",
     filterReset: "Reset filters",
     shuffle: "Shuffle",
     surpriseMe: "Surprise me",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Random",
     genres: "Genres",
     ageRating: "Age Rating",
+    decade: "Decade",
+    videoQuality: "Picture quality",
+    seriesStatus: "Series status",
+    seriesContinuing: "Continuing",
+    seriesEnded: "Ended",
 
     // Details
     play: "Play",

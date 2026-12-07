@@ -24,6 +24,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Settings remember where you were.** Opening the settings again returns to the category you last had open.
 - **Turn the watchlist into a playlist.** Editing the watchlist now offers to keep its titles as a playlist of their own
   and start afresh, or to clear it.
+- **More ways to filter.** The library can now be filtered by decade, films by picture quality (4K, HD or SD) and
+  series by whether they are still running or have ended.
 
 ### Changed
 
@@ -45,6 +47,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   marked by the same accent line as the side menu.
 - **Profile picker and sign-in.** Profile pictures are now round, as in the side menu, and the password, Quick Connect
   and server pages stand on the background instead of in boxes, with the profile's picture above the password.
+- **Filter menu like the settings.** The kinds of filter stand on the left with what is chosen under each, and the right
+  side shows only the options of the one you are on, so genres are no longer at the end of a long list.
+- **Filters at a glance.** Every filter you set shows as a chip next to the sort buttons, where OK takes it out again
+  without opening the menu.
 
 ### Fixed
 

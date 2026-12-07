@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "안 본 작품",
     filterPlayed: "본 작품",
     filterClose: "완료",
-    filterActive: "사용 중",
     filterReset: "필터 초기화",
     shuffle: "셔플",
     surpriseMe: "무작위 추천",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "무작위",
     genres: "장르",
     ageRating: "관람 등급",
+    decade: "연대",
+    videoQuality: "화질",
+    seriesStatus: "시리즈 상태",
+    seriesContinuing: "방영 중",
+    seriesEnded: "완결",
 
     // Details
     play: "재생",

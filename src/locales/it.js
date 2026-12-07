@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Non visti",
     filterPlayed: "Visti",
     filterClose: "Fatto",
-    filterActive: "Attivo",
     filterReset: "Azzera filtri",
     shuffle: "Casuale",
     surpriseMe: "Sorprendimi",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Casuale",
     genres: "Generi",
     ageRating: "Classificazione per età",
+    decade: "Decennio",
+    videoQuality: "Qualità dell'immagine",
+    seriesStatus: "Stato della serie",
+    seriesContinuing: "In corso",
+    seriesEnded: "Conclusa",
 
     // Details
     play: "Riproduci",

@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Osedda",
     filterPlayed: "Sedda",
     filterClose: "Klar",
-    filterActive: "Aktivt",
     filterReset: "Rensa filter",
     shuffle: "Blanda",
     surpriseMe: "Överraska mig",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Slumpvis",
     genres: "Genrer",
     ageRating: "Åldersgräns",
+    decade: "Decennium",
+    videoQuality: "Bildkvalitet",
+    seriesStatus: "Seriestatus",
+    seriesContinuing: "Pågående",
+    seriesEnded: "Avslutad",
 
     // Details
     play: "Spela upp",

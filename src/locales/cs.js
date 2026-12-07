@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Nezhlédnuté",
     filterPlayed: "Zhlédnuté",
     filterClose: "Hotovo",
-    filterActive: "Aktivní",
     filterReset: "Zrušit filtry",
     shuffle: "Náhodně",
     surpriseMe: "Překvap mě",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Náhodně",
     genres: "Žánry",
     ageRating: "Věková hranice",
+    decade: "Desetiletí",
+    videoQuality: "Kvalita obrazu",
+    seriesStatus: "Stav seriálu",
+    seriesContinuing: "Vysílá se",
+    seriesEnded: "Ukončený",
 
     // Details
     play: "Přehrát",

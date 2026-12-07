@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Nem látott",
     filterPlayed: "Megnézett",
     filterClose: "Kész",
-    filterActive: "Aktív",
     filterReset: "Szűrők törlése",
     shuffle: "Keverés",
     surpriseMe: "Lepj meg",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Véletlenszerű",
     genres: "Műfajok",
     ageRating: "Korhatár",
+    decade: "Évtized",
+    videoQuality: "Képminőség",
+    seriesStatus: "Sorozat állapota",
+    seriesContinuing: "Még fut",
+    seriesEnded: "Befejezett",
 
     // Details
     play: "Lejátszás",

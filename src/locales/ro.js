@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Nevizionate",
     filterPlayed: "Vizionate",
     filterClose: "Gata",
-    filterActive: "Activ",
     filterReset: "Resetează filtrele",
     shuffle: "Amestecă",
     surpriseMe: "Surprinde-mă",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Aleatoriu",
     genres: "Genuri",
     ageRating: "Restricție de vârstă",
+    decade: "Deceniu",
+    videoQuality: "Calitatea imaginii",
+    seriesStatus: "Starea serialului",
+    seriesContinuing: "În desfășurare",
+    seriesEnded: "Încheiat",
 
     // Details
     play: "Redă",

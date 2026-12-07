@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Ikke set",
     filterPlayed: "Set",
     filterClose: "Færdig",
-    filterActive: "Aktivt",
     filterReset: "Nulstil filtre",
     shuffle: "Bland",
     surpriseMe: "Overrask mig",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Tilfældig",
     genres: "Genrer",
     ageRating: "Aldersgrænse",
+    decade: "Årti",
+    videoQuality: "Billedkvalitet",
+    seriesStatus: "Seriestatus",
+    seriesContinuing: "Kører stadig",
+    seriesEnded: "Afsluttet",
 
     // Details
     play: "Afspil",

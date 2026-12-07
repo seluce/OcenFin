@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Nieobejrzane",
     filterPlayed: "Obejrzane",
     filterClose: "Gotowe",
-    filterActive: "Aktywne",
     filterReset: "Wyczyść filtry",
     shuffle: "Losowo",
     surpriseMe: "Zaskocz mnie",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Losowo",
     genres: "Gatunki",
     ageRating: "Klasyfikacja wiekowa",
+    decade: "Dekada",
+    videoQuality: "Jakość obrazu",
+    seriesStatus: "Status serialu",
+    seriesContinuing: "W emisji",
+    seriesEnded: "Zakończony",
 
     // Details
     play: "Odtwórz",

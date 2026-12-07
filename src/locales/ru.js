@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Не просмотрено",
     filterPlayed: "Просмотрено",
     filterClose: "Готово",
-    filterActive: "Активно",
     filterReset: "Сбросить фильтры",
     shuffle: "Перемешать",
     surpriseMe: "Удивите меня",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Случайно",
     genres: "Жанры",
     ageRating: "Возрастной рейтинг",
+    decade: "Десятилетие",
+    videoQuality: "Качество видео",
+    seriesStatus: "Статус сериала",
+    seriesContinuing: "Выходит",
+    seriesEnded: "Завершён",
 
     // Details
     play: "Смотреть",

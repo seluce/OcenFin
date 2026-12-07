@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Niet bekeken",
     filterPlayed: "Bekeken",
     filterClose: "Klaar",
-    filterActive: "Actief",
     filterReset: "Filters wissen",
     shuffle: "Willekeurig",
     surpriseMe: "Verras me",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Willekeurig",
     genres: "Genres",
     ageRating: "Leeftijdsclassificatie",
+    decade: "Decennium",
+    videoQuality: "Beeldkwaliteit",
+    seriesStatus: "Status van de serie",
+    seriesContinuing: "Loopt nog",
+    seriesEnded: "Afgelopen",
 
     // Details
     play: "Afspelen",

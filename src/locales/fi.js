@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Katsomattomat",
     filterPlayed: "Katsotut",
     filterClose: "Valmis",
-    filterActive: "Käytössä",
     filterReset: "Nollaa suodattimet",
     shuffle: "Satunnaistoisto",
     surpriseMe: "Yllätä minut",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Satunnainen",
     genres: "Tyylilajit",
     ageRating: "Ikäraja",
+    decade: "Vuosikymmen",
+    videoQuality: "Kuvanlaatu",
+    seriesStatus: "Sarjan tila",
+    seriesContinuing: "Jatkuu",
+    seriesEnded: "Päättynyt",
 
     // Details
     play: "Toista",

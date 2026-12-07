@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "İzlenmemiş",
     filterPlayed: "İzlenmiş",
     filterClose: "Bitti",
-    filterActive: "Etkin",
     filterReset: "Filtreleri temizle",
     shuffle: "Karıştır",
     surpriseMe: "Beni şaşırt",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Rastgele",
     genres: "Türler",
     ageRating: "Yaş sınırı",
+    decade: "On yıl",
+    videoQuality: "Görüntü kalitesi",
+    seriesStatus: "Dizi durumu",
+    seriesContinuing: "Devam ediyor",
+    seriesEnded: "Sona erdi",
 
     // Details
     play: "Oynat",

@@ -142,7 +142,6 @@ export default {
     filterUnplayed: "Не переглянуті",
     filterPlayed: "Переглянуті",
     filterClose: "Готово",
-    filterActive: "Активно",
     filterReset: "Скинути фільтри",
     shuffle: "Перемішати",
     surpriseMe: "Здивуйте мене",
@@ -154,6 +153,11 @@ export default {
     sortRandom: "Випадково",
     genres: "Жанри",
     ageRating: "Вікове обмеження",
+    decade: "Десятиліття",
+    videoQuality: "Якість зображення",
+    seriesStatus: "Статус серіалу",
+    seriesContinuing: "Триває",
+    seriesEnded: "Завершено",
 
     // Details
     play: "Відтворити",

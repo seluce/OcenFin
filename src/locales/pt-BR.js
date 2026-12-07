@@ -55,6 +55,8 @@ export default {
     sortRating: "Avaliação",
     genres: "Gêneros",
     ageRating: "Classificação indicativa",
+    seriesStatus: "Status da série",
+    seriesEnded: "Finalizada",
 
     // Details
     rewindBy: "Voltar {n} s",
