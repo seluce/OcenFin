@@ -28,7 +28,6 @@ export default {
     loginText: "로그인",
     errLogin: "비밀번호가 틀렸거나 로그인에 실패했습니다.",
     manualLogin: "직접 로그인",
-    or: "또는",
     username: "사용자 이름",
 
     // Navigation (also used via $t[navItem.id] in Sidebar)

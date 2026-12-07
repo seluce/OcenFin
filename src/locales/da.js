@@ -28,7 +28,6 @@ export default {
     loginText: "Log ind",
     errLogin: "Forkert adgangskode, eller login mislykkedes.",
     manualLogin: "Manuelt login",
-    or: "eller",
     username: "Brugernavn",
 
     // Navigation (also used via $t[navItem.id] in Sidebar)

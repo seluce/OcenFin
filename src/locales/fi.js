@@ -28,7 +28,6 @@ export default {
     loginText: "Kirjaudu",
     errLogin: "Väärä salasana tai kirjautuminen epäonnistui.",
     manualLogin: "Kirjaudu käsin",
-    or: "tai",
     username: "Käyttäjänimi",
 
     // Navigation (also used via $t[navItem.id] in Sidebar)

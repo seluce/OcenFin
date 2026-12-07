@@ -28,7 +28,6 @@ export default {
     loginText: "Přihlásit",
     errLogin: "Nesprávné heslo nebo se přihlášení nezdařilo.",
     manualLogin: "Ruční přihlášení",
-    or: "nebo",
     username: "Uživatelské jméno",
 
     // Navigation (also used via $t[navItem.id] in Sidebar)

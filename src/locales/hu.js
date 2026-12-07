@@ -28,7 +28,6 @@ export default {
     loginText: "Bejelentkezés",
     errLogin: "Hibás jelszó, vagy nem sikerült a bejelentkezés.",
     manualLogin: "Bejelentkezés kézzel",
-    or: "vagy",
     username: "Felhasználónév",
 
     // Navigation (also used via $t[navItem.id] in Sidebar)

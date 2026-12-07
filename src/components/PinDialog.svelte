@@ -86,7 +86,7 @@
   <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-2xl p-8 w-full max-w-lg mx-6 flex flex-col items-center gap-4">
     {#if user}
       <div class="flex items-center gap-4 max-w-full">
-        <div class="w-14 h-14 rounded-xl overflow-hidden shrink-0">
+        <div class="w-14 h-14 rounded-full overflow-hidden shrink-0">
           {#if user.PrimaryImageTag}
             <img src={userImageUrl(user)} alt="" class="w-full h-full object-cover"/>
           {:else}

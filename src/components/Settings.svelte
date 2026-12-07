@@ -985,15 +985,18 @@
 
   <!-- LEFT: category navigation. data-hbar: enter via Left/Right, Up/Down moves
        within; when entering from the right, focus lands on the active category (data-hbar-current). -->
-  <nav data-hbar class="w-72 shrink-0 bg-gray-900/60 border-r border-gray-800 p-6 pt-16 flex flex-col gap-2 overflow-y-auto hide-scrollbar">
+  <!-- No column of its own (§218): no ground, no line — the current category is white with the sidebar's accent bar, a
+       focused one grey with the white ring, as in the open sidebar. -->
+  <nav data-hbar class="w-72 shrink-0 p-6 pt-16 flex flex-col gap-2 overflow-y-auto hide-scrollbar">
     <h1 class="text-3xl font-bold text-white mb-4 ml-2">{i18n.t.settings}</h1>
     <!-- Keyed: the list became dynamic with the restricted-profile filter, so index-based reuse
          could leave a focused button standing for a different category after a profile switch. -->
     {#each categories as cat (cat.id)}
       <button onclick={() => activeCategory = cat.id}
         data-hbar-current={activeCategory === cat.id ? '' : null}
-        class="flex items-center gap-4 px-4 py-4 rounded-xl text-left font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
-               {activeCategory === cat.id ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-800 focus:bg-gray-800'}">
+        class="relative flex items-center gap-4 px-4 py-4 rounded-xl text-left font-bold text-lg hover:bg-gray-800 focus:bg-gray-800
+               focus:outline-none focus:ring-4 focus:ring-white {activeCategory === cat.id ? 'text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
+        {#if activeCategory === cat.id}<span class="absolute left-1 top-1/2 -translate-y-1/2 h-7 w-1 rounded-full bg-blue-500" aria-hidden="true"></span>{/if}
         <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d={cat.icon}/>
         </svg>

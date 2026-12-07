@@ -28,7 +28,6 @@ export default {
     loginText: "Giriş yap",
     errLogin: "Şifre yanlış veya giriş başarısız oldu.",
     manualLogin: "Elle giriş",
-    or: "veya",
     username: "Kullanıcı adı",
 
     // Navigation (also used via $t[navItem.id] in Sidebar)

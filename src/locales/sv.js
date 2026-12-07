@@ -28,7 +28,6 @@ export default {
     loginText: "Logga in",
     errLogin: "Fel lösenord eller så misslyckades inloggningen.",
     manualLogin: "Manuell inloggning",
-    or: "eller",
     username: "Användarnamn",
 
     // Navigation (also used via $t[navItem.id] in Sidebar)

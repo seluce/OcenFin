@@ -41,6 +41,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   under the buttons instead of a boxed form; the lists open as before.
 - **Side menu without its own column.** Pictures and backgrounds now run through to the left edge under the menu's icons,
   and a short accent line marks the current entry instead of a blue square.
+- **Settings in the side menu's style.** The category list no longer sits in a column of its own; the open category is
+  marked by the same accent line as the side menu.
+- **Profile picker and sign-in.** Profile pictures are now round, as in the side menu, and the password, Quick Connect
+  and server pages stand on the background instead of in boxes, with the profile's picture above the password.
 
 ### Fixed
 
@@ -64,6 +68,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Two settings descriptions.** The channel buttons and automatic intro skipping now say what they really do.
 - **Renaming the watchlist.** A renamed watchlist went on collecting new titles until the app was restarted, and a
   playlist could be given the watchlist's own name.
+- **Many profiles cut off.** With many profiles, or with "Add New Server" open, the top of the sign-in screen could no
+  longer be reached; the page now scrolls instead.
 
 ### Internal
 

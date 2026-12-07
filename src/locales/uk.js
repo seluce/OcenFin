@@ -28,7 +28,6 @@ export default {
     loginText: "Увійти",
     errLogin: "Неправильний пароль або не вдалося увійти.",
     manualLogin: "Вхід вручну",
-    or: "або",
     username: "Ім’я користувача",
 
     // Navigation (also used via $t[navItem.id] in Sidebar)

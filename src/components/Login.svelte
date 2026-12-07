@@ -451,13 +451,38 @@
     qcSession = null;
     qcCode = qcQrSvg = null;
   }
+
+  // The sign-in pages' two shapes besides the main button (§218): a field as the search's (grey, white edge on focus),
+  // a quiet button (no ground until focused, then grey with the white ring — the settings' categories, the open sidebar).
+  // Padding, size and colour stay out of the shared part, so a caller adds its own without two of one kind meeting.
+  const FIELD = 'w-full bg-gray-800 text-white rounded-xl border-2 border-transparent focus:border-white focus:outline-none placeholder-gray-500';
+  const QUIET = 'flex items-center justify-center gap-3 px-6 rounded-xl text-lg font-bold hover:bg-gray-800 focus:bg-gray-800 '
+    + 'focus:outline-none focus:ring-4 focus:ring-white';
+  const QUIET_BTN = `${QUIET} py-3.5 text-gray-400 hover:text-white focus:text-white`;
 </script>
+
+<!-- A profile's picture, round, or its initial on its own colour -->
+{#snippet avatar(user, cls, letter)}
+  <div class="{cls} rounded-full overflow-hidden">
+    {#if user.PrimaryImageTag}
+      <img src={userImageUrl(user)} alt={user.Name} class="w-full h-full object-cover"/>
+    {:else}
+      <!-- No picture: the initial on a colour of its own per name (the avatar palette),
+           so several such profiles are told apart at a glance from the sofa. -->
+      <div class="w-full h-full flex items-center justify-center" style="background-color: {initialColor(user.Name)}">
+        <span class="{letter} font-bold text-white">{(user.Name || '').charAt(0)}</span>
+      </div>
+    {/if}
+  </div>
+{/snippet}
 
 <!-- ============================================================
      PHASE: SERVER SELECTION
 ============================================================ -->
 {#if phase === 'servers'}
-  <div class="h-full flex items-center justify-center p-8">
+  <!-- items-center-SAFE and a scroller: what is taller than the screen (the add panel open, many profiles, a UI size of
+       120 %) starts at the top and scrolls, where plain centring cut off its top out of reach (§218). -->
+  <div class="h-full overflow-y-auto hide-scrollbar flex items-center-safe justify-center p-8">
     <div class="w-full max-w-2xl flex flex-col gap-6">
 
       <!-- The app's mark rather than a blue word: the first screen of a fresh install is where the
@@ -482,8 +507,7 @@
                 data-server-id={server.id}
                 {@attach focusOnMount(i === 0)}
                 class="flex-1 flex items-center justify-between p-5 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
-                       border border-gray-600 hover:border-blue-500 focus:border-blue-500
-                       rounded-xl text-left focus:outline-none focus:ring-2 focus:ring-blue-500"
+                       rounded-xl text-left focus:outline-none focus:ring-4 focus:ring-white"
               >
                 <div class="overflow-hidden">
                   <span class="text-xl font-bold text-white block truncate">{server.name}</span>
@@ -502,7 +526,7 @@
                 onclick={() => removeServer(server.id)}
                 data-remove-server={server.id}
                 aria-label={i18n.t.remove} {@attach hint()}
-                class="p-3 text-gray-600 hover:text-red-400 focus:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-500 rounded-lg"
+                class="p-3 text-gray-500 hover:text-red-400 hover:bg-gray-800 focus:text-red-400 focus:bg-gray-800 focus:outline-none focus:ring-4 focus:ring-white rounded-xl"
               >
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
@@ -560,9 +584,7 @@
         bind:this={addServerBtn}
         {@attach focusOnMount(savedServers.length === 0)}
         onclick={() => { showAddServer = !showAddServer; if (showAddServer) discoverJellyfinServers(); }}
-        class="w-full flex items-center justify-center gap-3 py-4 rounded-xl border-2
-               focus:outline-none focus:ring-4 focus:ring-blue-300 font-bold text-lg
-               {showAddServer ? 'bg-gray-800 border-blue-600 text-blue-400' : 'bg-transparent border-gray-700 text-gray-400 hover:border-blue-500 hover:text-blue-400'}"
+        class="{QUIET} w-full py-4 {showAddServer ? 'text-white' : 'text-gray-400 hover:text-white focus:text-white'}"
       >
         <svg class="w-6 h-6 transition-transform {showAddServer ? 'rotate-45' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
@@ -571,7 +593,8 @@
       </button>
 
       {#if showAddServer}
-        <div class="bg-gray-800 border border-gray-700 rounded-xl p-6 flex flex-col gap-5">
+        <!-- On the page itself, not in a framed box (§218) -->
+        <div class="flex flex-col gap-5">
 
           <!-- Discovery -->
           <button
@@ -598,8 +621,8 @@
               {#each discoveredServers as d (d.url)}
                 <button
                   onclick={() => addAndConnectServer(d.url)}
-                  class="flex items-center justify-between p-4 bg-gray-900 hover:bg-gray-700 focus:bg-gray-700
-                         border border-gray-600 hover:border-blue-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-left"
+                  class="flex items-center justify-between p-4 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
+                         rounded-xl focus:outline-none focus:ring-4 focus:ring-white text-left"
                 >
                   <div>
                     <span class="text-lg font-bold text-white block">{d.name}</span>
@@ -632,8 +655,7 @@
               {@attach tvKeyboard}
               onkeydown={(e) => e.key === 'Enter' && addAndConnectServer(newServerUrl)}
               placeholder={i18n.t.serverAddressPlaceholder}
-              class="flex-1 bg-gray-900 text-white text-lg p-4 rounded-xl border border-gray-600
-                     focus:outline-none focus:ring-4 focus:ring-blue-500"
+              class="{FIELD} flex-1 text-lg p-4"
             />
             <button
               onclick={() => addAndConnectServer(newServerUrl)}
@@ -656,8 +678,8 @@
      PHASE: USER SELECTION
 ============================================================ -->
 {:else if phase === 'users'}
-  <div class="h-full flex items-center justify-center p-8">
-    <div data-focus-group="users" class="w-full max-w-6xl flex flex-col items-center gap-10">
+  <div class="h-full overflow-y-auto hide-scrollbar flex items-center-safe justify-center p-8">
+    <div data-focus-group="users" class="w-full flex flex-col items-center gap-10">
 
       <!-- Server name as context -->
       {#if server}
@@ -666,54 +688,52 @@
         </p>
       {/if}
 
+      <!-- The sign-in steps stand on the page itself, not in a framed card (§218); buttons as everywhere: the main one
+           filled, the others quiet until focused (grey with the white ring). -->
       <!-- QC login: show the code -->
       {#if qcCode}
-        <div class="bg-gray-800 p-10 rounded-2xl shadow-xl w-full {qcQrSvg ? 'max-w-3xl' : 'max-w-xl'} text-center border border-gray-700">
-          <h2 class="text-3xl font-bold text-white mb-8">{i18n.t.quickConnect}</h2>
-          <QuickConnectPanel code={qcCode} qrSvg={qcQrSvg} class="mb-8" />
-          <button onclick={cancelQuickConnect} {@attach focusOnMount()}
-            class="w-full bg-gray-700 hover:bg-gray-600 text-gray-300 font-bold py-4 rounded-xl
-                   focus:outline-none focus:ring-4 focus:ring-white">
+        <div class="w-full {qcQrSvg ? 'max-w-3xl' : 'max-w-xl'} flex flex-col items-center text-center">
+          <h2 class="text-4xl font-bold text-white mb-10">{i18n.t.quickConnect}</h2>
+          <QuickConnectPanel code={qcCode} qrSvg={qcQrSvg} class="w-full mb-10" />
+          <button onclick={cancelQuickConnect} {@attach focusOnMount()} class={QUIET_BTN}>
             {i18n.t.cancel}
           </button>
         </div>
 
       <!-- Password entry for the selected profile -->
       {:else if showPasswordForm && pendingUser}
-        <div class="bg-gray-800 p-10 rounded-2xl shadow-xl max-w-xl w-full text-center border border-gray-700">
-          <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.passwordPrompt} {pendingUser.Name}</h2>
+        <div class="max-w-xl w-full flex flex-col items-center text-center">
+          {@render avatar(pendingUser, 'w-32 h-32 mb-6', 'text-5xl')}
+          <h2 class="text-3xl font-bold text-white mb-8">{i18n.t.passwordPrompt} {pendingUser.Name}</h2>
           <input
             type="password"
             bind:value={password}
-            class="w-full bg-gray-900 text-white text-2xl p-5 rounded-xl mb-6 border border-gray-600 text-center
-                   focus:outline-none focus:ring-4 focus:ring-blue-500"
+            class="{FIELD} p-5 text-2xl text-center mb-6"
             onkeydown={(e) => e.key === 'Enter' && authenticateUser(pendingUser.Name, password)}
             {@attach focusOnMount()}
           />
           <button onclick={() => authenticateUser(pendingUser.Name, password)}
-            class="w-full bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-4
+            class="w-full bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
                    focus:outline-none focus:ring-4 focus:ring-white">
             {i18n.t.loginText}
           </button>
-          <!-- Alternative: Quick Connect (if the password shouldn't be saved/typed) -->
-          <button onclick={startQuickConnect}
-            class="w-full flex items-center justify-center gap-2 bg-gray-700 hover:bg-gray-600 text-gray-200 font-bold text-lg py-3.5 rounded-xl mb-4
-                   focus:outline-none focus:ring-4 focus:ring-white">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-            {i18n.t.quickConnect}
-          </button>
-          <button onclick={closePasswordForm}
-            class="w-full bg-gray-700/50 hover:bg-gray-600 text-gray-300 hover:text-white font-bold text-lg py-3.5 rounded-xl
-                   focus:outline-none focus:ring-4 focus:ring-white">
-            {i18n.t.back}
-          </button>
+          <div class="flex flex-wrap justify-center gap-4">
+            <!-- Alternative: Quick Connect (if the password shouldn't be saved/typed) -->
+            <button onclick={startQuickConnect} class={QUIET_BTN}>
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              {i18n.t.quickConnect}
+            </button>
+            <button onclick={closePasswordForm} class={QUIET_BTN}>
+              {i18n.t.back}
+            </button>
+          </div>
           {#if loginError}<p class="text-red-400 mt-4 font-semibold">{loginError}</p>{/if}
         </div>
 
       <!-- Manual sign-in -->
       {:else if showManualLogin}
-        <div class="bg-gray-800 p-10 rounded-2xl shadow-xl max-w-xl w-full text-center border border-gray-700">
-          <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.manualLogin}</h2>
+        <div class="max-w-xl w-full flex flex-col items-center text-center">
+          <h2 class="text-4xl font-bold text-white mb-10">{i18n.t.manualLogin}</h2>
           <!-- Enter in the name moves on to the password. It used to sign in straight away, i.e. try
                the still empty password — an attempt toward the lockout that nobody asked for. -->
           <input
@@ -721,8 +741,7 @@
             bind:value={manualUsername}
             placeholder={i18n.t.username}
             onkeydown={(e) => e.key === 'Enter' && e.currentTarget.parentElement?.querySelector('[data-manual-pw]')?.focus()}
-            class="w-full bg-gray-900 text-white text-xl p-5 rounded-xl mb-4 border border-gray-600
-                   focus:outline-none focus:ring-4 focus:ring-blue-500"
+            class="{FIELD} p-5 text-xl mb-4"
             {@attach focusOnMount()}
           />
           <input
@@ -731,17 +750,14 @@
             placeholder={i18n.t.password}
             data-manual-pw
             onkeydown={(e) => e.key === 'Enter' && authenticateUser(manualUsername, manualPassword)}
-            class="w-full bg-gray-900 text-white text-xl p-5 rounded-xl mb-6 border border-gray-600
-                   focus:outline-none focus:ring-4 focus:ring-blue-500"
+            class="{FIELD} p-5 text-xl mb-6"
           />
           <button onclick={() => authenticateUser(manualUsername, manualPassword)}
-            class="w-full bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-4
+            class="w-full bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
                    focus:outline-none focus:ring-4 focus:ring-white">
             {i18n.t.loginText}
           </button>
-          <button onclick={() => showManualLogin = false}
-            class="w-full bg-gray-700/50 hover:bg-gray-600 text-gray-300 hover:text-white font-bold text-lg py-3.5 rounded-xl
-                   focus:outline-none focus:ring-4 focus:ring-white">
+          <button onclick={() => showManualLogin = false} class={QUIET_BTN}>
             {i18n.t.back}
           </button>
           {#if loginError}<p class="text-red-400 mt-4 font-semibold">{loginError}</p>{/if}
@@ -751,80 +767,52 @@
       {:else}
         <h1 class="text-5xl font-bold text-white">{i18n.t.selectUser}</h1>
 
-        <!-- Profiles -->
+        <!-- Profiles: round, as everywhere else a profile shows (sidebar, menu, settings), and grown on focus like a
+             card — the scale on a wrapper, so the lock beside the picture grows with it. -->
         {#if users.length > 0}
           <div bind:this={usersGridEl} class="flex flex-wrap justify-center gap-10">
             {#each users as user, i (user.Id)}
               <button onclick={() => handleUserClick(user)} data-user-id={user.Id}
                 {@attach focusOnMount(i === 0)} class="flex flex-col items-center group isolate focus:outline-none">
-                <div class="relative w-44 h-44 rounded-2xl overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow shadow-xl transition-transform duration-200">
-                  {#if user.PrimaryImageTag}
-                    <img src={userImageUrl(user)} alt={user.Name} class="w-full h-full object-cover"/>
-                  {:else}
-                    <!-- No picture: the initial on a colour of its own per name (the avatar palette),
-                         so several such profiles are told apart at a glance from the sofa. -->
-                    <div class="w-full h-full flex items-center justify-center" style="background-color: {initialColor(user.Name)}">
-                      <span class="text-6xl font-bold">{user.Name.charAt(0)}</span>
-                    </div>
-                  {/if}
+                <div class="relative scale-100 group-focus:scale-105 transition-transform duration-200">
+                  {@render avatar(user, 'w-44 h-44 border-4 border-transparent group-focus:border-white group-focus:focus-glow shadow-xl', 'text-6xl')}
                   <!-- The parental PIN's lock on the profiles that ask for it right now (§151), so the request comes as no
-                       surprise. On the picture, so the names stay centred under it. -->
+                       surprise. On the picture's edge, so the names stay centred under it. -->
                   {#if pinAsks?.(user)}
-                    <div class="absolute top-2 right-2 w-10 h-10 rounded-full bg-gray-900/85 flex items-center justify-center" role="img" aria-label={i18n.t.pinLockedProfile}>
+                    <div class="absolute bottom-1 right-1 w-11 h-11 rounded-full bg-gray-800 ring-4 ring-gray-900 flex items-center justify-center" role="img" aria-label={i18n.t.pinLockedProfile}>
                       <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/>
                       </svg>
                     </div>
                   {/if}
                 </div>
-                <span class="mt-4 text-2xl text-gray-400 group-focus:text-white">{user.Name}</span>
+                <span class="mt-4 text-2xl font-semibold text-gray-400 group-focus:text-white">{user.Name}</span>
               </button>
             {/each}
           </div>
         {/if}
 
-        <!-- Divider -->
-        <div class="flex items-center gap-4 w-full max-w-xl mt-4">
-          <div class="flex-1 h-px bg-gray-800"></div>
-          <span class="text-gray-500 text-base">{i18n.t.or}</span>
-          <div class="flex-1 h-px bg-gray-800"></div>
-        </div>
-
-        <!-- Manual sign-in + Quick Connect buttons (like original Jellyfin) -->
-        <div class="flex gap-4">
-          <button
-            onclick={() => { showManualLogin = true; loginError = ''; }}
-            class="flex items-center gap-3 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
-                   border border-gray-700 hover:border-gray-500 text-gray-300 hover:text-white
-                   font-bold text-lg px-8 py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-white"
-          >
+        <!-- The other ways in, and the way back to the servers: one row of quiet buttons -->
+        <div class="flex flex-wrap justify-center gap-4 mt-6">
+          <button onclick={() => { showManualLogin = true; loginError = ''; }} class={QUIET_BTN}>
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
             </svg>
             {i18n.t.manualLogin}
           </button>
-
-          <button
-            onclick={startQuickConnect}
-            class="flex items-center gap-3 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
-                   border border-gray-700 hover:border-blue-500 text-gray-300 hover:text-blue-300
-                   font-bold text-lg px-8 py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-500"
-          >
+          <button onclick={startQuickConnect} class={QUIET_BTN}>
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
             </svg>
             {i18n.t.quickConnect}
           </button>
+          <button onclick={onSwitchServer} class={QUIET_BTN}>
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/>
+            </svg>
+            {i18n.t.switchServer}
+          </button>
         </div>
-
-        <!-- Choose a different server -->
-        <button
-          onclick={onSwitchServer}
-          class="text-gray-400 hover:text-white focus:text-white focus:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-white
-                 text-lg font-medium mt-2 px-5 py-2 rounded-lg"
-        >
-          ← {i18n.t.switchServer}
-        </button>
 
         {#if loginError}<p class="text-red-400 font-semibold">{loginError}</p>{/if}
       {/if}

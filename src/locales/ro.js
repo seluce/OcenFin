@@ -28,7 +28,6 @@ export default {
     loginText: "Autentificare",
     errLogin: "Parolă greșită sau autentificarea a eșuat.",
     manualLogin: "Autentificare manuală",
-    or: "sau",
     username: "Nume de utilizator",
 
     // Navigation (also used via $t[navItem.id] in Sidebar)
