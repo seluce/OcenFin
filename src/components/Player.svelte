@@ -1,6 +1,6 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim } from '../utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
@@ -2192,9 +2192,7 @@
     if (showSettings) {
       if (controlsTimeout) clearTimeout(controlsTimeout);
       await tick();
-      // Focus the first button in the settings panel
-      const firstBtn = settingsPanel?.querySelector('button');
-      if (firstBtn) firstBtn.focus();
+      focusPanelTrack();
     } else {
       resetControlsTimeout();
       await tick();
@@ -2214,7 +2212,11 @@
         && el !== playerContainer && el !== document.body) controlOpener = el;
     settingsTab = tab;
     if (!showSettings) { await toggleSettings(); }
-    else { await tick(); settingsPanel?.querySelector('button')?.focus(); }
+    else { await tick(); focusPanelTrack(); }
+  }
+  // The panel opens on the track that plays (§220: no ✕ above it any more — Back closes), else its first entry
+  function focusPanelTrack() {
+    (settingsPanel?.querySelector('[data-selected]') || settingsPanel?.querySelector('button'))?.focus();
   }
 
   // ── Colour buttons ────────────────────────────────────────────────────────────────────
@@ -2891,21 +2893,14 @@
       <div bind:this={settingsPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro}
         class="grow-in origin-bottom-right absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 w-96 max-h-[60vh]">
 
-        <div class="flex justify-between items-center">
-          <h2 class="text-2xl font-bold text-white">{settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}</h2>
-          <button onclick={toggleSettings} aria-label={i18n.t.close} class="text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-2 focus:ring-white rounded-lg p-1">
-            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </button>
-        </div>
+        <h2 class="text-2xl font-bold text-white">{settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}</h2>
 
         <div class="overflow-y-auto hide-scrollbar flex flex-col gap-2">
 
           {#if settingsTab === 'audio'}
             {#each audioMenu as stream (stream.Index)}
               {@const l = trackNames.get(stream.Index)}
-              <button onclick={() => changeTrack('audio', stream.Index)}
+              <button onclick={() => changeTrack('audio', stream.Index)} data-selected={selectedAudioIndex === stream.Index || null}
                 class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedAudioIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                 {l?.main}{#if l?.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}
@@ -2914,14 +2909,14 @@
               <p class="text-gray-500 text-sm p-3">—</p>
             {/each}
           {:else}
-            <button onclick={() => changeTrack('subtitle', -1)}
+            <button onclick={() => changeTrack('subtitle', -1)} data-selected={selectedSubtitleIndex === -1 || null}
               class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                      {selectedSubtitleIndex === -1 ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
               {i18n.t.subtitleOff}
             </button>
             {#each subtitleMenu as stream (stream.Index)}
               {@const l = trackNames.get(stream.Index)}
-              <button onclick={() => changeTrack('subtitle', stream.Index)}
+              <button onclick={() => changeTrack('subtitle', stream.Index)} data-selected={selectedSubtitleIndex === stream.Index || null}
                 onfocus={() => prefetchSubtitle(stream)} onmouseenter={() => prefetchSubtitle(stream)}
                 class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedSubtitleIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
@@ -3064,7 +3059,7 @@
          not reach the player controls underneath. -->
     <div data-focus-trap role="dialog" aria-modal="true" tabindex="-1"
       transition:uiFade onoutrostart={dropTrapOnOutro} class="absolute inset-0 z-[120] bg-black/85 flex items-center justify-center">
-      <div class="bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl p-12 flex flex-col items-center gap-7 max-w-md text-center">
+      <div class="{DIALOG.panel} p-12 flex flex-col items-center gap-7 max-w-md text-center">
         <svg class="w-16 h-16 text-gray-500" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1 1 0 010-.644C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178a1 1 0 010 .644C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.964-7.178z"/>
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
@@ -3076,7 +3071,7 @@
           <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           {i18n.t.continueWatching}
         </button>
-        <p class="text-gray-400 text-sm">{i18n.t.stillWatchingTimeout}</p>
+        <p class="text-gray-400 text-base">{i18n.t.stillWatchingTimeout}</p>
       </div>
     </div>
   {/if}

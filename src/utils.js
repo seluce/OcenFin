@@ -163,6 +163,23 @@ const MEDIA_KEY_NAMES = { MediaPlay: 'play', MediaPause: 'pause', Pause: 'pause'
   MediaFastForward: 'ff', MediaRewind: 'rew', MediaTrackNext: 'next', MediaTrackPrevious: 'prev' };
 export const mediaKey = (e) => MEDIA_KEYS[e.keyCode] || MEDIA_KEY_NAMES[e.key] || null;
 
+// The look of a dialog's inside (§220) — the frame (darkening, trap, Back) is Dialog.svelte's. A dialog stands on the
+// darkening, so its panel has no frame line, and nothing closes it but Back (and a click beside it): no ✕ in a corner,
+// no "Close" button. A dialog that only SHOWS something (a text, a QR code, the media info) holds focus on its panel
+// (`DIALOG.still` + focusOnMount) — ▲▼ scroll it through Dialog's onkeydown. Colours and sizes are whole: a caller adds
+// width, padding and text size, never a second colour of the same kind. A floating menu over the page (the title
+// page's ⋮, the sidebar's profile flyout, the player's track panel over the film) keeps its edge: nothing darkens
+// behind it.
+export const DIALOG = {
+  panel:   'bg-gray-800 rounded-2xl shadow-2xl',
+  title:   'text-3xl font-bold text-white',
+  heading: 'text-lg font-bold text-gray-400 uppercase tracking-wider',
+  field:   'w-full bg-gray-900 text-white rounded-xl border-2 border-transparent focus:border-white focus:outline-none placeholder-gray-500',
+  primary: 'rounded-xl font-bold bg-blue-600 text-white focus:outline-none focus:ring-4 focus:ring-white',
+  quiet:   'rounded-xl font-bold text-gray-400 hover:text-white focus:text-white hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white',
+  still:   'focus:outline-none',
+};
+
 // Svelte attachment (factory): focuses the element on mount (for webOS D-pad navigation)
 export function focusOnMount(enabled = true) {
   return (node) => { if (enabled) node.focus(); };

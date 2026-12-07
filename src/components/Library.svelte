@@ -1324,7 +1324,7 @@
 {/snippet}
 
 {#if showFilterMenu}
-  <Dialog onBack={closeFilterMenu}>
+  <Dialog onBack={closeFilterMenu} onBackdrop={closeFilterMenu}>
     <!-- Laid out like Settings (§219): the kinds left — data-hbar, so ◄ from the options comes back to the shown one and
          ▲▼ stay in the column, down to Reset and Done —, the focused kind's options right. One height for every kind,
          so the panel does not jump while ▲▼ walk the list. Back and Done both close, and apply on closing. -->

@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed } from './utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -2758,19 +2758,19 @@
 
   <!-- Exit-app confirmation (Back at the dashboard) -->
   {#if showExitConfirm}
-    <Dialog z="z-[600]">
-      <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-2xl p-8 w-full max-w-md mx-6 flex flex-col gap-6">
+    <Dialog z="z-[600]" onBackdrop={closeExitConfirm}>
+      <div class="{DIALOG.panel} p-8 w-full max-w-lg mx-6 flex flex-col gap-7">
         <div>
-          <h2 class="text-2xl font-bold text-white">{i18n.t.exitTitle}</h2>
-          <p class="text-gray-400 mt-2">{i18n.t.exitMessage}</p>
+          <h2 class={DIALOG.title}>{i18n.t.exitTitle}</h2>
+          <p class="text-gray-400 text-lg mt-2">{i18n.t.exitMessage}</p>
         </div>
         <div class="flex gap-3">
           <button onclick={closeExitConfirm} {@attach focusOnMount()}
-            class="flex-1 bg-gray-700 text-white font-bold py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
+            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.cancel}
           </button>
           <button onclick={exitApp}
-            class="flex-1 bg-red-600 text-white font-bold py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-red-500">
+            class="flex-1 bg-red-600 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-red-500">
             {i18n.t.exitConfirm}
           </button>
         </div>

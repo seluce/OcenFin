@@ -51,6 +51,12 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   side shows only the options of the one you are on, so genres are no longer at the end of a long list.
 - **Filters at a glance.** Every filter you set shows as a chip next to the sort buttons, where OK takes it out again
   without opening the menu.
+- **Dialogs in one style.** Dialogs no longer have a close button or a frame; Back closes them, and so does a click
+  beside them, and windows that only show something can be scrolled with ▲▼ straight away.
+- **Clearer media info.** Playback, file, picture, sound and subtitles each sit on a card of their own, and a bar under
+  the title shows where you are, with ◀▶ jumping from one to the next.
+- **Profile picture saved in its window.** The window for choosing a profile picture now has its own Save button, so the
+  settings row keeps only Customize.
 
 ### Fixed
 

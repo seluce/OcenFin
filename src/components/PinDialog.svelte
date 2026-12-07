@@ -13,7 +13,7 @@
   import { onDestroy, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, hint, isRepeatedEnter, initialColor, userImageUrl } from '../utils.js';
+  import { focusOnMount, hint, isRepeatedEnter, initialColor, userImageUrl, DIALOG } from '../utils.js';
   import { checkPin, setPin, clearPin, pinWaitLeft, PIN_LENGTH } from '../parentalpin.svelte.js';
 
   let { mode = 'check', reason = '', user = null, cancelLabel = '', backCancels = true, solid = false,
@@ -83,7 +83,7 @@
 </script>
 
 <Dialog onBack={() => { if (backCancels) onCancel?.(); }} onkeydown={keydown} {z} {solid}>
-  <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-2xl p-8 w-full max-w-lg mx-6 flex flex-col items-center gap-4">
+  <div class="{DIALOG.panel} p-8 w-full max-w-lg mx-6 flex flex-col items-center gap-4">
     {#if user}
       <div class="flex items-center gap-4 max-w-full">
         <div class="w-14 h-14 rounded-full overflow-hidden shrink-0">

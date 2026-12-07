@@ -1,6 +1,6 @@
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { isBackKey, focusOnMount, authHeaders, setPlayed, setFavorite, popIcon } from '../utils.js';
+  import { isBackKey, focusOnMount, authHeaders, setPlayed, setFavorite, popIcon, DIALOG } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import { session } from '../session.svelte.js';
   import { toggleWatchlist, inWatchlist, listLabel } from '../watchlist.svelte.js';
@@ -162,11 +162,10 @@
      Where it fits it looks as before: the frame's padding may still be used, only the screen's edge may not. -->
 <Dialog z="z-[90]" onBackdrop={onClose}>
 
-  <div class="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100vh-0.5rem)] overflow-y-auto hide-scrollbar ring-1 ring-white/10">
-    <!-- Header -->
+  <div class="{DIALOG.panel} w-full max-w-md max-h-[calc(100vh-0.5rem)] overflow-y-auto hide-scrollbar">
+    <!-- Header: the title alone (§220 — the "Options" overline went with the frame line) -->
     <div class="px-6 pt-6 pb-4 border-b border-white/10">
-      <p class="text-xs uppercase tracking-wider text-gray-400 font-bold mb-1">{i18n.t.options}</p>
-      <h2 class="text-xl font-bold text-white line-clamp-2">{title}</h2>
+      <h2 class="text-2xl font-bold text-white line-clamp-2">{title}</h2>
     </div>
 
     <!-- Actions -->

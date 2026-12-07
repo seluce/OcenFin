@@ -8,7 +8,7 @@
   import { i18n, setLang, plural, LANGUAGES, UI_LANGUAGES } from '../i18n.svelte.js';
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
-  import { isBackKey, focusOnMount, hint, tvKeyboard, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
+  import { isBackKey, focusOnMount, hint, tvKeyboard, DIALOG, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
            AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
@@ -249,6 +249,7 @@
     (modal?.querySelector('[data-modal-current]') || modal?.querySelector('input, button'))?.focus();
   }
 
+  const TYPED_MODALS = new Set(['password', 'quickConnect', 'sharedManual', 'sharedPassword']);
   function closeModal() {
     if (modalTimeout) clearTimeout(modalTimeout);
     cancelSharedQuickConnect();   // back/cancel leaves the dialog — the poll must not survive it
@@ -585,6 +586,7 @@
   let avatarColor = $state(null);                  // null = nothing chosen yet (no color marked)
   let avatarSaving = $state(false);
   let avatarSaved  = $state(false);                // brief confirmation hint after uploading
+  let avatarFailed = $state(false);                // the upload failed — said in the dialog, which stays open
   let hasEditedAvatar = $state(false);             // false → the preview shows the real current profile picture
   let avatarModalOpen = $state(false);             // "customize" modal
   let avatarTab = $state('recent');                // 'recent' = posters of recently watched titles, 'symbols' = icon+color
@@ -649,13 +651,31 @@
     finally {
       recentLoading = false;
       avatarTab = recentTitles.length ? 'recent' : 'symbols';   // new user without history → symbols
+      // Focus opened on the first tab; while it still sits on a tab, it follows to the one now shown
+      tick().then(() => {
+        const a = document.activeElement;
+        if (a?.dataset?.avatarTab && a.dataset.avatarTab !== avatarTab)
+          a.parentElement.querySelector(`[data-avatar-tab="${avatarTab}"]`)?.focus();
+      });
     }
   }
-  function openAvatarModal() { modalFocus.capture(); avatarModalOpen = true; loadRecentTitles(); }
+  function openAvatarModal() { modalFocus.capture(); avatarFailed = false; avatarModalOpen = true; loadRecentTitles(); }
+  // Back (or a click beside it) leaves the picture as it is: what was picked goes (§220)
+  function cancelAvatar() {
+    if (avatarSaving) return;
+    hasEditedAvatar = false; avatarIcon = null; avatarColor = null; avatarPoster = null;
+    avatarModalOpen = false;
+  }
+  // Save: up to the server, then closed; a failure keeps the dialog open and says so
+  async function applyAvatar() {
+    if (avatarSaving) return;
+    if (!hasEditedAvatar) { avatarModalOpen = false; return; }
+    if (await saveProfileImage()) avatarModalOpen = false;
+  }
 
   async function saveProfileImage() {
-    if (avatarSaving) return;
-    avatarSaving = true; avatarSaved = false;
+    if (avatarSaving) return false;
+    avatarSaving = true; avatarSaved = false; avatarFailed = false;
     try {
       const base64 = (avatarTab === 'recent' && avatarPoster)
         ? await renderImageAvatarPng(avatarPoster.imageUrl)
@@ -669,8 +689,11 @@
       avatarSaved = true;
       onProfileImageChanged?.();     // App reloads selectedUser → the sidebar shows it immediately
       setTimeout(() => avatarSaved = false, 2500);
+      return true;
     } catch (e) {
       console.error('[OcenFin] avatar upload failed:', e);
+      avatarFailed = true;
+      return false;
     } finally {
       avatarSaving = false;
     }
@@ -1350,14 +1373,9 @@
 
       <!-- Icon picker (modal, D-pad grid) -->
       {#if iconPickerFor}
-        <Dialog z="z-50" onBack={closeIconPicker}>
-          <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl max-w-xl w-full">
-            <div class="flex justify-between items-center mb-5">
-              <h3 class="text-2xl font-bold text-white">{i18n.t.chooseIcon}</h3>
-              <button onclick={closeIconPicker} aria-label={i18n.t.close} class="text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-2 focus:ring-white rounded-lg p-1">
-                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-              </button>
-            </div>
+        <Dialog z="z-50" onBack={closeIconPicker} onBackdrop={closeIconPicker}>
+          <div class="{DIALOG.panel} p-8 max-w-xl w-full">
+            <h3 class="{DIALOG.title} mb-5">{i18n.t.chooseIcon}</h3>
             <div bind:this={iconGridEl} class="grid grid-cols-5 gap-3 max-h-[58vh] overflow-y-auto hide-scrollbar p-2">
               {#each NAV_ICON_KEYS as key}
                 <button onclick={() => pickIcon(key)} aria-label={key}
@@ -1771,39 +1789,30 @@
             <span class="text-2xl text-white font-medium block">{i18n.t.profilePicture}</span>
             <span class="text-gray-400 mt-1 block text-sm">{i18n.t.profilePictureHint}</span>
           </div>
-          <div class="flex gap-3 shrink-0">
-            <button onclick={openAvatarModal}
-              class="px-5 py-3 rounded-xl font-bold text-base bg-gray-700 text-white hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white">
-              {i18n.t.customize}
-            </button>
-            <button onclick={saveProfileImage} disabled={!hasEditedAvatar}
-              class="px-6 py-3 rounded-xl font-bold text-base focus:outline-none focus:ring-4 focus:ring-white
-                     {avatarSaved ? 'bg-green-600 text-white' : 'bg-blue-600 text-white disabled:opacity-50'}">
-              {avatarSaved ? i18n.t.saved : avatarSaving ? i18n.t.saving : i18n.t.save}
-            </button>
-          </div>
+          <!-- One button (§220): the picture is saved in the dialog; for a moment after, it says so -->
+          <button onclick={openAvatarModal}
+            class="shrink-0 px-6 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white flex items-center gap-2
+                   {avatarSaved ? 'bg-green-600 text-white' : 'bg-gray-700 text-white hover:bg-gray-600'}">
+            {#if avatarSaved}<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>{/if}
+            {avatarSaved ? i18n.t.saved : i18n.t.customize}
+          </button>
         </div>
       </div>
 
       <!-- "Customize" modal: live preview + icon grid + color swatches (padding p-2 → focus rings at the edge not cut off) -->
       {#if avatarModalOpen}
-        <Dialog z="z-50" onBack={() => avatarModalOpen = false}>
-          <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl max-w-2xl w-full flex flex-col gap-5">
-            <div class="flex justify-between items-center">
-              <h3 class="text-2xl font-bold text-white">{i18n.t.profilePicture}</h3>
-              <button onclick={() => avatarModalOpen = false} {@attach focusOnMount()} aria-label={i18n.t.close} class="text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-2 focus:ring-white rounded-lg p-1">
-                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-              </button>
-            </div>
+        <Dialog z="z-50" onBack={cancelAvatar} onBackdrop={cancelAvatar}>
+          <div class="{DIALOG.panel} p-8 max-w-2xl w-full flex flex-col gap-5">
+            <h3 class={DIALOG.title}>{i18n.t.profilePicture}</h3>
             <!-- Toggle: recently watched titles ↔ symbols -->
             <div class="flex gap-2 bg-gray-900/60 p-1 rounded-xl">
-              <button onclick={() => avatarTab = 'recent'}
-                class="flex-1 py-2.5 rounded-lg font-bold text-sm focus:outline-none focus:ring-4 focus:ring-white
+              <button onclick={() => avatarTab = 'recent'} data-avatar-tab="recent" {@attach focusOnMount()}
+                class="flex-1 py-2.5 rounded-lg font-bold text-base focus:outline-none focus:ring-4 focus:ring-white
                        {avatarTab === 'recent' ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700'}">
                 {i18n.t.avatarTabRecent}
               </button>
-              <button onclick={() => avatarTab = 'symbols'}
-                class="flex-1 py-2.5 rounded-lg font-bold text-sm focus:outline-none focus:ring-4 focus:ring-white
+              <button onclick={() => avatarTab = 'symbols'} data-avatar-tab="symbols"
+                class="flex-1 py-2.5 rounded-lg font-bold text-base focus:outline-none focus:ring-4 focus:ring-white
                        {avatarTab === 'symbols' ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700'}">
                 {i18n.t.avatarTabSymbols}
               </button>
@@ -1861,9 +1870,11 @@
                 </div>
               </div>
             {/if}
-            <button onclick={() => avatarModalOpen = false}
-              class="w-full py-3 rounded-xl font-bold text-base bg-blue-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
-              {i18n.t.close}
+            {#if avatarFailed}<p class="text-red-400 text-lg font-semibold text-center" role="status">{i18n.t.actionFailed}</p>{/if}
+            <!-- Saves what the preview shows and closes; nothing chosen yet → it just closes -->
+            <button onclick={applyAvatar}
+              class="{DIALOG.primary} w-full py-3.5 text-lg {avatarSaving ? 'opacity-60' : ''}">
+              {avatarSaving ? i18n.t.saving : i18n.t.save}
             </button>
           </div>
         </Dialog>
@@ -2177,24 +2188,22 @@
      LOG VIEWER (own modal, wider than the standard modals)
 ══════════════════════════════════════════ -->
 {#if showLog}
-  <Dialog onBack={() => { if (qrSvg) hideQr(); else showLog = false; }}>
+  <Dialog onBack={() => { if (qrSvg) hideQr(); else showLog = false; }} onBackdrop={() => { showLog = false; qrSvg = null; }}>
 
     <div data-modal
-      class="bg-gray-800 border border-gray-700 p-8 rounded-2xl w-full max-w-4xl max-h-[88vh] flex flex-col gap-5 shadow-2xl">
+      class="{DIALOG.panel} p-8 w-full max-w-4xl max-h-[88vh] flex flex-col gap-5">
 
       <div class="flex items-center justify-between gap-4 shrink-0">
-        <h2 class="text-4xl text-white font-bold">{i18n.t.logTitle}</h2>
+        <h2 class={DIALOG.title}>{i18n.t.logTitle}</h2>
         <div class="flex items-center gap-3">
           <!-- not `disabled` while sending: a disabled button drops its focus; sendLog() guards instead -->
           <button onclick={sendLog}
             class="px-5 py-3 rounded-xl font-bold bg-blue-600 text-white
                    focus:outline-none focus:ring-4 focus:ring-white">{logSend?.state === 'sending' ? i18n.t.logSending : i18n.t.logSendButton}</button>
-          <button bind:this={qrBtnEl} onclick={showLogQr}
+          <!-- no Close (§220): Back closes; focus starts on the QR code, the way the log usually leaves the TV -->
+          <button bind:this={qrBtnEl} onclick={showLogQr} {@attach focusOnMount()}
             class="px-5 py-3 rounded-xl font-bold bg-blue-600 text-white
                    focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.logQrButton}</button>
-          <button onclick={() => showLog = false} {@attach focusOnMount()}
-            class="px-5 py-3 rounded-xl font-bold bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white
-                   focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.close}</button>
         </div>
       </div>
 
@@ -2240,18 +2249,16 @@
      MODAL (help / FAQ QR)
 ══════════════════════════════════════════ -->
 {#if showWikiQr}
-  <Dialog onBack={() => showWikiQr = false}>
-    <div data-modal
-      class="bg-gray-800 border border-gray-700 p-8 rounded-2xl w-full max-w-lg flex flex-col items-center gap-5 shadow-2xl text-center">
-      <h2 class="text-4xl text-white font-bold">{i18n.t.helpFaq}</h2>
+  <!-- Only to look at: the panel holds focus, Back or a click beside it closes (§220) -->
+  <Dialog onBack={() => showWikiQr = false} onBackdrop={() => showWikiQr = false}>
+    <div data-modal tabindex="-1" {@attach focusOnMount()}
+      class="{DIALOG.panel} {DIALOG.still} p-8 w-full max-w-lg flex flex-col items-center gap-5 text-center">
+      <h2 class={DIALOG.title}>{i18n.t.helpFaq}</h2>
       {#if wikiQrSvg}
         <div class="rounded-xl bg-white p-3 [&>svg]:block [&>svg]:w-full [&>svg]:h-full"
              style="width:320px;height:320px;max-width:40vh;max-height:40vh;">{@html wikiQrSvg}</div>
       {/if}
       <p class="text-gray-400 text-lg max-w-md">{i18n.t.helpFaqHint}</p>
-      <button onclick={() => showWikiQr = false} {@attach focusOnMount()}
-        class="px-6 py-3 rounded-xl font-bold bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white
-               focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.close}</button>
     </div>
   </Dialog>
 {/if}
@@ -2260,13 +2267,14 @@
      MODALS (language, password, Quick Connect, pickers, watch together)
 ══════════════════════════════════════════ -->
 {#if activeModal}
-  <Dialog onBack={closeModal}>
+  <!-- A click beside closes like Back (§220) — not where something is typed: a stray click would drop it -->
+  <Dialog onBack={closeModal} onBackdrop={TYPED_MODALS.has(activeModal) ? undefined : closeModal}>
 
     <div data-modal
-      class="bg-gray-800 border border-gray-700 p-10 rounded-2xl w-full {activeModal === 'lang' || pickerModals[activeModal]?.grid ? 'max-w-6xl' : activeModal === 'sharedQc' && sharedQcQr ? 'max-w-3xl' : 'max-w-xl'} flex flex-col gap-6 shadow-2xl">
+      class="{DIALOG.panel} p-8 w-full {activeModal === 'lang' || pickerModals[activeModal]?.grid ? 'max-w-6xl' : activeModal === 'sharedQc' && sharedQcQr ? 'max-w-3xl' : 'max-w-xl'} flex flex-col gap-6">
 
       {#if activeModal === 'lang'}
-        <h2 class="text-4xl text-white font-bold mb-2">{i18n.t.language}</h2>
+        <h2 class="{DIALOG.title} mb-2">{i18n.t.language}</h2>
         <!-- Every language on one screen, four columns in UI_LANGUAGES order (by each language's own name, a
              regional variant such as Português (Brasil) right after its base).
              A single column had grown to 17 entries: up to 16 presses and a scroll to reach the last. Four,
@@ -2302,7 +2310,7 @@
             {#if opt.hint}<span class="block mt-1 text-base font-normal {picker.value === opt.key ? 'text-blue-100' : 'text-gray-400'}">{opt.hint}</span>{/if}
           </button>
         {/snippet}
-        <h2 class="text-4xl text-white font-bold mb-2">{picker.title}</h2>
+        <h2 class="{DIALOG.title} mb-2">{picker.title}</h2>
         {#if picker.grid}
           <!-- Same columns as the app-language modal; "Off"/"Server default" get a row of their own on
                the same column lines, so Up from the first languages lands on them. -->
@@ -2320,14 +2328,13 @@
           </div>
         {/if}
       {:else if activeModal === 'password'}
-        <h2 class="text-4xl text-white font-bold mb-2">{i18n.t.changePassword}</h2>
+        <h2 class="{DIALOG.title} mb-2">{i18n.t.changePassword}</h2>
         <div class="relative">
           <!-- Enter here moves on to the new password; only that field (or Save) sends the change. -->
           <input type={showCurrentPw ? 'text' : 'password'} bind:value={currentPw} placeholder={i18n.t.currentPassword}
             {@attach tvKeyboard}
             onkeydown={(e) => e.key === 'Enter' && e.currentTarget.closest('[data-modal]')?.querySelector('[data-new-pw]')?.focus()}
-            class="w-full bg-gray-900 text-white text-2xl p-6 pr-20 rounded-xl border border-gray-600
-                   focus:outline-none focus:ring-4 focus:ring-blue-500" />
+            class="{DIALOG.field} text-2xl p-5 pr-20" />
           <button type="button" onclick={() => showCurrentPw = !showCurrentPw}
             aria-label={showCurrentPw ? i18n.t.hidePassword : i18n.t.showPassword} {@attach hint()}
             class="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-white focus:text-white
@@ -2343,8 +2350,7 @@
           <input type={showNewPw ? 'text' : 'password'} bind:value={newPw} placeholder={i18n.t.newPassword}
             {@attach tvKeyboard} data-new-pw
             onkeydown={(e) => e.key === 'Enter' && changePassword()}
-            class="w-full bg-gray-900 text-white text-2xl p-6 pr-20 rounded-xl border border-gray-600
-                   focus:outline-none focus:ring-4 focus:ring-blue-500" />
+            class="{DIALOG.field} text-2xl p-5 pr-20" />
           <button type="button" onclick={() => showNewPw = !showNewPw}
             aria-label={showNewPw ? i18n.t.hidePassword : i18n.t.showPassword} {@attach hint()}
             class="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-white focus:text-white
@@ -2358,40 +2364,37 @@
         </div>
         {#if pwMessage}<p class="text-blue-400 font-bold text-lg">{pwMessage}</p>{/if}
         <button onclick={changePassword} disabled={!newPw}
-          class="w-full bg-blue-600 text-white font-bold text-2xl py-6 rounded-xl
-                 focus:outline-none focus:ring-4 focus:ring-white mt-2 disabled:opacity-50">{i18n.t.save}</button>
+          class="{DIALOG.primary} w-full text-xl py-4 mt-2 disabled:opacity-50">{i18n.t.save}</button>
 
       {:else if activeModal === 'resetPrefs'}
-        <h2 class="text-4xl text-white font-bold mb-2">{i18n.t.resetPrefsTitle}</h2>
+        <h2 class="{DIALOG.title} mb-2">{i18n.t.resetPrefsTitle}</h2>
         <p class="text-gray-300 text-lg">{i18n.t.resetPrefsText}</p>
         <div class="flex gap-4 mt-2">
           <button data-modal-current onclick={() => { if (!isRepeatedEnter()) closeModal(); }}
-            class="flex-1 bg-gray-700 text-white font-bold text-2xl py-5 rounded-xl hover:bg-gray-600
+            class="flex-1 bg-gray-700 text-white font-bold text-xl py-4 rounded-xl hover:bg-gray-600
                    focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.cancel}</button>
           <button onclick={confirmResetPrefs}
-            class="flex-1 bg-red-600 text-white font-bold text-2xl py-5 rounded-xl hover:bg-red-500
+            class="flex-1 bg-red-600 text-white font-bold text-xl py-4 rounded-xl hover:bg-red-500
                    focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.resetPrefsConfirm}</button>
         </div>
 
       {:else if activeModal === 'quickConnect'}
-        <h2 class="text-4xl text-white font-bold mb-2">{i18n.t.quickConnect}</h2>
+        <h2 class="{DIALOG.title} mb-2">{i18n.t.quickConnect}</h2>
         <p class="text-gray-400 text-lg">{i18n.t.qcAuthInstruction}</p>
         <input type="text" bind:value={qcCode} placeholder={i18n.t.qcPlaceholder}
           onkeydown={(e) => e.key === 'Enter' && authorizeQuickConnect()}
-          class="w-full bg-gray-900 text-white text-4xl tracking-widest text-center p-6 rounded-xl border border-gray-600
-                 focus:outline-none focus:ring-4 focus:ring-blue-500" />
+          class="{DIALOG.field} text-4xl tracking-widest text-center p-5" />
         {#if qcMessage}<p class="text-blue-400 font-bold text-lg">{qcMessage}</p>{/if}
         <button onclick={authorizeQuickConnect}
-          class="w-full bg-blue-600 text-white font-bold text-2xl py-6 rounded-xl
-                 focus:outline-none focus:ring-4 focus:ring-white mt-2">{i18n.t.qcAuthorizeBtn}</button>
+          class="{DIALOG.primary} w-full text-xl py-4 mt-2">{i18n.t.qcAuthorizeBtn}</button>
 
       {:else if activeModal === 'sharedPicker'}
-        <h2 class="text-4xl text-white font-bold mb-2">{i18n.t.selectProfile}</h2>
+        <h2 class="{DIALOG.title} mb-2">{i18n.t.selectProfile}</h2>
         <div class="flex flex-col gap-2 max-h-[42vh] overflow-y-auto hide-scrollbar">
           {#each pickableUsers(sharedPickerSlot) as u (u.Id)}
             <button onclick={() => chooseSharedUser(u)}
               class="w-full text-left p-5 text-xl font-bold text-white rounded-xl
-                     bg-gray-900 hover:bg-blue-600 focus:bg-blue-600
+                     bg-gray-900 hover:bg-gray-700 focus:bg-gray-700
                      focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white">
               {u.Name}
             </button>
@@ -2405,59 +2408,48 @@
         <div class="h-px bg-gray-700"></div>
         <div class="flex flex-col gap-2">
           <button onclick={startSharedQuickConnect}
-            class="w-full text-left p-5 text-xl font-bold text-gray-300 rounded-xl
-                   bg-transparent border border-gray-600 hover:bg-gray-700 focus:bg-gray-700
-                   focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white">
+            class="{DIALOG.quiet} w-full text-left p-5 text-xl">
             {i18n.t.sharedQuickConnect}
           </button>
           <button onclick={openSharedManual}
-            class="w-full text-left p-5 text-xl font-bold text-gray-300 rounded-xl
-                   bg-transparent border border-gray-600 hover:bg-gray-700 focus:bg-gray-700
-                   focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white">
+            class="{DIALOG.quiet} w-full text-left p-5 text-xl">
             {i18n.t.manualLogin}
           </button>
         </div>
         {#if sharedError}<p class="text-red-400 font-bold">{sharedError}</p>{/if}
 
       {:else if activeModal === 'sharedQc'}
-        <h2 class="text-4xl text-white font-bold mb-2">{i18n.t.sharedQuickConnect}</h2>
+        <h2 class="{DIALOG.title} mb-2">{i18n.t.sharedQuickConnect}</h2>
         <QuickConnectPanel code={sharedQcCode} qrSvg={sharedQcQr} />
         {#if sharedError}<p class="text-red-400 font-bold text-lg">{sharedError}</p>{/if}
 
       {:else if activeModal === 'sharedManual'}
-        <h2 class="text-4xl text-white font-bold mb-2">{i18n.t.manualLogin}</h2>
+        <h2 class="{DIALOG.title} mb-2">{i18n.t.manualLogin}</h2>
         <input type="text" bind:value={sharedManualName} placeholder={i18n.t.username}
           {@attach tvKeyboard} {@attach focusOnMount()}
-          class="w-full bg-gray-900 text-white text-2xl p-6 rounded-xl border border-gray-600
-                 focus:outline-none focus:ring-4 focus:ring-blue-500" />
+          class="{DIALOG.field} text-2xl p-5" />
         <input type="password" bind:value={sharedPw} placeholder={i18n.t.password}
           {@attach tvKeyboard}
           onkeydown={(e) => e.key === 'Enter' && commitSharedManual()}
-          class="w-full bg-gray-900 text-white text-2xl p-6 rounded-xl border border-gray-600
-                 focus:outline-none focus:ring-4 focus:ring-blue-500" />
+          class="{DIALOG.field} text-2xl p-5" />
         {#if sharedError}<p class="text-red-400 font-bold text-lg">{sharedError}</p>{/if}
         <button onclick={commitSharedManual} disabled={sharedBusy || !sharedManualName.trim()}
-          class="w-full bg-blue-600 text-white font-bold text-2xl py-6 rounded-xl
-                 focus:outline-none focus:ring-4 focus:ring-white mt-2 disabled:opacity-50">{i18n.t.confirm}</button>
+          class="{DIALOG.primary} w-full text-xl py-4 mt-2 disabled:opacity-50">{i18n.t.confirm}</button>
 
       {:else if activeModal === 'sharedPassword'}
-        <h2 class="text-4xl text-white font-bold mb-2">{sharedPickerUser?.Name}</h2>
+        <h2 class="{DIALOG.title} mb-2">{sharedPickerUser?.Name}</h2>
         <input type="password" bind:value={sharedPw} placeholder={i18n.t.password}
           {@attach tvKeyboard}
           onkeydown={(e) => e.key === 'Enter' && commitSharedUser(sharedPickerUser, sharedPw)}
-          class="w-full bg-gray-900 text-white text-2xl p-6 rounded-xl border border-gray-600
-                 focus:outline-none focus:ring-4 focus:ring-blue-500" />
+          class="{DIALOG.field} text-2xl p-5" />
         {#if sharedError}<p class="text-red-400 font-bold text-lg">{sharedError}</p>{/if}
         <button onclick={() => commitSharedUser(sharedPickerUser, sharedPw)} disabled={sharedBusy}
-          class="w-full bg-blue-600 text-white font-bold text-2xl py-6 rounded-xl
-                 focus:outline-none focus:ring-4 focus:ring-white mt-2 disabled:opacity-50">{i18n.t.confirm}</button>
+          class="{DIALOG.primary} w-full text-xl py-4 mt-2 disabled:opacity-50">{i18n.t.confirm}</button>
       {/if}
 
       <!-- The reset question has its own Cancel beside Reset, as the exit dialog does. -->
       {#if activeModal !== 'resetPrefs'}
-      <button onclick={closeModal}
-        class="w-full bg-transparent hover:bg-gray-700 focus:bg-gray-700 text-gray-400 font-bold text-xl py-4 rounded-xl
-               border border-gray-600 focus:outline-none focus:ring-4 focus:ring-white mt-2">{i18n.t.cancel}</button>
+      <button onclick={closeModal} class="{DIALOG.quiet} w-full text-xl py-4">{i18n.t.cancel}</button>
       {/if}
 
     </div>

@@ -11,7 +11,7 @@
 
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort, hint, popIcon } from '../utils.js';
+  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort, hint, popIcon, DIALOG } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
@@ -467,23 +467,17 @@
 <!-- A guest series' episodes (§166): the series first, then the episodes in their order; OK opens one -->
 {#if pick}
   <Dialog z="z-[200]" onBack={() => closePick()} onBackdrop={() => closePick()}>
-    <div class="bg-gray-800 border border-gray-700 rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto hide-scrollbar shadow-2xl p-8 flex flex-col gap-5">
-      <div class="flex justify-between items-center gap-6">
-        <h2 class="text-3xl leading-[1.3] -my-[0.05em] text-white font-bold truncate">{pick.Name}</h2>
-        <button onclick={() => closePick()} aria-label={i18n.t.close}
-          class="shrink-0 text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white rounded-full p-2">
-          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
+    <div class="{DIALOG.panel} w-full max-w-2xl max-h-[85vh] overflow-y-auto hide-scrollbar p-8 flex flex-col gap-5">
+      <h2 class="{DIALOG.title} leading-[1.3] -my-[0.05em] truncate">{pick.Name}</h2>
       <button onclick={() => { const s = seriesOf[pick.Id] || pick; closePick(() => onOpenDetails(s)); }}
-        class="flex items-center gap-3 self-start px-5 py-3 rounded-lg font-bold bg-gray-700/60 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white">
+        class="flex items-center gap-3 self-start px-5 py-3 rounded-xl text-lg font-bold bg-gray-700/60 hover:bg-gray-700 focus:bg-gray-700 text-white focus:outline-none focus:ring-4 focus:ring-white">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
         {i18n.t.goToShow}
       </button>
       <div class="flex flex-col gap-1" {@attach focusFirstButton}>
         {#each pickEpisodes as ep (ep.Id)}
           <button onclick={() => closePick(() => onOpenDetails(ep))}
-            class="flex items-center gap-4 text-left px-4 py-3 rounded-lg text-gray-200 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white">
+            class="flex items-center gap-4 text-left px-4 py-3 rounded-xl text-gray-200 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white">
             <span class="shrink-0 min-w-[5.5rem] font-bold tabular-nums text-gray-400">{episodeCode(ep)}</span>
             <span class="flex-1 min-w-0 truncate text-lg">{ep.Name}</span>
             {#if ep.UserData?.Played}

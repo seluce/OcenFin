@@ -1,7 +1,7 @@
 <script>
   import { i18n, LANGUAGES, plural, baseLang } from '../i18n.svelte.js';
   import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
-  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
+  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, DIALOG, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
@@ -470,6 +470,63 @@
     if (!bps) return null;
     const mb = bps >= 1e6;
     return `${new Intl.NumberFormat(i18n.lang, { maximumFractionDigits: mb ? 1 : 0 }).format(bps / (mb ? 1e6 : 1e3))} ${mb ? 'Mbit/s' : 'kbit/s'}`;
+  }
+
+  // The media info's groups (§220): each a card of its own, named in a bar under the title that marks the group in
+  // view and takes ◄► (and a click) to the next one — eight audio tracks and twenty subtitles ran into each other, and
+  // the sound was a long way down. ▲▼ still scroll. A group shows only where the file has something for it.
+  const MI_ICONS = {
+    play:     'M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 010 1.972l-11.54 6.347a1.125 1.125 0 01-1.667-.986V5.653z',
+    file:     'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z',
+    Video:    'M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h1.5C5.496 19.5 6 18.996 6 18.375m-3.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-1.5A1.125 1.125 0 0118 18.375M20.625 4.5H3.375m17.25 0c.621 0 1.125.504 1.125 1.125M20.625 4.5h-1.5C18.504 4.5 18 5.004 18 5.625m3.75 0v1.5c0 .621-.504 1.125-1.125 1.125M3.375 4.5c-.621 0-1.125.504-1.125 1.125M3.375 4.5h1.5C5.496 4.5 6 5.004 6 5.625m-3.75 0v1.5c0 .621.504 1.125 1.125 1.125m0 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m1.5-3.75C5.496 8.25 6 7.746 6 7.125v-1.5M4.875 8.25C5.496 8.25 6 8.754 6 9.375v1.5m0-5.25v5.25m0-5.25C6 5.004 6.504 4.5 7.125 4.5h9.75c.621 0 1.125.504 1.125 1.125m1.125 2.625h1.5m-1.5 0A1.125 1.125 0 0118 7.125v-1.5m1.125 2.625c-.621 0-1.125.504-1.125 1.125v1.5m2.625-2.625c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125M18 5.625v5.25M7.125 12h9.75m-9.75 0A1.125 1.125 0 016 10.875M7.125 12C6.504 12 6 12.504 6 13.125m0-2.25C6 11.496 5.496 12 4.875 12M18 10.875c0 .621-.504 1.125-1.125 1.125M18 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m-12 5.25v-5.25m0 5.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125m-12 0v-1.5c0-.621-.504-1.125-1.125-1.125M18 18.375v-5.25m0 5.25v-1.5c0-.621.504-1.125 1.125-1.125M18 13.125v1.5c0 .621.504 1.125 1.125 1.125M18 13.125c0-.621.504-1.125 1.125-1.125M6 13.125v1.5c0 .621-.504 1.125-1.125 1.125M6 13.125C6 12.504 5.496 12 4.875 12m-1.5 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M19.125 12h1.5m0 0c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h1.5m14.25 0h1.5',
+    Audio:    'M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z',
+    Subtitle: 'M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z',
+  };
+  let miGroups = $derived.by(() => {
+    const src = selectedSource;
+    if (!src) return [];
+    const count = (type) => (src.MediaStreams || []).filter(s => s.Type === type).length;
+    const file = src.Container || formatBytes(src.Size) || formatBitrate(src.Bitrate) || fileName(src.Path);
+    return [
+      { key: 'play', label: i18n.t.miPlayback },
+      ...(file ? [{ key: 'file', label: i18n.t.miFile }] : []),
+      ...(count('Video') ? [{ key: 'Video', label: i18n.t.infoVideo }] : []),
+      ...(count('Audio') ? [{ key: 'Audio', label: i18n.t.audio, count: count('Audio') }] : []),
+      ...(count('Subtitle') ? [{ key: 'Subtitle', label: i18n.t.subtitles, count: count('Subtitle') }] : []),
+    ];
+  });
+  let miCurrent = $state(0);       // the group the bar marks
+  let miHead = $state();           // the sticky title + bar, whose height the groups land under
+  let miJumpedAt = 0;              // a jump marks its group at once; the scroll it starts must not mark another
+  let miFrame = 0;
+  function mediaInfoKey(e) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault(); e.stopPropagation();
+      miGo(Math.max(0, Math.min(miGroups.length - 1, miCurrent + (e.key === 'ArrowRight' ? 1 : -1))));
+      return;
+    }
+    scrollByKey(e, mediaInfoScroll);
+  }
+  function miGo(i) {
+    const sc = mediaInfoScroll, sec = sc?.querySelector(`[data-mi="${miGroups[i]?.key}"]`);
+    if (!sec) return;
+    miCurrent = i; miJumpedAt = performance.now();
+    const top = i === 0 ? 0 : sc.scrollTop + sec.getBoundingClientRect().top - sc.getBoundingClientRect().top - (miHead?.offsetHeight || 0) - 16;
+    sc.scrollTo({ top, behavior: 'smooth' });
+  }
+  // Scrolled by ▲▼ or the wheel: the bar marks the last group whose card has reached it (the last one at the bottom)
+  function miScrolled() {
+    if (miFrame || performance.now() - miJumpedAt < 700) return;
+    miFrame = requestAnimationFrame(() => {
+      miFrame = 0;
+      const sc = mediaInfoScroll;
+      if (!sc) return;
+      if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) { miCurrent = miGroups.length - 1; return; }
+      const line = sc.getBoundingClientRect().top + (miHead?.offsetHeight || 0) + 48;
+      let cur = 0;
+      miGroups.forEach((g, i) => { const el = sc.querySelector(`[data-mi="${g.key}"]`); if (el && el.getBoundingClientRect().top <= line) cur = i; });
+      miCurrent = cur;
+    });
   }
 
   const YOUTUBE_APP_ID = 'youtube.leanback.v4';   // LG webOS YouTube app
@@ -1386,7 +1443,7 @@
                       </button>
                     {/if}
                     {#if fullItem.MediaSources?.length > 0}
-                      <button onclick={() => { menuReturn.capture(kebabBtnEl); closeDropdown(false); showMediaInfo = true; askPlayPlan(); }}
+                      <button onclick={() => { menuReturn.capture(kebabBtnEl); closeDropdown(false); showMediaInfo = true; miCurrent = 0; askPlayPlan(); }}
                         class="text-left text-base px-4 py-3 rounded-lg text-gray-200 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white flex items-center gap-3">
                         <svg class="w-6 h-6 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         {i18n.t.mediaInfo}
@@ -1708,77 +1765,108 @@
   </div>
 {/if}
 
-<!-- MEDIA INFO MODAL (codec, bitrate, languages, …) -->
+<!-- MEDIA INFO (codec, bitrate, languages, …) — only to read: the panel holds focus, ▲▼ scroll it, ◄► jump between its
+     groups, Back or a click beside it closes (§220). How it plays, the file, then the tracks by kind — each group a card. -->
+{#snippet miHeading(g)}
+  <h3 class="{DIALOG.heading} flex items-center gap-2.5 mb-2">
+    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d={MI_ICONS[g.key]}/></svg>
+    {g.label}{#if g.count}<span class="ml-1 text-gray-500 tabular-nums">{g.count}</span>{/if}
+  </h3>
+{/snippet}
 {#if showMediaInfo && fullItem?.MediaSources?.length}
-  <Dialog z="z-[200]" onBack={() => showMediaInfo = false} onkeydown={(e) => scrollByKey(e, mediaInfoScroll)}>
-    <div bind:this={mediaInfoScroll} class="bg-gray-800 border border-gray-700 rounded-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto hide-scrollbar shadow-2xl">
-      <div class="flex justify-between items-center p-8 pb-4 sticky top-0 bg-gray-800 z-10">
-        <h2 class="text-4xl text-white font-bold">{i18n.t.mediaInfo}</h2>
-        <button onclick={() => showMediaInfo = false} {@attach focusOnMount()} aria-label={i18n.t.close}
-          class="text-gray-400 hover:text-white focus:text-white focus:outline-none focus:ring-4 focus:ring-white rounded-full p-2">
-          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+  <Dialog z="z-[200]" onBack={() => showMediaInfo = false} onBackdrop={() => showMediaInfo = false} onkeydown={mediaInfoKey}>
+    <div bind:this={mediaInfoScroll} tabindex="-1" {@attach focusOnMount()} onscroll={miScrolled}
+      class="{DIALOG.panel} {DIALOG.still} w-full max-w-3xl max-h-[85vh] overflow-y-auto hide-scrollbar">
+      <!-- The title and the groups' bar stay; the bar marks the group in view. Its entries are for the pointer (no
+           focus — the panel keeps it, ◄► do the same on the remote). -->
+      <div bind:this={miHead} class="px-8 pt-8 sticky top-0 bg-gray-800 z-10">
+        <h2 class={DIALOG.title}>{i18n.t.mediaInfo}</h2>
+        <div class="flex flex-wrap gap-x-7 mt-4 border-b border-gray-700">
+          {#each miGroups as g, i (g.key)}
+            <button tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => miGo(i)}
+              class="-mb-px pb-3 text-lg font-bold border-b-[3px] focus:outline-none {i === miCurrent ? 'text-white border-blue-500' : 'text-gray-400 border-transparent hover:text-white'}">
+              {g.label}{#if g.count}<span class="ml-2 font-semibold tabular-nums {i === miCurrent ? 'text-gray-300' : 'text-gray-500'}">{g.count}</span>{/if}
+            </button>
+          {/each}
+        </div>
       </div>
       <!-- Shows the currently CHOSEN version (not stubbornly the first) — follows the resolution selection -->
       {#each (selectedSource ? [selectedSource] : []) as src (src.Id)}
-        <div class="px-8 pb-8 flex flex-col gap-5">
-          <!-- File: container / size / total bitrate -->
-          <div class="grid grid-cols-3 gap-3">
-            <!-- How the current choice plays — the Player's names and colours; why, and what it does to picture and sound -->
-            <div class="col-span-3">
-              <div class="text-gray-400 text-xs uppercase tracking-wider">{i18n.t.miPlayback}</div>
-              {#if !playPlan}
-                <div class="text-gray-400 font-semibold">…</div>
-              {:else if playPlan.error}
-                <div class="text-gray-300">{i18n.t[playPlan.error]}</div>
-              {:else}
-                <div lang="en" class="font-semibold {PLAY_METHODS[playPlan.method].color}">{PLAY_METHODS[playPlan.method].label}</div>
-                {#each playPlan.notes as note (note)}<div class="text-sm text-gray-300">{i18n.t[note].replace('{sound}', playPlan.sound)}</div>{/each}
-              {/if}
-            </div>
-            {#if src.Container}
-              <div lang="en"><div class="text-gray-400 text-xs uppercase tracking-wider">Container</div><div class="text-white font-semibold uppercase">{src.Container}</div></div>
+        {@const group = (key) => miGroups.find(g => g.key === key)}
+        <div class="px-8 pt-6 pb-8 flex flex-col gap-4">
+          <!-- How the current choice plays — the Player's names and colours; why, and what it does to picture and sound -->
+          <section data-mi="play" class="bg-gray-900/50 rounded-xl px-6 py-5">
+            {@render miHeading(group('play'))}
+            {#if !playPlan}
+              <div class="text-xl text-gray-400 font-bold">…</div>
+            {:else if playPlan.error}
+              <div class="text-lg text-gray-300">{i18n.t[playPlan.error]}</div>
+            {:else}
+              <div lang="en" class="text-xl font-bold {PLAY_METHODS[playPlan.method].color}">{PLAY_METHODS[playPlan.method].label}</div>
+              {#each playPlan.notes as note (note)}<div class="text-lg text-gray-300">{i18n.t[note].replace('{sound}', playPlan.sound)}</div>{/each}
             {/if}
-            {#if formatBytes(src.Size)}
-              <div><div class="text-gray-400 text-xs uppercase tracking-wider">{i18n.t.miSize}</div><div class="text-white font-semibold">{formatBytes(src.Size)}</div></div>
-            {/if}
-            {#if formatBitrate(src.Bitrate)}
-              <div><div lang="en" class="text-gray-400 text-xs uppercase tracking-wider">Bitrate</div><div class="text-white font-semibold">{formatBitrate(src.Bitrate)}</div></div>
-            {/if}
-            <!-- which file this version is (several versions, or a title found twice) — the name, not the server's folders -->
-            {#if fileName(src.Path)}
-              <div class="col-span-3"><div class="text-gray-400 text-xs uppercase tracking-wider">{i18n.t.miFile}</div><div class="text-white font-semibold break-all">{fileName(src.Path)}</div></div>
-            {/if}
-          </div>
+          </section>
 
-          <!-- Individual tracks — named as everywhere else (§148): a video track like its version (sourceLabels), audio and
-               subtitles by trackLabels (language in the app's language, flags, format), never the server's DisplayTitle -->
-          {#each (src.MediaStreams || []) as s (s.Index)}
-            {@const name = s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), codecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index)}
-            <div class="bg-gray-900 rounded-xl p-4 border border-gray-700/50">
-              <div class="flex items-baseline gap-3">
-                <!-- Video/Audio are the server's English type names: lang="en", or Turkish capitals write VİDEO -->
-                <span lang={s.Type === 'Subtitle' ? null : 'en'} class="self-center text-xs uppercase font-bold px-2 py-1 rounded bg-blue-600 text-white shrink-0">{s.Type === 'Subtitle' ? i18n.t.miSubtitle : s.Type}</span>
-                <span class="text-white font-semibold truncate">{name?.main || s.Codec?.toUpperCase() || '—'}</span>
-                {#if name?.tech}<span class="text-gray-400 text-sm shrink-0">{name.tech}</span>{/if}
+          <!-- The file: container / size / total bitrate, and which file this version is (several versions, or a title
+               found twice) — the name, not the server's folders -->
+          {#if group('file')}
+            <section data-mi="file" class="bg-gray-900/50 rounded-xl px-6 py-5">
+              {@render miHeading(group('file'))}
+              <div class="grid grid-cols-3 gap-x-6 gap-y-4">
+                {#if src.Container}
+                  <div lang="en"><div class="text-base text-gray-400">Container</div><div class="text-lg text-white font-semibold uppercase">{src.Container}</div></div>
+                {/if}
+                {#if formatBytes(src.Size)}
+                  <div><div class="text-base text-gray-400">{i18n.t.miSize}</div><div class="text-lg text-white font-semibold">{formatBytes(src.Size)}</div></div>
+                {/if}
+                {#if formatBitrate(src.Bitrate)}
+                  <div><div lang="en" class="text-base text-gray-400">Bitrate</div><div class="text-lg text-white font-semibold">{formatBitrate(src.Bitrate)}</div></div>
+                {/if}
+                <!-- the card's heading already says "File": the name stands on its own -->
+                {#if fileName(src.Path)}
+                  <div class="col-span-3 text-lg text-white font-semibold break-all">{fileName(src.Path)}</div>
+                {/if}
               </div>
-              {#if s.Type === 'Video'}
-                <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-2 text-sm text-gray-300">
-                  {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[codecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
-                  {#if s.Width}<div><span class="text-gray-500">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
-                  {#if rangeDetail(s)}<div><span class="text-gray-500">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
-                  {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                  {#if frameRateLabel(s)}<div><span class="text-gray-500">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
-                  {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+            </section>
+          {/if}
+
+          <!-- The tracks by kind, in the file's order — named as everywhere else (§148): a video track like its version
+               (sourceLabels), audio and subtitles by trackLabels (language in the app's language, flags, format), never
+               the server's DisplayTitle. Cover pictures, fonts and data streams are left out. -->
+          {#each ['Video', 'Audio', 'Subtitle'] as type (type)}
+            {@const streams = (src.MediaStreams || []).filter(s => s.Type === type)}
+            {#if streams.length && group(type)}
+              <section data-mi={type} class="bg-gray-900/50 rounded-xl px-6 pt-5 pb-2">
+                {@render miHeading(group(type))}
+                <div class="flex flex-col divide-y divide-gray-700/60">
+                  {#each streams as s (s.Index)}
+                    {@const name = s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), codecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index)}
+                    <div class="py-3">
+                      <div class="flex items-baseline gap-3">
+                        <span class="text-xl text-white font-semibold truncate">{name?.main || s.Codec?.toUpperCase() || '—'}</span>
+                        {#if name?.tech}<span class="text-lg text-gray-400 shrink-0">{name.tech}</span>{/if}
+                      </div>
+                      {#if s.Type === 'Video'}
+                        <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
+                          {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[codecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
+                          {#if s.Width}<div><span class="text-gray-500">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
+                          {#if rangeDetail(s)}<div><span class="text-gray-500">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
+                          {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
+                          {#if frameRateLabel(s)}<div><span class="text-gray-500">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
+                          {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+                        </div>
+                      {:else if s.Type === 'Audio' && (s.SampleRate || s.BitDepth || s.BitRate)}
+                        <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
+                          {#if s.SampleRate}<div><span class="text-gray-500">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
+                          {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
+                          {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+                        </div>
+                      {/if}
+                    </div>
+                  {/each}
                 </div>
-              {:else if s.Type === 'Audio' && (s.SampleRate || s.BitDepth || s.BitRate)}
-                <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-2 text-sm text-gray-300">
-                  {#if s.SampleRate}<div><span class="text-gray-500">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
-                  {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                  {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
-                </div>
-              {/if}
-            </div>
+              </section>
+            {/if}
           {/each}
         </div>
       {/each}
