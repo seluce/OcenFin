@@ -482,13 +482,8 @@
   // Tri-state: true → yes (green), false → no (gray), undefined → unknown (muted)
   const capText  = (v) => v === true ? i18n.t.statusYes : v === false ? i18n.t.statusNo : i18n.t.statusUnknown;
   const capClass = (v) => v === true ? 'text-green-400' : v === false ? 'text-gray-400' : 'text-gray-600';
-  // Collapsible status groups (focusable headers → the D-pad can move down/scroll).
-  // All collapsed by default: a shorter list, and from each category on the left you reach
-  // the settings cleanly via Right without intervening content.
-  let openStatus = $state({ tv: false, runtime: false, components: false });
-  const toggleStatus = (k) => { openStatus = { ...openStatus, [k]: !openStatus[k] }; };
-  // When focusing a header, scroll the whole card (incl. content) into view — otherwise
-  // the content of the lowest open group would stay hidden (no focusable element below it).
+  // The status cards are only read, but each takes focus (§220): nothing else below "Help & FAQ" could, and the D-pad
+  // would never bring them into view. Focused, the whole card (with its heading) comes into view.
   const scrollGroupIntoView = (e) => {
     if (focusFromPointer(e.currentTarget)) return;   // the pointer is on it: nothing to bring into view (§70)
     const card = e.currentTarget?.parentElement;
@@ -2068,115 +2063,74 @@
         <svg class="w-7 h-7 text-gray-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 6.75h.008v.008H6.75V6.75zM6.75 16.5h.008v.008H6.75V16.5zM16.5 6.75h.008v.008H16.5V6.75zM13.5 13.5h.008v.008H13.5V13.5zM13.5 19.5h.008v.008H13.5V19.5zM19.5 13.5h.008v.008H19.5V13.5zM19.5 19.5h.008v.008H19.5V19.5zM16.5 16.5h.008v.008H16.5V16.5z"/></svg>
       </button>
 
-      <!-- Status groups: collapsible. Focusable headers give the D-pad steps downward
-           (fixes scrolling) and a Right jump target from the menu. -->
+      <!-- What this TV, the app and the server are (§220): laid out like the other categories — a heading above each
+           card, a row per value. Only to read: each CARD takes focus (a ring, OK does nothing), so the D-pad reaches
+           and scrolls to them. Names written in capitals before carried lang="en" (§80); now in normal case. -->
+      {#snippet infoRow(label, value, cls = 'text-white', en = false)}
+        <div class="flex justify-between items-baseline gap-6 px-6 py-4">
+          <span lang={en ? 'en' : undefined} class="text-xl text-gray-300">{label}</span>
+          <span class="text-xl font-semibold tabular-nums text-right {cls}">{value}</span>
+        </div>
+      {/snippet}
+      {#snippet infoCard(heading, side, body)}
+        <div class="flex flex-col gap-2 mt-3">
+          <div class="flex justify-between items-baseline gap-4 px-2">
+            <h3 class="text-sm font-bold text-gray-400 uppercase tracking-widest">{heading}</h3>
+            {#if side}<span class="text-base text-gray-400 truncate">{side}</span>{/if}
+          </div>
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <div tabindex="0" role="group" aria-label={heading} onfocus={scrollGroupIntoView}
+            class="bg-gray-800/80 border border-gray-700 rounded-2xl shadow-xl divide-y divide-gray-700 focus:outline-none focus:ring-4 focus:ring-white">
+            {@render body()}
+          </div>
+        </div>
+      {/snippet}
 
-      <!-- TV (collapsed by default): panel capabilities (deviceInfo) + codec probe -->
-      <div class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
-        <button onclick={() => toggleStatus('tv')} onfocus={scrollGroupIntoView}
-          class="flex items-center justify-between w-full p-6 rounded-t-2xl {openStatus.tv ? '' : 'rounded-b-2xl'} hover:bg-gray-700/50 focus:bg-gray-700/50 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left gap-4">
-          <span class="text-sm text-gray-300 uppercase tracking-wider font-bold flex items-center gap-3">
-            <svg class="w-4 h-4 shrink-0 transition-transform {openStatus.tv ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-            {i18n.t.statusTv}
-          </span>
-          <span class="tabular-nums text-xs text-gray-400 truncate">{tvInfo?.available ? `${tvInfo.modelName || ''}${tvInfo.oled === true ? ' · OLED' : ''}` : i18n.t.statusOnlyOnTv}</span>
-        </button>
-        {#if openStatus.tv}
-          <div class="px-6 pb-6 flex flex-col gap-4">
-            {#if tvInfo?.available}
-              <div class="flex justify-between items-baseline gap-4">
-                <span class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusResolution}</span>
-                <span class="text-white tabular-nums text-sm">{tvResolution || '—'}</span>
-              </div>
-              <div class="h-px bg-gray-700/70"></div>
-              <div class="flex justify-between items-baseline gap-4">
-                <!-- lang="en" on names shown in capitals: CSS uppercase follows the document language, and Turkish
-                     would write DOLBY VİSİON, LİBBİTSUB (CODE-HEALTH §80). -->
-                <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">HDR10</span>
-                <span class="tabular-nums text-sm font-bold {capClass(tvInfo.hdr10)}">{capText(tvInfo.hdr10)}</span>
-              </div>
-              <div class="h-px bg-gray-700/70"></div>
-              <div class="flex justify-between items-baseline gap-4">
-                <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">Dolby Vision</span>
-                <span class="tabular-nums text-sm font-bold {capClass(tvInfo.dolbyVision)}">{capText(tvInfo.dolbyVision)}</span>
-              </div>
-              <div class="h-px bg-gray-700/70"></div>
-              <div class="flex justify-between items-baseline gap-4">
-                <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">Dolby Atmos</span>
-                <span class="tabular-nums text-sm font-bold {capClass(tvInfo.dolbyAtmos)}">{capText(tvInfo.dolbyAtmos)}</span>
-              </div>
-              {#if tvInfo.dolbyAtmos === false}
-                <p class="text-xs text-gray-400 leading-snug">{i18n.t.statusAtmosHint}</p>
-              {/if}
-              <div class="h-px bg-gray-700/70"></div>
-            {/if}
-            <span class="text-xs text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusCodecsBrowser}</span>
-            <div class="flex flex-wrap gap-x-6 gap-y-2">
-              {#each [{ l: 'H.264', k: 'h264' }, { l: 'HEVC', k: 'hevc' }, { l: 'VP9', k: 'vp9' }, { l: 'AV1', k: 'av1' }] as c}
-                <span class="tabular-nums text-sm font-bold {codecs[c.k] ? 'text-green-400' : 'text-gray-400'}">{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}</span>
-              {/each}
-            </div>
+      <!-- TV: the panel's abilities (deviceInfo, on the TV only) and what the browser can decode -->
+      {#snippet tvBody()}
+        {#if tvInfo?.available}
+          {@render infoRow(i18n.t.statusResolution, tvResolution || '—')}
+          {@render infoRow('HDR10', capText(tvInfo.hdr10), capClass(tvInfo.hdr10), true)}
+          {@render infoRow('Dolby Vision', capText(tvInfo.dolbyVision), capClass(tvInfo.dolbyVision), true)}
+          <div>
+            {@render infoRow('Dolby Atmos', capText(tvInfo.dolbyAtmos), capClass(tvInfo.dolbyAtmos), true)}
+            {#if tvInfo.dolbyAtmos === false}<p class="px-6 pb-4 -mt-2 text-base text-gray-400 leading-snug">{i18n.t.statusAtmosHint}</p>{/if}
           </div>
         {/if}
-      </div>
+        <div class="flex flex-wrap justify-between items-center gap-x-6 gap-y-3 px-6 py-4">
+          <span class="text-xl text-gray-300">{i18n.t.statusCodecsBrowser}</span>
+          <div class="flex flex-wrap gap-2">
+            {#each [{ l: 'H.264', k: 'h264' }, { l: 'HEVC', k: 'hevc' }, { l: 'VP9', k: 'vp9' }, { l: 'AV1', k: 'av1' }] as c}
+              <span class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gray-700/60 text-lg font-semibold {codecs[c.k] ? 'text-white' : 'text-gray-500'}"
+                aria-label="{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}">
+                {#if codecs[c.k]}
+                  <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                {:else}
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                {/if}
+                {c.l}
+              </span>
+            {/each}
+          </div>
+        </div>
+      {/snippet}
+      {@render infoCard(i18n.t.statusTv, tvInfo?.available ? `${tvInfo.modelName || ''}${tvInfo.oled === true ? ' · OLED' : ''}` : i18n.t.statusOnlyOnTv, tvBody)}
 
       <!-- App & Server -->
-      <div class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
-        <button onclick={() => toggleStatus('runtime')} onfocus={scrollGroupIntoView}
-          class="flex items-center justify-between w-full p-6 rounded-t-2xl {openStatus.runtime ? '' : 'rounded-b-2xl'} hover:bg-gray-700/50 focus:bg-gray-700/50 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left">
-          <span class="text-sm text-gray-300 uppercase tracking-wider font-bold flex items-center gap-3">
-            <svg class="w-4 h-4 shrink-0 transition-transform {openStatus.runtime ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-            {i18n.t.statusGroupApp}
-          </span>
-        </button>
-        {#if openStatus.runtime}
-          <div class="px-6 pb-6 flex flex-col gap-4">
-            <div class="flex justify-between items-baseline gap-4">
-              <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusChromium}</span>
-              <span class="text-white tabular-nums text-sm">{envVersions.chromium || '—'}</span>
-            </div>
-            <div class="h-px bg-gray-700/70"></div>
-            <div class="flex justify-between items-baseline gap-4">
-              <span class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusAppVersion}</span>
-              <span class="text-white tabular-nums text-sm">{APP_VERSION}</span>
-            </div>
-            <div class="h-px bg-gray-700/70"></div>
-            <div class="flex justify-between items-baseline gap-4">
-              <span class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusServerVersion}</span>
-              <span class="text-white tabular-nums text-sm">{serverVersion || '—'}</span>
-            </div>
-          </div>
-        {/if}
-      </div>
+      {#snippet appBody()}
+        {@render infoRow(i18n.t.statusChromium, envVersions.chromium || '—', 'text-white', true)}
+        {@render infoRow(i18n.t.statusAppVersion, APP_VERSION)}
+        {@render infoRow(i18n.t.statusServerVersion, serverVersion || '—')}
+      {/snippet}
+      {@render infoCard(i18n.t.statusGroupApp, '', appBody)}
 
       <!-- Components — relevant when reporting playback/subtitle issues -->
-      <div class="bg-gray-800/80 border border-gray-700 rounded-2xl overflow-hidden shadow-xl">
-        <button onclick={() => toggleStatus('components')} onfocus={scrollGroupIntoView}
-          class="flex items-center justify-between w-full p-6 rounded-t-2xl {openStatus.components ? '' : 'rounded-b-2xl'} hover:bg-gray-700/50 focus:bg-gray-700/50 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left">
-          <span class="text-sm text-gray-300 uppercase tracking-wider font-bold flex items-center gap-3">
-            <svg class="w-4 h-4 shrink-0 transition-transform {openStatus.components ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-            {i18n.t.statusGroupComponents}
-          </span>
-        </button>
-        {#if openStatus.components}
-          <div class="px-6 pb-6 flex flex-col gap-4">
-            <div class="flex justify-between items-baseline gap-4">
-              <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusHls}</span>
-              <span class="text-white tabular-nums text-sm">{envVersions.hls || '—'}</span>
-            </div>
-            <div class="h-px bg-gray-700/70"></div>
-            <div class="flex justify-between items-baseline gap-4">
-              <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusLibbitsub}</span>
-              <span class="text-white tabular-nums text-sm">{envVersions.libbitsub || '—'}</span>
-            </div>
-            <div class="h-px bg-gray-700/70"></div>
-            <div class="flex justify-between items-baseline gap-4">
-              <span lang="en" class="text-sm text-gray-400 uppercase tracking-wider font-bold">{i18n.t.statusJassub}</span>
-              <span class="text-white tabular-nums text-sm">{envVersions.jassub || '—'}</span>
-            </div>
-          </div>
-        {/if}
-      </div>
+      {#snippet componentsBody()}
+        {@render infoRow(i18n.t.statusHls, envVersions.hls || '—', 'text-white', true)}
+        {@render infoRow(i18n.t.statusLibbitsub, envVersions.libbitsub || '—', 'text-white', true)}
+        {@render infoRow(i18n.t.statusJassub, envVersions.jassub || '—', 'text-white', true)}
+      {/snippet}
+      {@render infoCard(i18n.t.statusGroupComponents, '', componentsBody)}
     </section>
     {/if}
 

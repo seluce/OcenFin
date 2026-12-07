@@ -2563,24 +2563,27 @@
          belongs on the block, not in retryPlayback(). Without it the focused button was simply
          removed, focus fell to <body>, and since handleKeyDown sits on the container OK and the
          arrows went dead with the video happily playing again. releaseOverlay drops the trap too. -->
+    <!-- In the dialog look (§220), as "Still watching?" next to it: a panel, the title, why, two buttons -->
     <div data-focus-trap transition:uiFade onoutrostart={releaseOverlay}
-      class="absolute inset-0 flex items-center justify-center z-[80] bg-black/80">
-      <div class="flex flex-col items-center gap-5 max-w-md text-center px-8">
-        <svg class="w-16 h-16 text-red-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+      class="absolute inset-0 flex items-center justify-center z-[80] bg-black/85">
+      <div class="{DIALOG.panel} p-10 flex flex-col items-center gap-6 w-full max-w-lg mx-6 text-center">
+        <svg class="w-14 h-14 text-red-400" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
         </svg>
-        <p class="text-white text-2xl font-bold">{i18n.t.playbackError}</p>
-        <p class="text-gray-400">{playbackRefusal === 'NotAllowed' ? i18n.t.playbackNotAllowed
-          : playbackRefusal === 'NoCompatibleStream' ? i18n.t.playbackNoStream
-          : playbackRefusal === 'RateLimitExceeded' ? i18n.t.playbackRateLimit
-          : i18n.t.playbackErrorHint}</p>
-        <div class="flex gap-4 mt-2">
+        <div>
+          <h2 class={DIALOG.title}>{i18n.t.playbackError}</h2>
+          <p class="text-lg text-gray-300 mt-3">{playbackRefusal === 'NotAllowed' ? i18n.t.playbackNotAllowed
+            : playbackRefusal === 'NoCompatibleStream' ? i18n.t.playbackNoStream
+            : playbackRefusal === 'RateLimitExceeded' ? i18n.t.playbackRateLimit
+            : i18n.t.playbackErrorHint}</p>
+        </div>
+        <div class="flex gap-3 w-full">
           <button onclick={retryPlayback} {@attach focusOnMount()}
-            class="bg-white text-black font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
+            class="{DIALOG.primary} flex-1 text-lg py-3.5">
             {i18n.t.retry}
           </button>
           <button onclick={() => onExit?.()}
-            class="bg-gray-700 text-white font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
+            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.back}
           </button>
         </div>

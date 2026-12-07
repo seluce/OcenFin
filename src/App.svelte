@@ -710,11 +710,15 @@
   // Banner buttons. "Try again" checks IMMEDIATELY, without a reload → your spot stays:
   // if the server is back, the banner closes; otherwise it stays (auto-reconnect keeps running).
   let retryBtnEl = $state();
+  let retrying = $state(false);   // one check at a time; the button dims while it runs
   async function retryNow() {
+    if (retrying) return;
+    retrying = true;
     try {
       const r = await fetch(`${session.serverUrl}/System/Info/Public`, { cache: 'no-store' });
       if (r.ok) session.connectionLost = false;
     } catch { /* still gone → banner stays */ }
+    finally { retrying = false; }
   }
   // Reliably put focus on the button when the banner appears (it mounts due to a
   // background event; focusOnMount didn't catch it there — tick() after the flush wins).
@@ -2740,20 +2744,30 @@
   {/if}
 
   {#if session.connectionLost && !initializing}
-    <div class="fixed inset-0 z-[500] bg-black/60 flex flex-col items-stretch" data-focus-trap transition:uiFade={{ duration: 200 }} onoutrostart={dropTrapOnOutro}>
-      <div class="bg-red-600/95 text-white px-6 py-4 flex flex-wrap items-center justify-center gap-4 shadow-lg">
-        <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728m-3.536-3.536a4 4 0 010-5.656M12 12h.01M5.636 5.636a9 9 0 000 12.728"/></svg>
-        <span class="font-bold text-lg">{i18n.t.connectionLostMsg}</span>
-        <button onclick={retryNow} bind:this={retryBtnEl}
-          class="bg-white text-red-700 font-bold px-5 py-2 rounded-lg focus:outline-none focus:ring-4 focus:ring-white/70 hover:bg-gray-100">
-          {i18n.t.retry}
-        </button>
-        <button onclick={() => { bannerFocus.cancel(); session.connectionLost = false; handleLogout(); }}
-          class="bg-red-800 text-white font-bold px-5 py-2 rounded-lg focus:outline-none focus:ring-4 focus:ring-white/70 hover:bg-red-900">
-          {i18n.t.switchServer}
-        </button>
+    <!-- Server not reachable (§220): a dialog like the others, no longer a red strip across the top. It goes by itself
+         once the server answers (asked every 5 s, manageReconnect) and says so; Back is App's, as before. -->
+    <Dialog z="z-[500]">
+      <div class="{DIALOG.panel} p-8 w-full max-w-xl mx-6 flex flex-col gap-7">
+        <div class="flex items-start gap-5">
+          <svg class="w-12 h-12 shrink-0 text-red-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728m-3.536-3.536a4 4 0 010-5.656M12 12h.01M5.636 5.636a9 9 0 000 12.728M3 3l18 18"/></svg>
+          <div class="min-w-0">
+            <h2 class={DIALOG.title}>{i18n.t.connectionLostMsg}</h2>
+            {#if selectedServer?.name}<p class="text-lg text-gray-400 mt-1 truncate">{selectedServer.name}</p>{/if}
+            <p class="text-lg text-gray-300 mt-3">{i18n.t.connectionRetrying}</p>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <button onclick={retryNow} bind:this={retryBtnEl}
+            class="{DIALOG.primary} flex-1 text-lg py-3.5 {retrying ? 'opacity-60' : ''}">
+            {i18n.t.retry}
+          </button>
+          <button onclick={() => { bannerFocus.cancel(); session.connectionLost = false; handleLogout(); }}
+            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
+            {i18n.t.switchServer}
+          </button>
+        </div>
       </div>
-    </div>
+    </Dialog>
   {/if}
 
   <!-- Exit-app confirmation (Back at the dashboard) -->

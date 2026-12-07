@@ -57,6 +57,12 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   the title shows where you are, with ◀▶ jumping from one to the next.
 - **Profile picture saved in its window.** The window for choosing a profile picture now has its own Save button, so the
   settings row keeps only Customize.
+- **Calmer "Server not reachable".** The red strip across the top is now a normal window, which also says that OcenFin
+  keeps trying by itself.
+- **Playback errors in a window.** When a title cannot be played, the message and its buttons now appear in a window
+  like the other questions in the player.
+- **Readable status page.** Under Settings → Status, the TV, app and component details are no longer folded away in
+  small capitals but listed like the other settings.
 
 ### Fixed
 
