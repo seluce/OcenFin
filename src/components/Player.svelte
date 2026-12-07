@@ -564,6 +564,7 @@
 
   // --- Playback info overlay (opt-in via playbackPrefs.showPlaybackInfo) ----------------------
   let showInfoOverlay = $state(false);
+  let hudTopH         = $state(0);   // the HUD's title row — the info overlay stands below it
   let infoInterval    = null;
   let liveStats       = $state({ bufferAhead: 0, dropped: 0, total: 0, width: 0, height: 0 });
   let infoVideoStream = $derived(mediaStreams.find(s => s.Type === 'Video'));
@@ -2606,18 +2607,21 @@
 
   <!-- PLAYBACK INFO OVERLAY (opt-in, toggled by the info button) -->
   <!-- No backdrop-blur: it sits over the running video, so every video frame would force a
-       re-sample (expensive on the B4). Slightly higher opacity keeps the text readable. -->
+       re-sample (expensive on the B4). Slightly higher opacity keeps the text readable.
+       Under the HUD's title, never over it (§222: it lay on the title while the HUD was up), whatever the title's
+       height (hudTopH — two lines, series, episode); in the track panel's look. -->
   {#if showInfoOverlay}
-    <div transition:uiFade class="absolute top-8 left-8 z-[55] bg-black/85 border border-gray-700 rounded-xl px-6 py-5 text-lg shadow-2xl pointer-events-none max-w-md">
-      <div class="text-gray-400 uppercase tracking-wider text-sm font-bold mb-3">{i18n.t.playbackInfo}</div>
+    <div transition:uiFade style="top: calc({hudTopH}px + 4rem)"
+      class="grow-in origin-top-left absolute left-10 z-[55] bg-gray-900/95 border border-gray-700 rounded-2xl p-6 text-lg shadow-2xl pointer-events-none max-w-md">
+      <h2 class="text-2xl font-bold text-white mb-4">{i18n.t.playbackInfo}</h2>
       <div class="flex flex-col gap-2">
         <div class="flex justify-between gap-8">
-          <span class="text-gray-500">{i18n.t.infoMethod}</span>
+          <span class="text-gray-400">{i18n.t.infoMethod}</span>
           <span class="font-bold {PLAY_METHODS[playMethod].color}">{PLAY_METHODS[playMethod].label}</span>
         </div>
         {#if infoVideoStream}
           <div class="flex justify-between gap-8">
-            <span class="text-gray-500">{i18n.t.infoVideo}</span>
+            <span class="text-gray-400">{i18n.t.infoVideo}</span>
             <span class="text-white text-right tabular-nums">{[
               infoVideoStream.Codec ? infoVideoStream.Codec.toUpperCase() + (sendTargets.video ? ' → ' + sendTargets.video.Codec.toUpperCase() : '') : null,
               (liveStats.width && liveStats.height) ? `${liveStats.width}×${liveStats.height}` : (infoVideoStream.Width ? `${infoVideoStream.Width}×${infoVideoStream.Height}` : null),
@@ -2628,7 +2632,7 @@
         {/if}
         {#if infoAudioStream}
           <div class="flex justify-between gap-8">
-            <span class="text-gray-500">{i18n.t.audio}</span>
+            <span class="text-gray-400">{i18n.t.audio}</span>
             <span class="text-white text-right tabular-nums">{[
               soundLabel(infoAudioStream) + (sendTargets.audio ? ' → ' + soundLabel(sendTargets.audio) : ''),
               infoAudioStream.Language
@@ -2636,12 +2640,12 @@
           </div>
         {/if}
         <div class="flex justify-between gap-8">
-          <span class="text-gray-500">{i18n.t.infoBuffer}</span>
+          <span class="text-gray-400">{i18n.t.infoBuffer}</span>
           <span class="text-white tabular-nums">{liveStats.bufferAhead}s</span>
         </div>
         {#if liveStats.total > 0}
           <div class="flex justify-between gap-8">
-            <span class="text-gray-500">{i18n.t.infoDropped}</span>
+            <span class="text-gray-400">{i18n.t.infoDropped}</span>
             <span class="text-white tabular-nums">{liveStats.dropped} / {liveStats.total}</span>
           </div>
         {/if}
@@ -2659,7 +2663,7 @@
 
     <!-- TOP: title + clock. Top and bottom slide in from their edge a little as the HUD fades (§213): translate, on
          the compositor; shown they carry no translate at all (no stacking context, no containing block). -->
-    <div class="flex items-start justify-between gap-6 transition-transform duration-500 {showControls ? '' : '-translate-y-3'}">
+    <div bind:clientHeight={hudTopH} class="flex items-start justify-between gap-6 transition-transform duration-500 {showControls ? '' : '-translate-y-3'}">
       <!-- min-w-0 so this block can actually shrink; without it a long episode name wraps over
            several lines. The clock/buttons on the right are already protected by shrink-0. -->
       <div class="min-w-0">

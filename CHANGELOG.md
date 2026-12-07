@@ -63,9 +63,12 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   like the other questions in the player.
 - **Readable status page.** Under Settings → Status, the TV, app and component details are no longer folded away in
   small capitals but listed like the other settings.
+- **Empty and failed pages in one style.** A page with nothing to show, or one that could not be loaded, now looks the
+  same everywhere: an icon, one line and, where it helps, a Retry button.
 
 ### Fixed
 
+- **Playback info over the title.** The playback info panel in the player now sits below the title instead of covering it.
 - **Selection when a row empties.** Marking the only title of a home screen row as watched now moves the selection to the
   next row instead of up to the banner.
 - **Buttons dead in the end credits.** After dismissing the next episode or film, OK and the up and down keys did

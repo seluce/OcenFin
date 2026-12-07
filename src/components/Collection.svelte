@@ -17,6 +17,7 @@
   import { watchlist, WATCHLIST_NAME, listLabel, isWatchlistName, handleWatchlistConverted } from '../watchlist.svelte.js';
   import PosterCard from './PosterCard.svelte';
   import SortChips from './SortChips.svelte';
+  import PageNote from './PageNote.svelte';
   import { session } from '../session.svelte.js';
 
   // focusItemId: the card to land on after the parent brought us back (from Details, say). Passed
@@ -82,6 +83,7 @@
   // What an empty one is called: it used to say "No items found in this library"
   let emptyText = $derived(collection?.Type !== 'Playlist' ? i18n.t.collectionEmpty
     : name === WATCHLIST_NAME ? i18n.t.watchlistEmpty : i18n.t.playlistEmpty);
+  let emptyIcon = $derived(collection?.Type !== 'Playlist' ? 'grid' : name === WATCHLIST_NAME ? 'bookmark' : 'queue');
   let shown   = $derived(steps.slice(groups));
 
   const keyOf = () => `${session.serverUrl}|${selectedUser.Id}|${collection.Id}`;
@@ -648,7 +650,7 @@
           </div>
         {/each}
       {:else}
-        <p class="text-gray-500 font-bold py-6 text-center">{emptyText}</p>
+        <PageNote icon={emptyIcon} text={emptyText} class="py-8" />
       {/if}
 
       <!-- Manage playlist: rename / delete (reachable even with an empty list). On the watchlist "Turn into a playlist"
@@ -723,9 +725,7 @@
       {/if}
     </div>
   {:else if allSeen}
-    <div class="flex items-center justify-center h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.listAllSeen}</p>
-    </div>
+    <PageNote icon="seen" text={i18n.t.listAllSeen} class="h-64" />
   {:else if visible.length > 0}
     <!-- Headings as the person page's and the favourites', with the count (§171): they were a size larger and stood
          10 px right of the cards' edge -->
@@ -744,16 +744,8 @@
       {/each}
     </div>
   {:else if failed}
-    <div class="flex flex-col items-center justify-center gap-6 h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.loadFailed}</p>
-      <button bind:this={retryBtn} onclick={retry}
-        class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-        {i18n.t.retry}
-      </button>
-    </div>
+    <PageNote text={i18n.t.loadFailed} onRetry={retry} bind:retryBtn class="h-64" />
   {:else}
-    <div class="flex items-center justify-center h-64">
-      <p class="text-2xl text-gray-500 font-bold">{emptyText}</p>
-    </div>
+    <PageNote icon={emptyIcon} text={emptyText} class="h-64" />
   {/if}
 </div>

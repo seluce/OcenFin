@@ -3,6 +3,7 @@
   import { authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import PersonCard from './PersonCard.svelte';
+  import PageNote from './PageNote.svelte';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick } from 'svelte';
 
@@ -336,13 +337,7 @@
     </div>
 
   {:else if searchFailed && query.trim().length >= 2}
-    <div class="flex-1 flex flex-col items-center justify-center gap-6">
-      <p class="text-3xl text-gray-500 font-bold">{i18n.t.searchFailed}</p>
-      <button bind:this={retryBtn} onclick={retrySearch}
-        class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-        {i18n.t.retry}
-      </button>
-    </div>
+    <PageNote text={i18n.t.searchFailed} onRetry={retrySearch} bind:retryBtn class="flex-1" />
 
   {:else if results.length > 0 || people.length > 0}
     <div bind:this={scrollEl} class="flex flex-col gap-12 overflow-y-auto hide-scrollbar pb-32">
@@ -367,9 +362,7 @@
     </div>
 
   {:else if query.trim().length >= 2}
-    <div class="flex-1 flex items-center justify-center">
-      <p class="text-3xl text-gray-500 font-bold">{i18n.t.noResults}</p>
-    </div>
+    <PageNote icon="search" text={i18n.t.noResults} class="flex-1" />
   {/if}
 
 </div>

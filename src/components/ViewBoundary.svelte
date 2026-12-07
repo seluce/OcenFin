@@ -11,7 +11,8 @@
   // `trap`: over a screen not to be reached around (the Player).
   import { untrack } from 'svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, describeError } from '../utils.js';
+  import { focusOnMount, describeError, DIALOG } from '../utils.js';
+  import PageNote from './PageNote.svelte';
 
   let { children, name, onBack = null, onRetry = null, onRetried = null, shown = true, trap = false } = $props();
 
@@ -34,25 +35,22 @@
   {#snippet failed()}
     <div class="h-full w-full flex items-center justify-center" data-focus-group={trap ? 'view-error' : undefined}
       data-focus-trap={trap || undefined}>
-      <div class="flex flex-col items-center gap-5 max-w-3xl text-center px-8">
-        <svg class="w-16 h-16 text-red-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-        </svg>
-        <p class="text-white text-2xl font-bold">{i18n.t.viewFailed}</p>
-        <p class="text-gray-400">{i18n.t.viewFailedDesc.replace('{where}', `${i18n.t.settings} › ${i18n.t.statusSection}`)}</p>
-        <div class="flex gap-4 mt-2">
-          <button onclick={retry} {@attach focusOnMount()}
-            class="bg-white text-black font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
-            {i18n.t.retry}
-          </button>
-          {#if onBack}
-            <button onclick={() => onBack()}
-              class="bg-gray-700 text-white font-bold px-6 py-3 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
-              {i18n.t.back}
+      <PageNote text={i18n.t.viewFailed} class="px-8"
+        detail={i18n.t.viewFailedDesc.replace('{where}', `${i18n.t.settings} › ${i18n.t.statusSection}`)}>
+        {#snippet actions()}
+          <div class="flex gap-3 mt-1">
+            <button onclick={retry} {@attach focusOnMount()} class="{DIALOG.primary} text-lg px-8 py-3.5">
+              {i18n.t.retry}
             </button>
-          {/if}
-        </div>
-      </div>
+            {#if onBack}
+              <button onclick={() => onBack()}
+                class="bg-gray-700 text-white text-lg font-bold px-8 py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
+                {i18n.t.back}
+              </button>
+            {/if}
+          </div>
+        {/snippet}
+      </PageNote>
     </div>
   {/snippet}
 </svelte:boundary>

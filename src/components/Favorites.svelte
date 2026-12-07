@@ -16,6 +16,7 @@
   import CardStatus from './CardStatus.svelte';
   import PersonCard from './PersonCard.svelte';
   import SortChips from './SortChips.svelte';
+  import PageNote from './PageNote.svelte';
   import { tick } from 'svelte';
 
   // focusItemId: the card to land on after the parent brought us back (from Details, say). Passed in
@@ -223,25 +224,13 @@
       {/each}
     </div>
   {:else if failed}
-    <div class="flex flex-col items-center justify-center gap-6 h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.loadFailed}</p>
-      <button bind:this={retryBtn} onclick={() => loadFavorites(true)}
-        class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-        {i18n.t.retry}
-      </button>
-    </div>
+    <PageNote text={i18n.t.loadFailed} onRetry={() => loadFavorites(true)} bind:retryBtn class="h-64" />
   {:else if all.length === 0}
-    <!-- Empty state: no favorites yet — a friendly hint instead of a blank page -->
-    <div class="flex flex-col items-center justify-center py-24 text-center">
-      <svg class="w-16 h-16 text-gray-700 mb-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"/></svg>
-      <p class="text-xl text-gray-400 font-bold">{i18n.t.noFavorites}</p>
-    </div>
+    <PageNote icon="heart" text={i18n.t.noFavorites} class="py-24" />
   {:else}
     {#if allSeen}
       <!-- less room when the people follow below it -->
-      <div class="flex items-center justify-center {groups.length ? 'h-40 mb-4' : 'h-64'}">
-        <p class="text-2xl text-gray-500 font-bold">{i18n.t.favoritesAllSeen}</p>
-      </div>
+      <PageNote icon="seen" text={i18n.t.favoritesAllSeen} class={groups.length ? 'h-40 mb-4' : 'h-64'} />
     {/if}
     <!-- Headings as the person page's, with the count (§169): they were a size larger and stood 10 px right of the
          cards' edge -->

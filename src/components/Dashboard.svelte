@@ -3,6 +3,7 @@
   import { minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, lateFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, dlog } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import TitleMeta from './TitleMeta.svelte';
+  import PageNote from './PageNote.svelte';
   import { focusFromPointer } from '../spatialnav.js';
   import { session } from '../session.svelte.js';
   import { watchlist, refreshWatchlist } from '../watchlist.svelte.js';
@@ -1013,13 +1014,7 @@
 
     <!-- Libraries and Continue watching did not come (loadFailed, §173): the note where the rows begin -->
     {#if loadFailed}
-      <div class="flex items-center gap-6 px-2 py-2">
-        <p class="text-xl text-gray-400 font-bold">{i18n.t.homeRowsFailed}</p>
-        <button onclick={() => onRetry?.()}
-          class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-          {i18n.t.retry}
-        </button>
-      </div>
+      <PageNote inline text={i18n.t.homeRowsFailed} onRetry={() => onRetry?.()} class="px-2 py-2" />
     {/if}
 
     <!-- ROWS in the profile's order, as far down as they have their answers (shownRows, §106). Each

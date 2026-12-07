@@ -18,6 +18,7 @@
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import Dialog from './Dialog.svelte';
+  import PageNote from './PageNote.svelte';
   import SortChips from './SortChips.svelte';
   import { tick, untrack } from 'svelte';
 
@@ -436,21 +437,11 @@
       </div>
     {/each}
   {:else if hidden && all.length}
-    <div class="flex items-center justify-center h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.personAllSeen}</p>
-    </div>
+    <PageNote icon="seen" text={i18n.t.personAllSeen} class="h-64" />
   {:else if failed}
-    <div class="flex flex-col items-center justify-center gap-6 h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.loadFailed}</p>
-      <button bind:this={retryBtn} onclick={retry}
-        class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-        {i18n.t.retry}
-      </button>
-    </div>
+    <PageNote text={i18n.t.loadFailed} onRetry={retry} bind:retryBtn class="h-64" />
   {:else}
-    <div class="flex items-center justify-center h-64">
-      <p class="text-2xl text-gray-500 font-bold">{i18n.t.personNoTitles}</p>
-    </div>
+    <PageNote icon="movies" text={i18n.t.personNoTitles} class="h-64" />
   {/if}
 </div>
 

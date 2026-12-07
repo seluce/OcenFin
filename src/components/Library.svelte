@@ -12,6 +12,7 @@
   import { getItemSubtitle, getItemImageUrl, backdropPreview, blurUp, itemBlurHash, longPress,
            isBackKey, makeFocusReturn, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
   import Dialog from './Dialog.svelte';
+  import PageNote from './PageNote.svelte';
   import { focusFromPointer } from '../spatialnav.js';
   import { posterQueue } from '../posterqueue.js';
   import { listLabel } from '../watchlist.svelte.js';
@@ -1233,25 +1234,16 @@
     </div>
 
     {#if sharedWatchMode && !isLoading && currentItems.length > 0 && visibleLibraryItems.length === 0 && firstLoadedIndex + currentItems.length >= totalLibraryItems}
-      <div class="text-center text-gray-400 py-24 text-lg">{i18n.t.watchTogetherEmpty}</div>
+      <PageNote icon="syncplay" text={i18n.t.watchTogetherEmpty} class="py-24" />
     {/if}
     {#if loadFailed}
-      <div class="flex flex-col items-center justify-center gap-6 py-24 text-center">
-        <p class="text-xl text-gray-400 font-bold">{i18n.t.loadFailed}</p>
-        <button bind:this={retryBtn} onclick={retryLoad} class:animate-pulse={isLoading}
-          class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 px-6 py-3 rounded-lg text-white font-bold focus:outline-none focus:ring-4 focus:ring-white">
-          {i18n.t.retry}
-        </button>
-      </div>
-    <!-- Empty state: empty library or 0 hits due to active filters — instead of a mute empty grid -->
+      <!-- Message and button stay while it reloads (§172), the button dimmed -->
+      <PageNote text={i18n.t.loadFailed} onRetry={retryLoad} busy={isLoading} bind:retryBtn class="py-24" />
+    <!-- Empty state: empty library or 0 hits due to active filters — instead of a mute empty grid. The funnel only
+         when a filter emptied it; an empty library shows its own icon (sidebar, home tile). -->
     {:else if !isLoading && currentItems.length === 0 && !firstLoadedIndex}
-      <div class="flex flex-col items-center justify-center py-24 text-center">
-        <!-- The funnel only when a filter emptied it; an empty library shows its own icon (sidebar, home tile). -->
-        <svg class="w-16 h-16 text-gray-700 mb-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d={hasFilters ? FUNNEL_ICON : libraryIcon(library, displaySettings.navIcons)}/></svg>
-        <p class="text-xl text-gray-400 font-bold">
-          {hasFilters ? i18n.t.libraryEmptyFiltered : i18n.t.libraryEmpty}
-        </p>
-      </div>
+      <PageNote icon={hasFilters ? FUNNEL_ICON : libraryIcon(library, displaySettings.navIcons)}
+        text={hasFilters ? i18n.t.libraryEmptyFiltered : i18n.t.libraryEmpty} class="py-24" />
     {/if}
 
     {#if currentItems.length > 0 && firstLoadedIndex + currentItems.length < totalLibraryItems}
