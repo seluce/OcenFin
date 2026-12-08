@@ -997,11 +997,19 @@
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg>
               {i18n.t.moreInfo}
             </button>
-            <!-- Dot indicators — whenever it rotates (with reduced motion too, there it simply cuts) -->
+            <!-- Dot indicators — whenever it rotates (with reduced motion too, there it simply cuts). The current dot is
+                 1rem longer, and that grows by transform alone (§224): a round end moves out, the middle stretches,
+                 the dots after it move along — in every frame the shape a `width` transition drew, without its layout
+                 and paint per frame. The dim is the dot's opacity (white at 40 %), so its three pieces never overlap
+                 visibly; pr-4 keeps the 1rem the long dot takes. -->
             {#if heroItems.length > 1}
-              <div class="flex gap-2 ml-2">
+              <div class="flex gap-2 ml-2 pr-4">
                 {#each heroItems as h, i (h.Id)}
-                  <div class="h-2 rounded-full transition-all {i === heroIndex ? 'w-6 bg-white' : 'w-2 bg-white/40'}"></div>
+                  <div class="relative w-2 h-2 transition-[translate,opacity] {i === heroIndex ? '' : 'opacity-40'} {i > heroIndex ? 'translate-x-4' : ''}">
+                    <div class="absolute inset-0 rounded-full bg-white"></div>
+                    <div class="absolute inset-y-0 left-1 w-4 bg-white origin-left transition-transform {i === heroIndex ? '' : 'scale-x-0'}"></div>
+                    <div class="absolute inset-0 rounded-full bg-white transition-transform {i === heroIndex ? 'translate-x-4' : ''}"></div>
+                  </div>
                 {/each}
               </div>
             {/if}

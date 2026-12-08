@@ -7,9 +7,9 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ### Changed
 
-- **Lighter arrows and seek bar.** The arrows on the title page's version, audio and subtitle choices and the plus on
-  the sign-in page now turn without extra work for the TV, and the seek bar's handle lights up at once like every other
-  button.
+- **Lighter arrows, dots and seek bar.** The arrows on the title page's version, audio and subtitle choices, the plus on
+  the sign-in page and the dots under the home banner now move without extra work for the TV, and the seek bar's handle
+  lights up at once like every other button.
 
 ## 2026.12.07
 
