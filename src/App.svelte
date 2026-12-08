@@ -170,6 +170,13 @@
   let searchRef          = $state();      // bind:this → reset() on a fresh open, restoreView() on the way back
   let libraryRef = $state();              // bind:this → restoreView / grid mutations
 
+  // The home screen built anew: its cache dropped, the {#key} around it bumped. Its boundary's and its note's Retry, and
+  // the home screen itself when it is shown again on a cache that went old meanwhile (onStale, §227).
+  function reloadHome() {
+    apiCache.dashboard = null;
+    dashboardReloadKey++;
+  }
+
   // Clear cache (settings): discard the in-memory cache and reload the dashboard fresh.
   function clearCache() {
     apiCache.dashboard = null;
@@ -508,6 +515,15 @@
   // NAVIGATION (in-app)
   // ============================================================
   let viewState          = $state('dashboard');
+  // The home screen is kept under the other views and scrolls in main (§227), which every other view fills to its own
+  // height: once one is up, main's offset is gone. A pre-effect runs before this component's DOM changes, so it still
+  // reads the home screen's offset as it was left; the home screen puts it back when it is shown again (keptTop).
+  let homeTop = 0, homeView = 'dashboard';
+  $effect.pre(() => {
+    const v = viewState;
+    if (homeView === 'dashboard' && v !== 'dashboard') homeTop = document.querySelector('[data-focus-group="main"]')?.scrollTop ?? 0;
+    homeView = v;
+  });
   let currentDetailItem  = $state(null);
   let detailsRef         = $state();      // bind:this → ask its own navigation chain before leaving
   let navLibraries               = $state([]);    // real libraries for the menu (reported by the dashboard)
@@ -1850,9 +1866,10 @@
   // ============================================================
 
   // Back from a top-level view to the dashboard. These four used to assign the view and nothing
-  // else, which left the page with NO focus: the dashboard remounts and restores nothing of its own
-  // (CLAUDE.md), while the view being left takes its focus with it — Library and Search are hidden
-  // with display:none, Favourites and Settings unmount. The next key press then opened the sidebar.
+  // else, which left the page with NO focus: the dashboard restores no focus of its own (CLAUDE.md;
+  // it is kept under the other views since §227, its offset with it), while the view being left takes its focus with
+  // it — Library and Search are hidden with display:none, Favourites and Settings unmount. The next key press then
+  // opened the sidebar.
   // A library opened from a tile on the dashboard returns to that tile; the three views that can
   // only be reached from the menu have no card to return to and take the first content element.
   // After Retry on a failed view (ViewBoundary, §155): its button is gone, so into the content again — unless the
@@ -2129,9 +2146,9 @@
     const playlistsLibGone = !navLibraries.some(l => l.CollectionType === 'playlists');
     if (playlistsLibGone) {
       // The dashboard keeps its library list cached — otherwise the "Playlists" folder would stay
-      // in the "My Media" area until you reopen the dashboard. Discard cache + remount.
+      // in the "My Media" area. Discard the cache: the home screen, kept under this view, builds itself anew when it is
+      // shown again (§227) — not now, hidden, in the middle of this one.
       apiCache.dashboard = null;
-      dashboardReloadKey++;
     }
     if (collectionStack.length) { popCollectionLevel(false); }   // its card is gone → first one
     else if (collectionReturnView === 'library' && playlistsLibGone) {
@@ -2588,8 +2605,8 @@
     // themselves (restoreView), Favourites/Collection/Person take the card as a prop and focus it at
     // the end of their own load, and the dashboard — the only view with no focus logic of its own —
     // is focused directly. Calling into the others would either be inert or fight their logic.
-    // Unlike those, the dashboard remounts from scratch, so focusing the card also brings its
-    // scroll position back — the browser scrolls a focused element into view.
+    // The dashboard is kept under Details (§227) and puts back main's offset as it was left before this runs, so the
+    // card is on screen where it was; on a home screen built anew the browser scrolls the focused card into view.
     if (detailsOrigin === 'search') searchRef?.restoreView();
     else if (detailsOrigin === 'dashboard') focusCardAgain(backId, backEl, '(back from details → dashboard)', backNth);
     // Favourites, Collection and Person focus themselves at the end of their load — hand them the
@@ -2867,10 +2884,14 @@
 
         <!-- Every view sits in a ViewBoundary (§155): one that throws while it builds gives way to a message with
              Retry/Back instead of a half-drawn screen. Inside each branch, so the next view starts with a fresh one. -->
-        {#if viewState === 'dashboard'}
-          {#key dashboardReloadKey}
-          <ViewBoundary name="dashboard" onRetry={() => { apiCache.dashboard = null; dashboardReloadKey++; }} onRetried={refocusView}>
+        <!-- The HOME SCREEN stays mounted from the start, hidden under every other view (§227): Back to it finds it
+             standing instead of building it anew from the cache. It scrolls in main, so App keeps main's offset as it
+             is left (homeTop) and the home screen puts it back. A cache that went old meanwhile builds it anew there. -->
+        {#key dashboardReloadKey}
+          <div class:hidden={viewState !== 'dashboard'}>
+          <ViewBoundary name="dashboard" onRetry={reloadHome} onRetried={refocusView} shown={viewState === 'dashboard'}>
           <Dashboard
+            shown={viewState === 'dashboard'} keptTop={() => homeTop} onStale={reloadHome}
             {selectedUser} {apiCache} {reduceAnimations}
             {resumeStale}
             onResumeRefreshed={() => {
@@ -2903,12 +2924,13 @@
             onOpenContext={(item) => openContextMenu(item)}
             onPlay={(item, el) => playFromCard(item, el, cardOrdinal(el, item.Id))}
             navIcons={displaySettings.navIcons}
-            onRetry={() => { apiCache.dashboard = null; dashboardReloadKey++; refocusView(); }}
+            onRetry={() => { reloadHome(); refocusView(); }}
           />
           </ViewBoundary>
-          {/key}
+          </div>
+        {/key}
 
-        {:else if viewState === 'settings'}
+        {#if viewState === 'settings'}
           <ViewBoundary name="settings" onBack={() => backToDashboard('settings')} onRetried={refocusView}>
           {#await lazySettings()}
             <div class="h-full flex items-center justify-center"><div class="w-14 h-14 border-4 border-white/25 border-t-white rounded-full animate-spin"></div></div>

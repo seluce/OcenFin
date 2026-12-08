@@ -7,6 +7,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ### Changed
 
+- **Back to the home screen at once.** The home screen now stays ready in the background while another page is open, so
+  Back returns to it immediately, at the same spot, with the banner still on the title it was showing.
 - **Lighter arrows, dots and seek bar.** The arrows on the title page's version, audio and subtitle choices, the plus on
   the sign-in page and the dots under the home banner now move without extra work for the TV, and the seek bar's handle
   lights up at once like every other button.
