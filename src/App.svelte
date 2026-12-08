@@ -518,10 +518,16 @@
   // The home screen is kept under the other views and scrolls in main (§227), which every other view fills to its own
   // height: once one is up, main's offset is gone. A pre-effect runs before this component's DOM changes, so it still
   // reads the home screen's offset as it was left; the home screen puts it back when it is shown again (keptTop).
-  let homeTop = 0, homeView = 'dashboard';
+  // With it the place of the card the way back leads to (§229): a mark on the title page — watched, out of the
+  // watchlist — takes that card out of its row while the home screen is hidden, and Back then lands on the card now at
+  // its place, as after the card menu, instead of on the banner or the same title in a row far below.
+  let homeTop = 0, homeView = 'dashboard', homeSpot = null;
   $effect.pre(() => {
     const v = viewState;
-    if (homeView === 'dashboard' && v !== 'dashboard') homeTop = document.querySelector('[data-focus-group="main"]')?.scrollTop ?? 0;
+    if (homeView === 'dashboard' && v !== 'dashboard') {
+      homeTop = document.querySelector('[data-focus-group="main"]')?.scrollTop ?? 0;
+      homeSpot = detailsReturnEl ? { el: detailsReturnEl, spot: gridSpot(detailsReturnEl) } : null;
+    } else if (v === 'dashboard') homeSpot = null;   // arrived (returnFromDetails read it before this flush) — hold no card
     homeView = v;
   });
   let currentDetailItem  = $state(null);
@@ -2608,7 +2614,11 @@
     // The dashboard is kept under Details (§227) and puts back main's offset as it was left before this runs, so the
     // card is on screen where it was; on a home screen built anew the browser scrolls the focused card into view.
     if (detailsOrigin === 'search') searchRef?.restoreView();
-    else if (detailsOrigin === 'dashboard') focusCardAgain(backId, backEl, '(back from details → dashboard)', backNth);
+    else if (detailsOrigin === 'dashboard') {
+      const spot = homeSpot?.el === backEl ? homeSpot.spot : null;   // its row and place as the home screen was left (§229)
+      homeSpot = null;
+      focusCardAgain(backId, backEl, '(back from details → dashboard)', backNth, spot);
+    }
     // Favourites, Collection and Person focus themselves at the end of their load — hand them the
     // target instead of calling into them, so there is one decision rather than two racing ones.
     else if (detailsOrigin === 'favorites' || detailsOrigin === 'collection'

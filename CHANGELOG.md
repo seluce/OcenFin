@@ -13,6 +13,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   the sign-in page and the dots under the home banner now move without extra work for the TV, and the seek bar's handle
   lights up at once like every other button.
 
+### Fixed
+
+- **Selection after marking a title on its page.** When a title marked as watched on its page leaves its home screen
+  row, Back now lands on the title next to it instead of jumping to the banner at the top.
+
 ## 2026.12.07
 
 ### Added
