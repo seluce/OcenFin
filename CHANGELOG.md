@@ -3,6 +3,14 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## Unreleased
+
+### Changed
+
+- **Lighter arrows and seek bar.** The arrows on the title page's version, audio and subtitle choices and the plus on
+  the sign-in page now turn without extra work for the TV, and the seek bar's handle lights up at once like every other
+  button.
+
 ## 2026.12.07
 
 ### Added

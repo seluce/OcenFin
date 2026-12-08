@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, dropTrapOnOutro, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, DIALOG } from './utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -2709,12 +2709,9 @@
     animation-duration:  0ms !important;
   }
   /* backdrop-blur is the most expensive GPU effect — disable it under "reduce
-     animations" so the TV stays smooth. */
-  :global([data-reduce-motion="1"] .backdrop-blur-sm),
-  :global([data-reduce-motion="1"] .backdrop-blur-md),
-  :global([data-reduce-motion="1"] .backdrop-blur-lg) {
+     animations" so the TV stays smooth. The library's letter overlay is its one user. */
+  :global([data-reduce-motion="1"] .backdrop-blur-md) {
     backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
   }
 </style>
 

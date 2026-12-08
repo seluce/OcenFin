@@ -3132,13 +3132,13 @@
   }
 
   /* Seek bar — watched part blue, rest light (consistent across all browsers),
-     white handle, subtle focus aura instead of a strong ring (modern player style). */
+     white handle, subtle focus aura instead of a strong ring (modern player style). The aura comes at once, like every
+     focus in the app (§212): its 150 ms fade repainted the blurred shadow on the main thread in every frame (§223). */
   :global(.seekbar) { -webkit-appearance: none; appearance: none; }
   :global(.seekbar::-webkit-slider-thumb) {
     -webkit-appearance: none; appearance: none;
     width: 16px; height: 16px; border-radius: 9999px;
     background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); cursor: pointer;
-    transition: box-shadow .15s ease;
   }
   :global(.seekbar::-moz-range-thumb) {
     width: 16px; height: 16px; border: none; border-radius: 9999px;

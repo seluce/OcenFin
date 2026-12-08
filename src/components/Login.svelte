@@ -586,7 +586,8 @@
         onclick={() => { showAddServer = !showAddServer; if (showAddServer) discoverJellyfinServers(); }}
         class="{QUIET} w-full py-4 {showAddServer ? 'text-white' : 'text-gray-400 hover:text-white focus:text-white'}"
       >
-        <svg class="w-6 h-6 transition-transform {showAddServer ? 'rotate-45' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <!-- `transform`, not rotate-45: Chromium turns an SVG by the `rotate` property on the main thread only (§223) -->
+        <svg class="w-6 h-6 transition-transform {showAddServer ? '[transform:rotate(45deg)]' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
         </svg>
         {showAddServer ? i18n.t.cancel : i18n.t.addServer}

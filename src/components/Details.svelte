@@ -1164,9 +1164,10 @@
 <!-- A track that turns the playback into a transcode, said before it is picked (playbackPlan's rule, §149) -->
 {#snippet trackTag(key)}<span class="shrink-0 ml-3 text-xs text-amber-300">{i18n.t[key]}</span>{/snippet}
 
-<!-- The track chips' pieces (§216) -->
+<!-- The track chips' pieces (§216). The chevron turns by `transform`, not Tailwind's rotate-180 (the `rotate` property):
+     on an SVG element Chromium cannot run that one on the compositor, so it cost the main thread a frame each (§223). -->
 {#snippet chevron(key)}
-  <svg class="w-4 h-4 shrink-0 opacity-70 transition-transform {openDropdown === key ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+  <svg class="w-4 h-4 shrink-0 opacity-70 transition-transform {openDropdown === key ? '[transform:rotate(180deg)]' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
 {/snippet}
 {#snippet audioIcon()}
   <svg class={CHIP_ICON} fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
