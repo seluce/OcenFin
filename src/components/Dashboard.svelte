@@ -35,6 +35,9 @@
     onPlay,                     // (item, el) => void — the banner's Play: App plays it straight away
     navIcons = {},              // the profile's sidebar icon picks — a library tile without a picture shows the same
     onRetry,                    // () => void — the note's Retry: App builds the home screen anew, as its boundary's does (§173)
+    shown            = true,    // false: hidden under another view — App keeps the home screen mounted (§227)
+    keptTop          = null,    // () => number — main's offset as the home screen was left (App's pre-effect)
+    onStale,                    // () => void — shown again on an outdated cache: App builds the home screen anew
   } = $props();
 
   let isLoading        = $state(false);
@@ -165,9 +168,40 @@
   // Continue watching and Up next follow whatever was played or marked since they were asked (§140): on a visit
   // from the cache, and while the home screen is up — the card menu on a series whose episode sits in Continue
   // watching. Not during a fresh load, which asks them anyway (and clears the flag as it starts).
+  // Only while shown (§227): hidden, the home screen waits for its next visit, as it did when every visit built it anew.
   let rowsShown = $state(false);
-  $effect(() => { if (resumeStale && rowsShown) untrack(refreshResume); });
+  $effect(() => { if (resumeStale && rowsShown && shown) untrack(() => { if (!outdated()) refreshResume(); }); });
   onDestroy(() => { alive = false; clearInterval(heroTimer); backdrop.stop(); clearTimeout(holdTimer); });
+
+  // ── Kept under the other views (§227) ──
+  // App keeps the home screen mounted while another view is up, hidden like the library, so Back finds it standing
+  // instead of building it again (§226: the slowest step left in the app's own navigation). Hidden is
+  // not off: the banner stops turning (armHero) and holds nothing busy (aria-busy — App's focus waits and lookahead()
+  // read it document-wide). Shown again, the page goes back to where it was left — main scrolls the home screen, and
+  // every other view fills main to its own height, which takes the offset away — and what a visit did at mount happens
+  // here: the watchlist synced, the rows held for "one cap per visit", Continue watching asked again when something was
+  // played or marked meanwhile (the effect above), and a cache App dropped (an hour in the background, a playlists
+  // library gone), a failed load or a cache without a row switched on since (cacheCovers) builds the page anew.
+  // What a fresh visit would not take: App dropped the cache, this page's load failed, or a row switched on was not asked
+  const outdated = () => !isLoading && (apiCache.dashboard !== myCache || !cacheCovers(myCache?.asked));
+  let onScreen = false;   // shown before — main's kept offset belongs to this page (a page built while hidden starts at the top)
+  $effect(() => {
+    const on = shown;
+    untrack(() => {
+      armHero();
+      if (!on) return;
+      const again = onScreen;
+      onScreen = true;
+      if (again && outdated()) { onStale?.(); return; }
+      if (again && scroller && keptTop) scroller.scrollTop = keptTop();
+      handoff?.();
+      // Focus left without a focusout (an element hidden while focused is not always blurred) — ask the page itself
+      heroHasFocus = !!document.activeElement?.closest?.('[data-hero]');
+      if (!again) return;
+      holdOver = false; clearTimeout(holdTimer); holdTimer = 0;   // a cap of its own, should a row be held again
+      refreshWatchlist();
+    });
+  });
 
   // ── Backdrop preview (like in the Library; backdropPreview, utils.js): 700 ms after focusing a card, fade in its
   //    backdrop behind the dashboard; remove it again on leaving. Opt-out via dashboardBackdrop. ──
@@ -188,10 +222,12 @@
   let bgOpacity = $state(1);
   let heroFull = true;       // plain: read by the rotation timer — the banner only turns while whole
   let handoff = null;        // the attachment's update(), for the effect below
+  let scroller = null;       // App's main area, which scrolls the dashboard — the visit puts its offset back (§227)
   function heroHandoff(node) {
     let sc = node.parentElement;   // the App's main area scrolls the dashboard
     while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
     if (!sc) return;
+    scroller = sc;
     // The banner's bottom edge in the scroller's content coordinates; 0 = no banner on screen.
     // Read from the DOM, not from props: the attachment must not track a rune (CLAUDE.md).
     const heroBottom = () => {
@@ -225,7 +261,7 @@
     return () => {
       sc.removeEventListener('scroll', onScroll); node.removeEventListener('focusin', onFocusIn);
       if (raf) cancelAnimationFrame(raf);
-      handoff = null;
+      handoff = null; scroller = null;
     };
   }
   // The banner appears (data loaded) or goes (setting) without a scroll — recompute.
@@ -276,23 +312,32 @@
     prevHeroIndex = -1;
     heroBuilt = true;
     heroLoading = false;   // hero is ready → skeleton gone
-    clearInterval(heroTimer);
     if (myCache) myCache.heroItems = heroItems;   // cache-proof: switching dashboards doesn't reload
     // Rotates with "Reduce animations" too, as a plain cut: what costs is the crossfade, and that
     // setting zeroes it with every other transition; the swap alone is one paint per 8 s (§61).
-    if (heroItems.length > 1) {
+    rotating = heroItems.length > 1;
+    if (rotating) {
       // The next slide's picture once the one on screen is in (§186): asked together, the two 1920 backdrops shared the
       // line, and the banner's first picture came later. Same URL as the banner's <img>: one request, not two.
-      const shown = getHeroBackdrop(heroItems[heroIndex]);
-      if (shown) { const img = new Image(); img.onload = img.onerror = () => { if (alive) preloadHero((heroIndex + 1) % heroItems.length); }; img.src = shown; }
+      const first = getHeroBackdrop(heroItems[heroIndex]);
+      if (first) { const img = new Image(); img.onload = img.onerror = () => { if (alive) preloadHero((heroIndex + 1) % heroItems.length); }; img.src = first; }
       else preloadHero((heroIndex + 1) % heroItems.length);
-      heroTimer = setInterval(() => {
-        if (heroHasFocus || !heroFull || paused) return;   // held while you are on it, while it is not whole, under the screensaver
-        prevHeroIndex = heroIndex;
-        heroIndex = (heroIndex + 1) % heroItems.length;
-        preloadHero((heroIndex + 1) % heroItems.length);
-      }, 8000);
     }
+    armHero();
+  }
+  // The turn every 8 s — only while the home screen is on screen with its banner (§227): hidden under another view it
+  // turned unseen and asked for the next 1920 backdrop each time. Shown again it starts a full 8 s, as a visit did.
+  let rotating = false;   // this load's banner has more than one title
+  function armHero() {
+    clearInterval(heroTimer);
+    heroTimer = 0;
+    if (!rotating || !alive || !shown || !showHero) return;
+    heroTimer = setInterval(() => {
+      if (heroHasFocus || !heroFull || paused) return;   // held while you are on it, while it is not whole, under the screensaver
+      prevHeroIndex = heroIndex;
+      heroIndex = (heroIndex + 1) % heroItems.length;
+      preloadHero((heroIndex + 1) % heroItems.length);
+    }, 8000);
   }
 
   // Take the "For You" pool (rating-sorted) into the hero. Shuffle slightly among the
@@ -771,10 +816,14 @@
   // one — the banner's titles are films and series, so both are their own (backdropUrl / logoUrl, utils.js). The
   // backdrop is the title page's very URL (1920, quality 80, §185 — it was 85): OK on the banner finds it in the cache.
   const getHeroBackdrop = (item) => backdropUrl(item, 1920, 80);
-  const getHeroLogo = (item) => logoUrl(item, 130);</script>
+  const getHeroLogo = (item) => logoUrl(item, 130);
+  // A CSS animation starts again whenever its element is displayed again, and the home screen is hidden under every
+  // other view now (§227): the banner faded in anew on each Back. Once it has run, the picture keeps no animation.
+  const faded = (e) => e.currentTarget.classList.remove('hero-fade', 'preview-fade');</script>
 
-<!-- aria-busy while rows are held back: App's start focus must not settle for the banner then (§106). -->
-<div class="relative" aria-busy={isLoading || holding} {@attach heroHandoff}>
+<!-- aria-busy while rows are held back: App's start focus must not settle for the banner then (§106). Only while shown:
+     App's focus waits and lookahead() read it document-wide, and a hidden home screen must not hold another view (§227). -->
+<div class="relative" aria-busy={shown && (isLoading || holding)} {@attach heroHandoff}>
   <!-- Dashboard backdrop: backdrop of the focused title, pinned to the top of the viewport
        (sticky, not absolute — the dashboard scrolls in the App container). -mb-[100vh] cancels its
        own height again, so the content sits above it instead of sliding underneath. Shown only
@@ -782,7 +831,7 @@
   {#if dashboardBackdrop && previewBackdrop}
     <div style="opacity:{bgOpacity}" class="sticky top-0 h-screen -ml-24 w-[calc(100%+6rem)] -mb-[100vh] z-0 pointer-events-none overflow-hidden transition-opacity duration-300">
       {#key previewBackdrop}
-        <img src={previewBackdrop} alt="" class="w-full h-full object-cover object-top preview-fade" />
+        <img src={previewBackdrop} alt="" class="w-full h-full object-cover object-top preview-fade" onanimationend={faded} />
       {/key}
       <div class="absolute inset-0 bg-gradient-to-r from-gray-900 via-gray-900/85 to-gray-900/40"></div>
       <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-transparent to-gray-900/60"></div>
@@ -959,7 +1008,7 @@
         {#key heroCurrent?.Id}
           {#if heroCurrent && getHeroBackdrop(heroCurrent)}
             <img src={getHeroBackdrop(heroCurrent)} {@attach blurUp(itemBlurHash(heroCurrent, 'Backdrop'))} alt={heroCurrent.Name} fetchpriority="high" loading="eager" decoding="async"
-              class="absolute inset-0 w-full h-full object-cover object-[center_20%] hero-fade" />
+              class="absolute inset-0 w-full h-full object-cover object-[center_20%] hero-fade" onanimationend={faded} />
           {/if}
         {/key}
         <!-- Gradients: left for text legibility, bottom for a seamless transition into the rows below -->
@@ -997,11 +1046,19 @@
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg>
               {i18n.t.moreInfo}
             </button>
-            <!-- Dot indicators — whenever it rotates (with reduced motion too, there it simply cuts) -->
+            <!-- Dot indicators — whenever it rotates (with reduced motion too, there it simply cuts). The current dot is
+                 1rem longer, and that grows by transform alone (§224): a round end moves out, the middle stretches,
+                 the dots after it move along — in every frame the shape a `width` transition drew, without its layout
+                 and paint per frame. The dim is the dot's opacity (white at 40 %), so its three pieces never overlap
+                 visibly; pr-4 keeps the 1rem the long dot takes. -->
             {#if heroItems.length > 1}
-              <div class="flex gap-2 ml-2">
+              <div class="flex gap-2 ml-2 pr-4">
                 {#each heroItems as h, i (h.Id)}
-                  <div class="h-2 rounded-full transition-all {i === heroIndex ? 'w-6 bg-white' : 'w-2 bg-white/40'}"></div>
+                  <div class="relative w-2 h-2 transition-[translate,opacity] {i === heroIndex ? '' : 'opacity-40'} {i > heroIndex ? 'translate-x-4' : ''}">
+                    <div class="absolute inset-0 rounded-full bg-white"></div>
+                    <div class="absolute inset-y-0 left-1 w-4 bg-white origin-left transition-transform {i === heroIndex ? '' : 'scale-x-0'}"></div>
+                    <div class="absolute inset-0 rounded-full bg-white transition-transform {i === heroIndex ? 'translate-x-4' : ''}"></div>
+                  </div>
                 {/each}
               </div>
             {/if}

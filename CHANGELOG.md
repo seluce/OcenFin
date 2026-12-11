@@ -3,6 +3,30 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## 2026.12.11
+
+### Changed
+
+- **Back to the home screen at once.** The home screen now stays ready in the background while another page is open, so
+  Back returns to it immediately, at the same spot, with the banner still on the title it was showing.
+- **Lighter arrows, dots and seek bar.** The arrows on the title page's version, audio and subtitle choices, the plus on
+  the sign-in page and the dots under the home banner now move without extra work for the TV, and the seek bar's handle
+  lights up at once like every other button.
+- **Quieter skip button.** "Skip intro" and "Skip recap" are now a dark button that steps aside after eight seconds and
+  comes back with the controls, instead of a bright white block that stood through the whole intro.
+- **Calmer prompts over the film.** "Play now" on the next-episode card and "Keep watching" on the still-watching
+  question now use the accent colour of the app's dialogs instead of glowing white, which stood out on dark scenes and
+  in HDR.
+
+### Fixed
+
+- **Selection after marking a title on its page.** When a title marked as watched on its page leaves its home screen
+  row, Back now lands on the title next to it instead of jumping to the banner at the top.
+
+### Internal
+
+- **Updated libraries.** hls.js 1.7.5 and Vite 8.4.2 bring bug fixes; nothing changes on screen.
+
 ## 2026.12.07
 
 ### Added
