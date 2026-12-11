@@ -1300,7 +1300,26 @@
   let showSkipRecap = $derived(!!recapSegment && currentTime >= recapSegment.start && currentTime < recapSegment.end);
   // ONE skip button for both: a recap usually runs straight into the intro, and one button that just
   // changes its label keeps the focus where it is instead of dropping and re-grabbing it.
-  let activeSkip = $derived(showSkipRecap ? 'recap' : showSkipIntro ? 'intro' : null);
+  let skipSegment = $derived(showSkipRecap ? 'recap' : showSkipIntro ? 'intro' : null);
+  // The prompt asks for SKIP_PROMPT_FOR seconds of playback from where its round began — entering the segment, the
+  // recap handing over to the intro, a jump back inside it — then goes, and comes back only with the HUD (unfocused,
+  // reachable with ▲ from the bar) for the rest of the segment (§230, as Jellyfin's web and Android TV apps do). Up for
+  // the whole intro, focused and white, it was the brightest thing on an HDR screen (issue #44). Counted in film time:
+  // a pause holds it, and there is no timer to clear. A pre-effect, so the template reads the new round in the same
+  // flush — a recap skipped into the intro keeps its button mounted and focused.
+  const SKIP_PROMPT_FOR = 8;
+  let skipFrom = $state(0);
+  let skipRound = null;
+  $effect.pre(() => {
+    const seg = skipSegment, t = currentTime;
+    if (!seg) { skipRound = null; return; }
+    if (seg !== skipRound || t < untrack(() => skipFrom)) { skipRound = seg; skipFrom = t; }
+  });
+  let skipPrompting = $derived(!!skipSegment && currentTime < skipFrom + SKIP_PROMPT_FOR);
+  let activeSkip = $derived(skipPrompting || showControls ? skipSegment : null);
+  // Focus only when it ASKS — brought back by the HUD it waits to be chosen. Read untracked: an attachment re-runs on
+  // what it reads, and re-running it would focus again (CLAUDE.md, {@attach}).
+  function focusSkipPrompt(node) { if (untrack(() => skipPrompting)) node.focus(); }
 
   // Outro/credits (media-segments/plugin data) — trigger for auto-skip & auto-play countdown
   let showSkipCredits = $derived(introData?.Credits?.Valid
@@ -1348,8 +1367,9 @@
   // Exactly then ONE outro decision prompt is visible (timer OR manual) → trap focus there.
   let outroPromptShowing = $derived(!showStillWatching && !!upNext && (nextCountdown !== null || (outroPromptActive && !outroDismissed)));
   // An interactive overlay is open → OK should trigger its focused button, not pause. A dismissed prompt is none: the
-  // credits kept OK, ▲ and ▼ dead until their end (§207).
-  let overlayActive = $derived(!!activeSkip || showStillWatching || outroPromptShowing);
+  // credits kept OK, ▲ and ▼ dead until their end (§207). Nor is the skip prompt the HUD brought back (§230): it is one
+  // of the HUD's buttons then, and keys keep the HUD up as on any other.
+  let overlayActive = $derived(skipPrompting || showStillWatching || outroPromptShowing);
   // !showStillWatching is essential: when the countdown expires it sets nextCountdown back to null,
   // which would re-trigger this effect and restart the countdown behind the open prompt.
   $effect(() => { if (playbackPrefs.autoPlayNext && !stopAfterThis && nextEpisode && !playbackPrefs.autoSkipCredits
@@ -2969,12 +2989,14 @@
 
   <!-- SKIP RECAP / INTRO — bottom left, one button for both (see activeSkip) -->
   {#if activeSkip}
+    <!-- The Player's cards' dark ground, focus as the app's white ring (§230): focused from its first frame, a white fill
+         was its look for the whole prompt — 83 % of its box near white; now 15 %. Unfocused (the HUD brought it back,
+         or ◄► took the focus) it goes grey, or the two would read alike. -->
     <div transition:uiFade onoutrostart={releaseOverlay} class="absolute bottom-44 left-12 z-[70]">
-      <button onclick={() => (activeSkip === 'recap' ? skipRecap() : skipIntro())} {@attach focusOnMount()}
-        class="bg-black/85 border-2 border-white text-white font-bold text-2xl
+      <button onclick={() => (activeSkip === 'recap' ? skipRecap() : skipIntro())} {@attach focusSkipPrompt}
+        class="bg-gray-900/90 border border-gray-700 text-gray-300 font-bold text-2xl
                px-10 py-5 rounded-xl flex items-center gap-4 shadow-2xl
-               hover:bg-white hover:text-black focus:bg-white focus:text-black
-               focus:outline-none">
+               focus:border-transparent focus:text-white focus:ring-4 focus:ring-white focus:outline-none">
         <!-- Double arrow right for "skip" -->
         <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
           <path d="M5.59 7.41L10.18 12l-4.59 4.59L7 18l6-6-6-6zM16 6h2v12h-2z"/>
@@ -2985,7 +3007,8 @@
   {/if}
 
 
-  <!-- NEXT EPISODE — bottom right -->
+  <!-- NEXT EPISODE — bottom right. "Play now" in both cards is the dialogs' primary (§230): white, it stood through the
+       whole credits — the outro card from their start — as the brightest thing on an HDR screen. -->
   <!-- AUTO-PLAY COUNTDOWN — with "Play now" / "Cancel" -->
   {#if nextCountdown !== null && nextEpisode}
     <div transition:uiFade onoutrostart={releaseOverlay} data-focus-trap class="absolute bottom-12 right-12 z-[70] transition-transform duration-300 {showControls ? '-translate-y-32' : ''}">
@@ -3012,13 +3035,12 @@
         </div>
         <div class="flex gap-3">
           <button onclick={() => goToNextEpisode(true)} {@attach focusOnMount()}
-            class="flex-1 bg-white text-black font-bold text-lg py-3 rounded-lg flex items-center justify-center gap-2
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
+            class="{DIALOG.primary} flex-1 text-lg py-3 flex items-center justify-center gap-2">
             <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             {i18n.t.playNow}
           </button>
           <button onclick={cancelCountdown}
-            class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-lg
+            class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-xl
                    focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.cancel}
           </button>
@@ -3045,13 +3067,12 @@
         </div>
         <div class="flex gap-3">
           <button onclick={() => goToNextEpisode(true, upNext)} {@attach focusOnMount()}
-            class="flex-1 bg-white text-black font-bold text-lg py-3 rounded-lg flex items-center justify-center gap-2
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
+            class="{DIALOG.primary} flex-1 text-lg py-3 flex items-center justify-center gap-2">
             <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             {i18n.t.playNow}
           </button>
           <button onclick={() => outroDismissed = true}
-            class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-lg
+            class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-xl
                    focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
             {i18n.t.cancel}
           </button>
@@ -3060,7 +3081,8 @@
     </div>
   {/if}
 
-  <!-- "Still watching?" – paused after inactivity -->
+  <!-- "Still watching?" – paused after inactivity. Its button is the dialogs' primary like the error's beside it and the
+       next-episode cards (§230), not a white fill over the film. -->
   {#if showStillWatching}
     <!-- data-focus-trap: the prompt is the only thing that may take focus — spatial navigation must
          not reach the player controls underneath. -->
@@ -3073,8 +3095,7 @@
         </svg>
         <h2 class="text-3xl font-bold text-white">{i18n.t.stillWatching}</h2>
         <button onclick={resumeFromStillWatching} {@attach focusOnMount()}
-          class="bg-white text-black font-bold text-xl px-10 py-4 rounded-xl flex items-center gap-3
-                 focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-200">
+          class="{DIALOG.primary} text-xl px-10 py-4 flex items-center gap-3">
           <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           {i18n.t.continueWatching}
         </button>
