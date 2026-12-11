@@ -3,7 +3,7 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
-## Unreleased
+## 2026.12.11
 
 ### Changed
 
@@ -22,6 +22,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **Selection after marking a title on its page.** When a title marked as watched on its page leaves its home screen
   row, Back now lands on the title next to it instead of jumping to the banner at the top.
+
+### Internal
+
+- **Updated libraries.** hls.js 1.7.5 and Vite 8.4.2 bring bug fixes; nothing changes on screen.
 
 ## 2026.12.07
 
