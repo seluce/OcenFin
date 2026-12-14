@@ -541,6 +541,7 @@ export default {
     statusResolution: "Rozlišení",
     statusUnknown: "Neznámé",
     statusCodecsBrowser: "Kodeky (dekodér prohlížeče)",
+    statusCodecsAudio: "Zvuk (dekodér prohlížeče)",
     statusOnlyOnTv: "K dispozici jen na televizi",
 
     statusGroupApp: "Aplikace a server",

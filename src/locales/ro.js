@@ -541,6 +541,7 @@ export default {
     statusResolution: "Rezoluție",
     statusUnknown: "Necunoscut",
     statusCodecsBrowser: "Codecuri (decodorul browserului)",
+    statusCodecsAudio: "Sunet (decodorul browserului)",
     statusOnlyOnTv: "Disponibil doar pe televizor",
 
     statusGroupApp: "Aplicație și server",

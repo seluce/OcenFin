@@ -3,6 +3,13 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## Unreleased
+
+### Added
+
+- **Sound codecs under Settings → Status.** A second row says whether the TV decodes AC3, E-AC3, DTS and TrueHD,
+  which helps when a film plays with a picture but no sound.
+
 ## 2026.12.11
 
 ### Changed

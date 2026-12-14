@@ -541,6 +541,7 @@ export default {
     statusResolution: "Çözünürlük",
     statusUnknown: "Bilinmiyor",
     statusCodecsBrowser: "Codec'ler (tarayıcı kod çözücüsü)",
+    statusCodecsAudio: "Ses (tarayıcı kod çözücüsü)",
     statusOnlyOnTv: "Yalnızca TV'de kullanılabilir",
 
     statusGroupApp: "Uygulama ve sunucu",

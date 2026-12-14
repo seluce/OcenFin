@@ -1254,9 +1254,25 @@ export function getTvDeviceInfo() {
   });
 }
 
+// Sound codecs, asked of the device itself (2026-12-14, issue #46: an LG G5 from 2025 no longer
+// decodes DTS while the B4 from 2024 does — buildDeviceProfile() claims it for EVERY webOS device,
+// so the server sends such a track untouched and the TV plays picture without sound).
+// Several spellings per codec, because a device answers only some of them. AC3 and E-AC3 are the
+// control: every LG TV plays them, so a No on those two means the probe itself is worthless on this
+// firmware and the DTS/TrueHD answers say nothing either.
+const AUDIO_MIMES = {
+  ac3:    ['audio/mp4; codecs="ac-3"', 'audio/ac3'],
+  eac3:   ['audio/mp4; codecs="ec-3"', 'audio/eac3'],
+  dts:    ['audio/mp4; codecs="dtsc"', 'audio/mp4; codecs="dtse"', 'audio/mp4; codecs="dtsh"', 'audio/vnd.dts', 'audio/vnd.dts.hd'],
+  truehd: ['audio/mp4; codecs="mlpa"', 'audio/vnd.dolby.mlp'],
+};
+
 // Codec probe via the browser pipeline (canPlayType / MediaSource). NOTE: reflects the
 // browser decoder, NOT necessarily the TV hardware. Hence
 // labeled "browser decoder" in the UI. true = playable according to the browser.
+// Sound goes through canPlayType ONLY — never MediaSource: MSE answers for hls.js' pipeline, and
+// what that can or cannot do says nothing about the TV (§191), which plays a file through its own
+// decoder. The raw answers go into the log, so a report can show what the TV really said.
 export function probeBrowserCodecs() {
   if (typeof document === 'undefined') return {};
   const v = document.createElement('video');
@@ -1267,12 +1283,26 @@ export function probeBrowserCodecs() {
       return c === 'probably' || c === 'maybe' || m;
     } catch { return false; }
   };
-  return {
+  const raw = [];
+  const okAudio = (mimes) => {
+    let any = false;
+    for (const mime of mimes) {
+      let c = '';
+      try { c = v.canPlayType(mime) || ''; } catch { c = ''; }
+      raw.push(`${mime.match(/codecs="([^"]+)"/)?.[1] || mime.replace(/^audio\//, '')}=${c || 'no'}`);
+      if (c === 'probably' || c === 'maybe') any = true;
+    }
+    return any;
+  };
+  const out = {
     h264: ok('video/mp4; codecs="avc1.640028"'),
     hevc: ok('video/mp4; codecs="hev1.1.6.L153.B0"') || ok('video/mp4; codecs="hvc1.1.6.L153.B0"'),
     vp9:  ok('video/mp4; codecs="vp09.00.10.08"')    || ok('video/webm; codecs="vp9"'),
     av1:  ok('video/mp4; codecs="av01.0.08M.08"')    || ok('video/webm; codecs="av01.0.08M.08"'),
   };
+  for (const key of Object.keys(AUDIO_MIMES)) out[key] = okAudio(AUDIO_MIMES[key]);
+  dlog('[Codecs] sound probe:', raw.join(' '));   // short — the QR code holds only the last ~1200 characters (§72)
+  return out;
 }
 
 // --- BlurHash: modern "blur-up" placeholders for images ----------------------------------------

@@ -541,6 +541,7 @@ export default {
     statusResolution: "해상도",
     statusUnknown: "알 수 없음",
     statusCodecsBrowser: "코덱(브라우저 디코더)",
+    statusCodecsAudio: "사운드(브라우저 디코더)",
     statusOnlyOnTv: "TV에서만 확인 가능",
 
     statusGroupApp: "앱 및 서버",

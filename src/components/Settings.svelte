@@ -2072,6 +2072,26 @@
           <span class="text-xl font-semibold tabular-nums text-right {cls}">{value}</span>
         </div>
       {/snippet}
+      <!-- A line of codec chips: what the player claims to decode. Picture and sound are two rows,
+           because sound is asked with canPlayType alone (see probeBrowserCodecs). -->
+      {#snippet codecRow(label, list)}
+        <div class="flex flex-wrap justify-between items-center gap-x-6 gap-y-3 px-6 py-4">
+          <span class="text-xl text-gray-300">{label}</span>
+          <div class="flex flex-wrap gap-2">
+            {#each list as c}
+              <span class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gray-700/60 text-lg font-semibold {codecs[c.k] ? 'text-white' : 'text-gray-500'}"
+                aria-label="{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}">
+                {#if codecs[c.k]}
+                  <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                {:else}
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                {/if}
+                {c.l}
+              </span>
+            {/each}
+          </div>
+        </div>
+      {/snippet}
       {#snippet infoCard(heading, side, body)}
         <div class="flex flex-col gap-2 mt-3">
           <div class="flex justify-between items-baseline gap-4 px-2">
@@ -2097,22 +2117,8 @@
             {#if tvInfo.dolbyAtmos === false}<p class="px-6 pb-4 -mt-2 text-base text-gray-400 leading-snug">{i18n.t.statusAtmosHint}</p>{/if}
           </div>
         {/if}
-        <div class="flex flex-wrap justify-between items-center gap-x-6 gap-y-3 px-6 py-4">
-          <span class="text-xl text-gray-300">{i18n.t.statusCodecsBrowser}</span>
-          <div class="flex flex-wrap gap-2">
-            {#each [{ l: 'H.264', k: 'h264' }, { l: 'HEVC', k: 'hevc' }, { l: 'VP9', k: 'vp9' }, { l: 'AV1', k: 'av1' }] as c}
-              <span class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gray-700/60 text-lg font-semibold {codecs[c.k] ? 'text-white' : 'text-gray-500'}"
-                aria-label="{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}">
-                {#if codecs[c.k]}
-                  <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                {:else}
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-                {/if}
-                {c.l}
-              </span>
-            {/each}
-          </div>
-        </div>
+        {@render codecRow(i18n.t.statusCodecsBrowser, [{ l: 'H.264', k: 'h264' }, { l: 'HEVC', k: 'hevc' }, { l: 'VP9', k: 'vp9' }, { l: 'AV1', k: 'av1' }])}
+        {@render codecRow(i18n.t.statusCodecsAudio, [{ l: 'AC3', k: 'ac3' }, { l: 'E-AC3', k: 'eac3' }, { l: 'DTS', k: 'dts' }, { l: 'TrueHD', k: 'truehd' }])}
       {/snippet}
       {@render infoCard(i18n.t.statusTv, tvInfo?.available ? `${tvInfo.modelName || ''}${tvInfo.oled === true ? ' · OLED' : ''}` : i18n.t.statusOnlyOnTv, tvBody)}
 
