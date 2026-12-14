@@ -1259,15 +1259,25 @@ export function getTvDeviceInfo() {
 // so the server sends such a track untouched and the TV plays picture without sound).
 // Several spellings per codec, because a device answers only some of them. AC3 and E-AC3 are the
 // control: every LG TV plays them, so a No on those two means the probe itself is worthless on this
-// firmware and the DTS/TrueHD answers say nothing either. The two `video/mp4` DTS spellings are the ones Jellyfin's own
-// web app asks on a TV (`canPlayDts()` in its browserDeviceProfile.js); TrueHD it never probes, it is a setting there.
-// The reporter's G5 answered AC3/E-AC3 yes, DTS/TrueHD no — the probe is honest there (§232).
+// firmware and the DTS answers say nothing either. The two `video/mp4` DTS spellings are the ones Jellyfin's own web
+// app asks on a TV (`canPlayDts()` in its browserDeviceProfile.js). Measured (§232): the G5 says no to every DTS
+// spelling, the B4 yes to `dtsc` and `dtse` (no to Jellyfin's two). TrueHD is not asked: the B4 answered no to both its
+// spellings and plays it — buildDeviceProfile() keeps claiming it on webOS.
 const AUDIO_MIMES = {
   ac3:    ['audio/mp4; codecs="ac-3"', 'audio/ac3'],
   eac3:   ['audio/mp4; codecs="ec-3"', 'audio/eac3'],
-  dts:    ['video/mp4; codecs="dts-"', 'video/mp4; codecs="dts+"', 'audio/mp4; codecs="dtsc"', 'audio/mp4; codecs="dtse"', 'audio/mp4; codecs="dtsh"', 'audio/vnd.dts', 'audio/vnd.dts.hd'],
-  truehd: ['audio/mp4; codecs="mlpa"', 'audio/vnd.dolby.mlp'],
+  dts:    ['audio/mp4; codecs="dtsc"', 'audio/mp4; codecs="dtse"', 'audio/mp4; codecs="dtsh"', 'audio/vnd.dts', 'audio/vnd.dts.hd', 'video/mp4; codecs="dts-"', 'video/mp4; codecs="dts+"'],
 };
+let probeVideo = null;
+const canPlay = (mime) => {
+  try { return (probeVideo ||= document.createElement('video')).canPlayType(mime) || ''; } catch { return ''; }
+};
+// Does the device's own player say it decodes this sound (a key of AUDIO_MIMES)? buildDeviceProfile() asks it at every
+// start — never once for the whole run, since whether a soundbar on eARC changes the answer is not known (§232).
+export function tvDecodes(key) {
+  if (typeof document === 'undefined') return false;
+  return (AUDIO_MIMES[key] || []).some(m => /^(probably|maybe)$/.test(canPlay(m)));
+}
 
 // Codec probe via the browser pipeline (canPlayType / MediaSource). NOTE: reflects the
 // browser decoder, NOT necessarily the TV hardware. Hence
@@ -1289,8 +1299,7 @@ export function probeBrowserCodecs() {
   const okAudio = (mimes) => {
     let any = false;
     for (const mime of mimes) {
-      let c = '';
-      try { c = v.canPlayType(mime) || ''; } catch { c = ''; }
+      const c = canPlay(mime);
       raw.push(`${mime.match(/codecs="([^"]+)"/)?.[1] || mime.replace(/^audio\//, '')}=${c || 'no'}`);
       if (c === 'probably' || c === 'maybe') any = true;
     }

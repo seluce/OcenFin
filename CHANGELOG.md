@@ -7,8 +7,20 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ### Added
 
-- **Sound codecs under Settings → Status.** A second row says whether the TV decodes AC3, E-AC3, DTS and TrueHD,
-  which helps when a film plays with a picture but no sound.
+- **Sound codecs under Settings → Status.** A second row says whether the TV decodes AC3, E-AC3 and DTS, which helps
+  when a film plays with a picture but no sound.
+
+### Changed
+
+- **Picture kept when only the sound is converted.** When the TV cannot play a film's sound, the server now converts
+  just the sound and passes an HEVC picture on as it is, HDR and Dolby Vision included, instead of recalculating it.
+
+### Fixed
+
+- **Sound for DTS films on newer LG TVs.** OcenFin now asks the TV whether it plays DTS, so on TVs without it, such as
+  the 2025 models, the server converts the sound instead of sending a track the TV plays silently.
+- **Server version on the status page.** It now shows after the automatic sign-in at start too, not only after choosing
+  a profile.
 
 ## 2026.12.11
 

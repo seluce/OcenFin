@@ -30,6 +30,7 @@
     displaySettings     = { clock: true, hero: true, episodeCount: true },
     playbackPrefs       = { audioLanguage: 'default', subtitleLanguage: 'default', subtitleSize: 0 },
     serverVersion       = '',      // Jellyfin server version (status page)
+    onAskServerVersion  = () => {},   // App asks the server for it when not known yet (§232)
     libraries           = [],      // real libraries (for the navigation editor)
     publicUsers         = [],      // selectable profiles (public list from the server)
     sharedProfile       = { enabled: false, members: [] },
@@ -472,6 +473,7 @@
   let tvInfo = $state(null);        // { available, modelName, uhd, uhd8K, oled, hdr10, dolbyVision, dolbyAtmos, ... }
   let codecs = $state({});          // { h264, hevc, vp9, av1 } – according to the browser decoder
   onMount(async () => {
+    onAskServerVersion();
     codecs = probeBrowserCodecs();
     tvInfo = await getTvDeviceInfo();
   });
@@ -2118,7 +2120,7 @@
           </div>
         {/if}
         {@render codecRow(i18n.t.statusCodecsBrowser, [{ l: 'H.264', k: 'h264' }, { l: 'HEVC', k: 'hevc' }, { l: 'VP9', k: 'vp9' }, { l: 'AV1', k: 'av1' }])}
-        {@render codecRow(i18n.t.statusCodecsAudio, [{ l: 'AC3', k: 'ac3' }, { l: 'E-AC3', k: 'eac3' }, { l: 'DTS', k: 'dts' }, { l: 'TrueHD', k: 'truehd' }])}
+        {@render codecRow(i18n.t.statusCodecsAudio, [{ l: 'AC3', k: 'ac3' }, { l: 'E-AC3', k: 'eac3' }, { l: 'DTS', k: 'dts' }])}
       {/snippet}
       {@render infoCard(i18n.t.statusTv, tvInfo?.available ? `${tvInfo.modelName || ''}${tvInfo.oled === true ? ' · OLED' : ''}` : i18n.t.statusOnlyOnTv, tvBody)}
 
