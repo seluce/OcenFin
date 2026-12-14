@@ -1259,11 +1259,13 @@ export function getTvDeviceInfo() {
 // so the server sends such a track untouched and the TV plays picture without sound).
 // Several spellings per codec, because a device answers only some of them. AC3 and E-AC3 are the
 // control: every LG TV plays them, so a No on those two means the probe itself is worthless on this
-// firmware and the DTS/TrueHD answers say nothing either.
+// firmware and the DTS/TrueHD answers say nothing either. The two `video/mp4` DTS spellings are the ones Jellyfin's own
+// web app asks on a TV (`canPlayDts()` in its browserDeviceProfile.js); TrueHD it never probes, it is a setting there.
+// The reporter's G5 answered AC3/E-AC3 yes, DTS/TrueHD no — the probe is honest there (§232).
 const AUDIO_MIMES = {
   ac3:    ['audio/mp4; codecs="ac-3"', 'audio/ac3'],
   eac3:   ['audio/mp4; codecs="ec-3"', 'audio/eac3'],
-  dts:    ['audio/mp4; codecs="dtsc"', 'audio/mp4; codecs="dtse"', 'audio/mp4; codecs="dtsh"', 'audio/vnd.dts', 'audio/vnd.dts.hd'],
+  dts:    ['video/mp4; codecs="dts-"', 'video/mp4; codecs="dts+"', 'audio/mp4; codecs="dtsc"', 'audio/mp4; codecs="dtse"', 'audio/mp4; codecs="dtsh"', 'audio/vnd.dts', 'audio/vnd.dts.hd'],
   truehd: ['audio/mp4; codecs="mlpa"', 'audio/vnd.dolby.mlp'],
 };
 
