@@ -166,9 +166,10 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
   // DTS only where the TV itself says it decodes it (§232, issue #46): LG left DTS out of its 2020–2022 sets and again
   // out of the 2025 ones — a G5 played such a track without sound. Measured: the G5 says no, the B4 (2024) yes. A set
   // that plays DTS but answers no gets the sound converted (it plays, the server works); claimed blindly, the failure
-  // was silence. TrueHD is not asked — the B4 answers no and plays it.
+  // was silence. TrueHD is not asked — the B4 answers no (whether it plays it at all: §233).
+  // No ALAC: the B4 plays it in Matroska without sound (§233, a test file per format) — the server converts it.
   const tvAudio  = isWebOS ? `${tvDecodes('dts') ? ',dts' : ''},truehd,mp2` : '';
-  const baseAudio = `aac,mp3,ac3,eac3,flac,alac,opus,vorbis,pcm${tvAudio}`;
+  const baseAudio = `aac,mp3,ac3,eac3,flac,opus,vorbis,pcm${tvAudio}`;
   const tsAudio   = `aac,mp3,ac3,eac3${tvAudio}`;
 
   return {
