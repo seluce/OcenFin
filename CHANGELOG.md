@@ -14,6 +14,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **Picture kept when only the sound is converted.** When the TV cannot play a film's sound, the server now converts
   just the sound and passes an HEVC picture on as it is, HDR and Dolby Vision included, instead of recalculating it.
+- **Settings from mid-November and earlier are no longer converted.** If the interface size, the subtitle size, the
+  seek step or a library's age filter was last set back then, it returns to its default and needs setting once more.
 
 ### Fixed
 

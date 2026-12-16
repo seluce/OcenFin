@@ -1061,11 +1061,10 @@ export function asNumber(v, fb, min = -Infinity, max = Infinity) {
   const n = typeof v === 'number' ? v : parseFloat(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fb;
 }
-// Interface size, in percent of the 20px TV baseline (CODE-HEALTH §94). Before 2026-11 it was
-// small/medium/large = 80/100/120 — a stored one keeps its size.
+// Interface size, in percent of the 20px TV baseline (CODE-HEALTH §94).
 export const UI_SIZES = [80, 90, 100, 110, 120];
 export function asUiSize(v) {
-  const n = ({ small: 80, medium: 100, large: 120 })[v] ?? Number(v);
+  const n = Number(v);
   return UI_SIZES.includes(n) ? n : 100;
 }
 // Home-screen rows in their default order (CODE-HEALTH §103). `displaySettings.homeOrder` holds a profile's
@@ -1085,10 +1084,9 @@ export function orderHomeRows(order) {
 // Seek steps in seconds (CODE-HEALTH §97): ◄ and the rewind button jump back, ► and the forward button ahead.
 export const SEEK_BACK_STEPS = [5, 10, 15, 30];
 export const SEEK_FORWARD_STEPS = [10, 15, 30, 60];
-// Subtitle size, in steps from normal: -2 … 2 (CODE-HEALTH §95; the Player maps a step to sizes). Before
-// 2026-11 it was small/normal/large — the outer steps and the middle, so a stored one keeps its size.
+// Subtitle size, in steps from normal: -2 … 2 (CODE-HEALTH §95; the Player maps a step to sizes).
 export function asSubSize(v) {
-  const n = ({ small: -2, normal: 0, large: 2 })[v] ?? Number(v);
+  const n = Number(v);
   return Number.isInteger(n) && n >= -2 && n <= 2 ? n : 0;
 }
 // Height of text subtitles: the bottom of the box in percent of the screen height (CODE-HEALTH §100) — lowest

@@ -337,17 +337,12 @@
     displaySettings.navOrder  = asArray(displaySettings.navOrder);
     displaySettings.navHidden = asArray(displaySettings.navHidden);
     displaySettings.navIcons  = asObject(displaySettings.navIcons);
-    displaySettings.uiSize    = asUiSize(displaySettings.uiSize);   // small/medium/large → percent
-    // Until 2026-11 one step for both directions (seekStep, the HUD buttons only — ◄► were a fixed 10 s):
-    // it becomes the forward step; back starts at 10, as far as ◄ always jumped (CODE-HEALTH §97).
-    const _storedDs = asObject(p.displaySettings);
-    if (_storedDs.seekForward == null && _storedDs.seekStep != null) displaySettings.seekForward = Number(_storedDs.seekStep);
-    delete displaySettings.seekStep;
+    displaySettings.uiSize    = asUiSize(displaySettings.uiSize);
     if (!SEEK_BACK_STEPS.includes(Number(displaySettings.seekBack)))       displaySettings.seekBack = 10;
     if (!SEEK_FORWARD_STEPS.includes(Number(displaySettings.seekForward))) displaySettings.seekForward = 30;
     displaySettings.seekBack = Number(displaySettings.seekBack); displaySettings.seekForward = Number(displaySettings.seekForward);
     playbackPrefs    = { ...defaultPlaybackPrefs(), ...asObject(p.playbackPrefs) };
-    playbackPrefs.subtitleSize = asSubSize(playbackPrefs.subtitleSize);   // small/normal/large → step
+    playbackPrefs.subtitleSize = asSubSize(playbackPrefs.subtitleSize);
     playbackPrefs.subtitlePosition = asSubPosition(playbackPrefs.subtitlePosition);
     reduceAnimations = p.reduceAnimations ?? false;
     screensaverSettings = asScreensaver(p.screensaver);   // per profile since 2026-11-17 (CODE-HEALTH §115)
