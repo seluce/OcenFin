@@ -337,17 +337,12 @@
     displaySettings.navOrder  = asArray(displaySettings.navOrder);
     displaySettings.navHidden = asArray(displaySettings.navHidden);
     displaySettings.navIcons  = asObject(displaySettings.navIcons);
-    displaySettings.uiSize    = asUiSize(displaySettings.uiSize);   // small/medium/large → percent
-    // Until 2026-11 one step for both directions (seekStep, the HUD buttons only — ◄► were a fixed 10 s):
-    // it becomes the forward step; back starts at 10, as far as ◄ always jumped (CODE-HEALTH §97).
-    const _storedDs = asObject(p.displaySettings);
-    if (_storedDs.seekForward == null && _storedDs.seekStep != null) displaySettings.seekForward = Number(_storedDs.seekStep);
-    delete displaySettings.seekStep;
+    displaySettings.uiSize    = asUiSize(displaySettings.uiSize);
     if (!SEEK_BACK_STEPS.includes(Number(displaySettings.seekBack)))       displaySettings.seekBack = 10;
     if (!SEEK_FORWARD_STEPS.includes(Number(displaySettings.seekForward))) displaySettings.seekForward = 30;
     displaySettings.seekBack = Number(displaySettings.seekBack); displaySettings.seekForward = Number(displaySettings.seekForward);
     playbackPrefs    = { ...defaultPlaybackPrefs(), ...asObject(p.playbackPrefs) };
-    playbackPrefs.subtitleSize = asSubSize(playbackPrefs.subtitleSize);   // small/normal/large → step
+    playbackPrefs.subtitleSize = asSubSize(playbackPrefs.subtitleSize);
     playbackPrefs.subtitlePosition = asSubPosition(playbackPrefs.subtitlePosition);
     reduceAnimations = p.reduceAnimations ?? false;
     screensaverSettings = asScreensaver(p.screensaver);   // per profile since 2026-11-17 (CODE-HEALTH §115)
@@ -1631,7 +1626,7 @@
     applyUserPrefs(user.Id);   // load profile settings
     saveCurrentSession();
     scheduleScreensaver();
-    detectServerCapabilities();
+    serverVersion = '';   // maybe another server — the status page asks again (askServerVersion)
     refreshSharedMemberToken(user.Id, token);
   }
 
@@ -1796,13 +1791,17 @@
 
   // The server version, for the status page and the log. OcenFin targets Jellyfin 12.2+, so nothing
   // is switched on it any more (the VobSub gate that used to hang off it is gone, CODE-HEALTH §38).
-  async function detectServerCapabilities() {
-    serverVersion = '';
-    try {
-      const res = await fetch(`${session.serverUrl}/System/Info/Public`);
-      if (res.ok) serverVersion = (await res.json())?.Version || '';
-    } catch {}
-    dlog('[OcenFin] server version:', serverVersion || '(unknown)');
+  // Asked when Settings opens, once per sign-in (§232): it was asked at sign-in only, which the auto-login start never
+  // goes through — after every start the status page said "—". An answer for a server left meanwhile writes nothing.
+  let versionAsk = null;
+  function askServerVersion() {
+    if (serverVersion || versionAsk || !session.serverUrl) return;
+    const url = session.serverUrl;
+    versionAsk = fetch(`${url}/System/Info/Public`)
+      .then(res => res.ok ? res.json() : null)
+      .then(info => { if (session.serverUrl === url) serverVersion = info?.Version || ''; })
+      .catch(() => {})
+      .finally(() => { versionAsk = null; dlog('[OcenFin] server version:', serverVersion || '(unknown)'); });
   }
 
   function toggleCurrentUserSave() {
@@ -2948,7 +2947,7 @@
           <Settings
             {selectedUser} {selectedServer} {savedTokens} {settingsUnlocked}
             {screensaverSettings} {reduceAnimations} {displaySettings} {playbackPrefs}
-            {serverVersion}
+            {serverVersion} onAskServerVersion={askServerVersion}
             libraries={navLibraries}
             publicUsers={users} {sharedProfile} {sharedTokens}
             clientAuthHeader={SHARED_QC_AUTH_HEADER}

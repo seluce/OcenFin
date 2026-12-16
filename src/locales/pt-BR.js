@@ -241,6 +241,7 @@ export default {
 
     statusTv: "TV",
     statusCodecsBrowser: "Codecs (decodificador do navegador)",
+    statusCodecsAudio: "Som (decodificador do navegador)",
     statusOnlyOnTv: "Disponível apenas na TV",
 
     statusAtmosHint: "Com uma soundbar via (e)ARC pode aparecer Não mesmo que o Atmos funcione — a TV encaminha o som para a soundbar.",

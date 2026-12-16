@@ -752,7 +752,7 @@
       sendTargets = transcodeTargets(ms, sent.find(s => s.Type === 'Video'), sent.find(s => s.Type === 'Audio' && s.Index === sentAudio), plan);
       // The file as it is → the TV switches to the chosen audio track once its list is there (applyTvAudio)
       tvAudioWant = resolved.method !== 'Transcode' && tvSwitchesAudio ? audioIndex : -1;
-      hdrOn = hdrPicture(ms, resolved.method);
+      hdrOn = hdrPicture(ms, resolved.method, sendTargets);
       if (hdrOn) dlog('[OcenFin] HDR picture → subtitles at', asHdrDim(playbackPrefs.subtitleHdrDim) + ' %');
       dlog('[OcenFin] resolveStream →', { method: resolved.method, isHls: resolved.isHls, url: resolved.url });
       // Why does the server transcode? TranscodeReasons names it directly (VideoCodecNotSupported,

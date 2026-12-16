@@ -541,6 +541,7 @@ export default {
     statusResolution: "Felbontás",
     statusUnknown: "Ismeretlen",
     statusCodecsBrowser: "Kodekek (böngésző dekódere)",
+    statusCodecsAudio: "Hang (böngésző dekódere)",
     statusOnlyOnTv: "Csak a tévén érhető el",
 
     statusGroupApp: "Alkalmazás és szerver",

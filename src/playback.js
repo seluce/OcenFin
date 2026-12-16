@@ -6,7 +6,7 @@
 // — which ones those are is computed below from the prefs and server capabilities).
 // ============================================================
 
-import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS } from './utils.js';
+import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS, tvDecodes } from './utils.js';
 
 // ---- When OcenFin itself asks for a transcode ------------------------------------------------
 // ONE rule for the Player's start and Details' media info (which shows the outcome before Play). The server
@@ -75,10 +75,16 @@ export function playbackPlan(streams, audioIndex, subtitleIndex, prefs, forceTra
   const sub = subtitleIndex !== -1 ? (streams || []).find(s => s.Index === subtitleIndex && s.Type === 'Subtitle') : null;
   const subBurns = subtitleIndex !== -1 && subtitleBurns(sub, prefs);
   const direct = !explicitAudio && !subBurns && !forceTranscode;
+  // The cap above is for an ENCODE. On the TV a transcode for the sound alone copies an H.264/HEVC picture (§232) —
+  // there the cap would force the encode it exists to tame (a 4K film with another DTS track on a set without DTS).
+  // A PC keeps the cap, as before.
+  const video = (streams || []).find(s => s.Type === 'Video');
+  const copiesPicture = !subBurns && onWebOS() && !!video
+    && buildDeviceProfile().TranscodingProfiles[0].VideoCodec.split(',').includes(String(video.Codec || '').toLowerCase());
   return {
     explicitAudio, tvAudio: otherAudio && !explicitAudio, subBurns,
     enableDirectPlay: direct, enableDirectStream: direct, allowAudioStreamCopy: !otherAudio,
-    maxBitrate: direct ? DIRECT_MAX_BITRATE : TRANSCODE_MAX_BITRATE,
+    maxBitrate: direct || copiesPicture ? DIRECT_MAX_BITRATE : TRANSCODE_MAX_BITRATE,
     burnSubtitles: prefs?.burnSubtitles, clientGraphicSubs: drawsGraphicSubs(prefs),
   };
 }
@@ -114,21 +120,30 @@ export function transcodeTargets(ms, video, audio, plan = {}) {
   };
 }
 // Does the TV get an HDR picture (§189)? The source's video is HDR — HDR10, HDR10+, HLG, Dolby Vision — and is not
-// re-encoded: the transcode target is H.264 (the profile above), which the server tone-maps to SDR.
-export function hdrPicture(ms, method = playMethodOf(ms)) {
+// re-encoded: an encode's target is H.264 (the profile below), which the server tone-maps to SDR. A transcode that only
+// converts the sound copies the picture on the TV (§232) — `sent` is transcodeTargets()' answer, whose `video` says
+// whether the picture is made anew; without it a transcode counts as re-encoded.
+export function hdrPicture(ms, method = playMethodOf(ms), sent = null) {
   const v = ms?.MediaStreams?.find(s => s.Type === 'Video');
-  return method !== 'Transcode' && (v?.VideoRange === 'HDR' || /^(HDR|HLG|DOVI)/.test(v?.VideoRangeType || ''));
+  const hdr = v?.VideoRange === 'HDR' || /^(HDR|HLG|DOVI)/.test(v?.VideoRangeType || '');
+  return hdr && (method !== 'Transcode' || (!!sent && !sent.video));
 }
+
+// Is the app running on the TV (webOS)? The profile's TV-only additions and the transcode cap's exception ask it.
+const onWebOS = () => (typeof window !== 'undefined' && !!window.webOSSystem)
+  || (typeof navigator !== 'undefined' && /web0s|webos/i.test(navigator.userAgent || ''));
 
 // Device profile for the LG B4 (webOS, Chromium-based <video> player).
 // Deliberate choices:
 //  • Direct Play broadly allowed: the B4 decodes HEVC, VP9, AV1, H.264 natively.
 //  • Hi10P (10-bit H.264) is blocked via a CodecProfile → the server transcodes.
 //    (Practically no hardware can decode 10-bit H.264, not even high-end TVs.)
-//  • DTS / TrueHD / MP2 in Direct Play only on real webOS: a desktop browser would play the
-//    video without sound, so there the server transcodes the audio (light, audio only).
+//  • DTS / MP2 in Direct Play only on real webOS: a desktop browser would play the
+//    video without sound, so there the server transcodes the audio (light, audio only). DTS only where the TV says
+//    it decodes it (§232). TrueHD and ALAC nowhere: the B4 plays both without sound (§233).
 //  • Transcode target: HLS (TS/H.264) — the B4 plays it with its own HLS player, a PC through hls.js. Sound: on the
-//    TV Dolby Digital up to 5.1 (DD/DD+ copied), on a PC AAC stereo.
+//    TV Dolby Digital up to 5.1 (DD/DD+ copied), on a PC AAC stereo. On the TV an HEVC picture is copied when only
+//    the sound needs converting.
 //  • Subtitles: text tracks delivered externally (VTT overlay; ASS via libass/JASSUB), PGS/VobSub
 //    rendered client-side via libbitsub where possible — burned in only when the prefs force it
 //    (see textSub/graphicSub below).
@@ -143,15 +158,19 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
   // (jellyfin#18168), which is why 12.2 is the minimum.
   const graphicSub = clientGraphicSubs ? 'External' : 'Encode';
 
-  // Is the app running on the real TV (webOS)? There the media pipeline also decodes DTS, Dolby
-  // TrueHD/Atmos and MP2 (European DVB/TS content) → allow them in Direct Play so the server
+  // Is the app running on the real TV (webOS)? There the media pipeline also decodes DTS and
+  // MP2 (European DVB/TS content) → allow them in Direct Play so the server
   // does NOT transcode unnecessarily. In a desktop browser (dev) it stays with safely decodable
   // codecs (otherwise picture without sound). All additions are purely additive → they can only widen Direct Play.
-  const isWebOS = (typeof window !== 'undefined' && !!window.webOSSystem)
-               || (typeof navigator !== 'undefined' && /web0s|webos/i.test(navigator.userAgent || ''));
-  const tvAudio  = isWebOS ? ',dts,truehd,mp2' : '';
-  const baseAudio = `aac,mp3,ac3,eac3,flac,alac,opus,vorbis,pcm${tvAudio}`;
-  const tsAudio   = `aac,mp3,ac3,eac3${isWebOS ? ',dts,truehd,mp2' : ''}`;
+  const isWebOS = onWebOS();
+  // DTS only where the TV itself says it decodes it (§232, issue #46): LG left DTS out of its 2020–2022 sets and again
+  // out of the 2025 ones — a G5 played such a track without sound. Measured: the G5 says no, the B4 (2024) yes. A set
+  // that plays DTS but answers no gets the sound converted (it plays, the server works); claimed blindly, the failure
+  // was silence. No TrueHD and no ALAC: the B4 plays both in Matroska without sound, over its speakers and over a
+  // soundbar, TrueHD from a real Blu-ray track too (§233, a test file per format) — the server converts them.
+  const tvAudio  = isWebOS ? `${tvDecodes('dts') ? ',dts' : ''},mp2` : '';
+  const baseAudio = `aac,mp3,ac3,eac3,flac,opus,vorbis,pcm${tvAudio}`;
+  const tsAudio   = `aac,mp3,ac3,eac3${tvAudio}`;
 
   return {
     MaxStreamingBitrate: maxBitrate,
@@ -160,7 +179,7 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
 
     DirectPlayProfiles: [
       // Video — the B4 decodes H.264, HEVC (incl. HDR10/HLG/HDR10+/Dolby Vision),
-      // VP9 and AV1 in hardware. AC3/EAC3/FLAC/ALAC/PCM everywhere; DTS/TrueHD only on the TV.
+      // VP9 and AV1 in hardware. AC3/EAC3/FLAC/PCM everywhere; DTS/MP2 only on the TV.
       { Container: 'mp4,m4v,mov',     Type: 'Video', VideoCodec: 'h264,hevc,vp9,av1', AudioCodec: baseAudio },
       { Container: 'mkv',             Type: 'Video', VideoCodec: 'h264,hevc,vp9,av1', AudioCodec: baseAudio },
       { Container: 'ts,m2ts,mpegts',  Type: 'Video', VideoCodec: 'h264,hevc',        AudioCodec: tsAudio },
@@ -178,7 +197,10 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
         // transcode with its OWN HLS player (§191), and LG lists Dolby Digital (+) in .ts: there the server copies
         // DD/DD+ (Atmos in DD+ included) and turns everything else into Dolby Digital up to 5.1 — the first codec of
         // the list is its target, and Dolby Digital passes through any ARC soundbar (§192).
-        Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: isWebOS ? 'ac3,eac3,aac' : 'aac',
+        // Picture: an encode is H.264 (the first codec is the target), but on the TV an HEVC source is COPIED when only
+        // the sound needs converting (§232) — DTS on a set without DTS re-encoded the whole picture, 4K HDR tone-mapped
+        // to SDR. Jellyfin's own app lists hevc for TS on webOS too. A PC keeps H.264, as before.
+        Container: 'ts', Type: 'Video', VideoCodec: isWebOS ? 'h264,hevc' : 'h264', AudioCodec: isWebOS ? 'ac3,eac3,aac' : 'aac',
         Protocol: 'hls', Context: 'Streaming',
         MaxAudioChannels: isWebOS ? '6' : '2', MinSegments: 1,   // a number in the schema (MaxAudioChannels is a string there)
       },

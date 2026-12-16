@@ -541,6 +541,7 @@ export default {
     statusResolution: "Разрешение",
     statusUnknown: "Неизвестно",
     statusCodecsBrowser: "Кодеки (декодер браузера)",
+    statusCodecsAudio: "Звук (декодер браузера)",
     statusOnlyOnTv: "Доступно только на телевизоре",
 
     statusGroupApp: "Приложение и сервер",

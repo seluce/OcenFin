@@ -1061,11 +1061,10 @@ export function asNumber(v, fb, min = -Infinity, max = Infinity) {
   const n = typeof v === 'number' ? v : parseFloat(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fb;
 }
-// Interface size, in percent of the 20px TV baseline (CODE-HEALTH §94). Before 2026-11 it was
-// small/medium/large = 80/100/120 — a stored one keeps its size.
+// Interface size, in percent of the 20px TV baseline (CODE-HEALTH §94).
 export const UI_SIZES = [80, 90, 100, 110, 120];
 export function asUiSize(v) {
-  const n = ({ small: 80, medium: 100, large: 120 })[v] ?? Number(v);
+  const n = Number(v);
   return UI_SIZES.includes(n) ? n : 100;
 }
 // Home-screen rows in their default order (CODE-HEALTH §103). `displaySettings.homeOrder` holds a profile's
@@ -1085,10 +1084,9 @@ export function orderHomeRows(order) {
 // Seek steps in seconds (CODE-HEALTH §97): ◄ and the rewind button jump back, ► and the forward button ahead.
 export const SEEK_BACK_STEPS = [5, 10, 15, 30];
 export const SEEK_FORWARD_STEPS = [10, 15, 30, 60];
-// Subtitle size, in steps from normal: -2 … 2 (CODE-HEALTH §95; the Player maps a step to sizes). Before
-// 2026-11 it was small/normal/large — the outer steps and the middle, so a stored one keeps its size.
+// Subtitle size, in steps from normal: -2 … 2 (CODE-HEALTH §95; the Player maps a step to sizes).
 export function asSubSize(v) {
-  const n = ({ small: -2, normal: 0, large: 2 })[v] ?? Number(v);
+  const n = Number(v);
   return Number.isInteger(n) && n >= -2 && n <= 2 ? n : 0;
 }
 // Height of text subtitles: the bottom of the box in percent of the screen height (CODE-HEALTH §100) — lowest
@@ -1254,9 +1252,37 @@ export function getTvDeviceInfo() {
   });
 }
 
+// Sound codecs, asked of the device itself (2026-12-14, issue #46: an LG G5 from 2025 no longer
+// decodes DTS while the B4 from 2024 does — buildDeviceProfile() claims it for EVERY webOS device,
+// so the server sends such a track untouched and the TV plays picture without sound).
+// Several spellings per codec, because a device answers only some of them. AC3 and E-AC3 are the
+// control: every LG TV plays them, so a No on those two means the probe itself is worthless on this
+// firmware and the DTS answers say nothing either. The two `video/mp4` DTS spellings are the ones Jellyfin's own web
+// app asks on a TV (`canPlayDts()` in its browserDeviceProfile.js). Measured (§232): the G5 says no to every DTS
+// spelling, the B4 yes to `dtsc` and `dtse` (no to Jellyfin's two). TrueHD is not asked: the B4 answered no to both its
+// spellings and plays it without sound (§233) — buildDeviceProfile() claims it nowhere.
+const AUDIO_MIMES = {
+  ac3:    ['audio/mp4; codecs="ac-3"', 'audio/ac3'],
+  eac3:   ['audio/mp4; codecs="ec-3"', 'audio/eac3'],
+  dts:    ['audio/mp4; codecs="dtsc"', 'audio/mp4; codecs="dtse"', 'audio/mp4; codecs="dtsh"', 'audio/vnd.dts', 'audio/vnd.dts.hd', 'video/mp4; codecs="dts-"', 'video/mp4; codecs="dts+"'],
+};
+let probeVideo = null;
+const canPlay = (mime) => {
+  try { return (probeVideo ||= document.createElement('video')).canPlayType(mime) || ''; } catch { return ''; }
+};
+// Does the device's own player say it decodes this sound (a key of AUDIO_MIMES)? buildDeviceProfile() asks it at every
+// start — never once for the whole run, since whether a soundbar on eARC changes the answer is not known (§232).
+export function tvDecodes(key) {
+  if (typeof document === 'undefined') return false;
+  return (AUDIO_MIMES[key] || []).some(m => /^(probably|maybe)$/.test(canPlay(m)));
+}
+
 // Codec probe via the browser pipeline (canPlayType / MediaSource). NOTE: reflects the
 // browser decoder, NOT necessarily the TV hardware. Hence
 // labeled "browser decoder" in the UI. true = playable according to the browser.
+// Sound goes through canPlayType ONLY — never MediaSource: MSE answers for hls.js' pipeline, and
+// what that can or cannot do says nothing about the TV (§191), which plays a file through its own
+// decoder. The raw answers go into the log, so a report can show what the TV really said.
 export function probeBrowserCodecs() {
   if (typeof document === 'undefined') return {};
   const v = document.createElement('video');
@@ -1267,12 +1293,25 @@ export function probeBrowserCodecs() {
       return c === 'probably' || c === 'maybe' || m;
     } catch { return false; }
   };
-  return {
+  const raw = [];
+  const okAudio = (mimes) => {
+    let any = false;
+    for (const mime of mimes) {
+      const c = canPlay(mime);
+      raw.push(`${mime.match(/codecs="([^"]+)"/)?.[1] || mime.replace(/^audio\//, '')}=${c || 'no'}`);
+      if (c === 'probably' || c === 'maybe') any = true;
+    }
+    return any;
+  };
+  const out = {
     h264: ok('video/mp4; codecs="avc1.640028"'),
     hevc: ok('video/mp4; codecs="hev1.1.6.L153.B0"') || ok('video/mp4; codecs="hvc1.1.6.L153.B0"'),
     vp9:  ok('video/mp4; codecs="vp09.00.10.08"')    || ok('video/webm; codecs="vp9"'),
     av1:  ok('video/mp4; codecs="av01.0.08M.08"')    || ok('video/webm; codecs="av01.0.08M.08"'),
   };
+  for (const key of Object.keys(AUDIO_MIMES)) out[key] = okAudio(AUDIO_MIMES[key]);
+  dlog('[Codecs] sound probe:', raw.join(' '));   // short — the QR code holds only the last ~1200 characters (§72)
+  return out;
 }
 
 // --- BlurHash: modern "blur-up" placeholders for images ----------------------------------------

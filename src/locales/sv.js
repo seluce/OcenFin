@@ -541,6 +541,7 @@ export default {
     statusResolution: "Upplösning",
     statusUnknown: "Okänd",
     statusCodecsBrowser: "Codecs (webbläsarens avkodare)",
+    statusCodecsAudio: "Ljud (webbläsarens avkodare)",
     statusOnlyOnTv: "Bara tillgängligt på tv:n",
 
     statusGroupApp: "App och server",

@@ -541,6 +541,7 @@ export default {
     statusResolution: "Resoluutio",
     statusUnknown: "Tuntematon",
     statusCodecsBrowser: "Koodekit (selaimen dekooderi)",
+    statusCodecsAudio: "Ääni (selaimen dekooderi)",
     statusOnlyOnTv: "Saatavilla vain televisiossa",
 
     statusGroupApp: "Sovellus ja palvelin",

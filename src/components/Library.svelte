@@ -551,8 +551,7 @@
     const f = saved && typeof saved === 'object' ? saved : {};
     activeFilters = { isFavorite: !!f.isFavorite, isPlayed: !!f.isPlayed, isNotPlayed: !!f.isNotPlayed && !f.isPlayed };
     selectedGenres        = strings(f.genres);
-    // `fsk`: the fixed chips before §144 ('12') — kept as the very string they sent.
-    selectedRatings       = [...new Set([...strings(f.ratings), ...strings(f.fsk).filter(v => /^\d{1,2}$/.test(v)).map(v => `FSK ${v}`)])];
+    selectedRatings       = [...new Set(strings(f.ratings))];
     selectedAudioLangs    = strings(f.audio);
     selectedSubtitleLangs = strings(f.subtitle);
     selectedDecades       = [...new Set((Array.isArray(f.decades) ? f.decades : []).filter(d => Number.isInteger(d) && d % 10 === 0 && d > 1800 && d < 2200))];
