@@ -138,9 +138,9 @@ const onWebOS = () => (typeof window !== 'undefined' && !!window.webOSSystem)
 //  • Direct Play broadly allowed: the B4 decodes HEVC, VP9, AV1, H.264 natively.
 //  • Hi10P (10-bit H.264) is blocked via a CodecProfile → the server transcodes.
 //    (Practically no hardware can decode 10-bit H.264, not even high-end TVs.)
-//  • DTS / TrueHD / MP2 in Direct Play only on real webOS: a desktop browser would play the
+//  • DTS / MP2 in Direct Play only on real webOS: a desktop browser would play the
 //    video without sound, so there the server transcodes the audio (light, audio only). DTS only where the TV says
-//    it decodes it (§232).
+//    it decodes it (§232). TrueHD and ALAC nowhere: the B4 plays both without sound (§233).
 //  • Transcode target: HLS (TS/H.264) — the B4 plays it with its own HLS player, a PC through hls.js. Sound: on the
 //    TV Dolby Digital up to 5.1 (DD/DD+ copied), on a PC AAC stereo. On the TV an HEVC picture is copied when only
 //    the sound needs converting.
@@ -158,17 +158,17 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
   // (jellyfin#18168), which is why 12.2 is the minimum.
   const graphicSub = clientGraphicSubs ? 'External' : 'Encode';
 
-  // Is the app running on the real TV (webOS)? There the media pipeline also decodes DTS, Dolby
-  // TrueHD/Atmos and MP2 (European DVB/TS content) → allow them in Direct Play so the server
+  // Is the app running on the real TV (webOS)? There the media pipeline also decodes DTS and
+  // MP2 (European DVB/TS content) → allow them in Direct Play so the server
   // does NOT transcode unnecessarily. In a desktop browser (dev) it stays with safely decodable
   // codecs (otherwise picture without sound). All additions are purely additive → they can only widen Direct Play.
   const isWebOS = onWebOS();
   // DTS only where the TV itself says it decodes it (§232, issue #46): LG left DTS out of its 2020–2022 sets and again
   // out of the 2025 ones — a G5 played such a track without sound. Measured: the G5 says no, the B4 (2024) yes. A set
   // that plays DTS but answers no gets the sound converted (it plays, the server works); claimed blindly, the failure
-  // was silence. TrueHD is not asked — the B4 answers no (whether it plays it at all: §233).
-  // No ALAC: the B4 plays it in Matroska without sound (§233, a test file per format) — the server converts it.
-  const tvAudio  = isWebOS ? `${tvDecodes('dts') ? ',dts' : ''},truehd,mp2` : '';
+  // was silence. No TrueHD and no ALAC: the B4 plays both in Matroska without sound, over its speakers and over a
+  // soundbar, TrueHD from a real Blu-ray track too (§233, a test file per format) — the server converts them.
+  const tvAudio  = isWebOS ? `${tvDecodes('dts') ? ',dts' : ''},mp2` : '';
   const baseAudio = `aac,mp3,ac3,eac3,flac,opus,vorbis,pcm${tvAudio}`;
   const tsAudio   = `aac,mp3,ac3,eac3${tvAudio}`;
 
@@ -179,7 +179,7 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
 
     DirectPlayProfiles: [
       // Video — the B4 decodes H.264, HEVC (incl. HDR10/HLG/HDR10+/Dolby Vision),
-      // VP9 and AV1 in hardware. AC3/EAC3/FLAC/ALAC/PCM everywhere; DTS/TrueHD only on the TV.
+      // VP9 and AV1 in hardware. AC3/EAC3/FLAC/PCM everywhere; DTS/MP2 only on the TV.
       { Container: 'mp4,m4v,mov',     Type: 'Video', VideoCodec: 'h264,hevc,vp9,av1', AudioCodec: baseAudio },
       { Container: 'mkv',             Type: 'Video', VideoCodec: 'h264,hevc,vp9,av1', AudioCodec: baseAudio },
       { Container: 'ts,m2ts,mpegts',  Type: 'Video', VideoCodec: 'h264,hevc',        AudioCodec: tsAudio },

@@ -19,7 +19,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **Sound for DTS films on newer LG TVs.** OcenFin now asks the TV whether it plays DTS, so on TVs without it, such as
   the 2025 models, the server converts the sound instead of sending a track the TV plays silently.
-- **Sound for Apple Lossless (ALAC) tracks.** The TV plays them without sound, so the server now converts them.
+- **Sound for Dolby TrueHD and Apple Lossless (ALAC) tracks.** The TV plays them without sound, so the server now
+  converts them.
 - **Server version on the status page.** It now shows after the automatic sign-in at start too, not only after choosing
   a profile.
 

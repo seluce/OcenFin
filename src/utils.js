@@ -1262,7 +1262,7 @@ export function getTvDeviceInfo() {
 // firmware and the DTS answers say nothing either. The two `video/mp4` DTS spellings are the ones Jellyfin's own web
 // app asks on a TV (`canPlayDts()` in its browserDeviceProfile.js). Measured (§232): the G5 says no to every DTS
 // spelling, the B4 yes to `dtsc` and `dtse` (no to Jellyfin's two). TrueHD is not asked: the B4 answered no to both its
-// spellings and plays it — buildDeviceProfile() keeps claiming it on webOS.
+// spellings and plays it without sound (§233) — buildDeviceProfile() claims it nowhere.
 const AUDIO_MIMES = {
   ac3:    ['audio/mp4; codecs="ac-3"', 'audio/ac3'],
   eac3:   ['audio/mp4; codecs="ec-3"', 'audio/eac3'],
