@@ -26,6 +26,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Server version on the status page.** It now shows after the automatic sign-in at start too, not only after choosing
   a profile.
 
+### Internal
+
+- **Updated libraries.** Svelte 5.61.1 and Vite 8.4.4 bring bug fixes, among them one that could leave a list on screen
+  stale after an item was removed; nothing changes on screen.
+
 ## 2026.12.11
 
 ### Changed
