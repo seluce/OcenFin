@@ -589,6 +589,8 @@
   // Cast: actors (max. 20) from the People data, ONE card per person. Jellyfin lists a person once per role — a voice
   // actor with three characters, as anime metadata names each one — and the row is keyed by Id: the repeated Id threw
   // each_key_duplicate and the page never finished loading (CODE-HEALTH §131). The roles go onto the one card.
+  // The directors go in front (§237), three at most, captioned "Director" — the line above the plot names them, but only
+  // a card leads to their other work. One who also acts keeps ONE card (the row is keyed by Id), with both captions.
   let castMembers = $derived.by(() => {
     const byId = new Map();
     for (const p of fullItem?.People || []) {
@@ -597,7 +599,14 @@
       if (!seen) byId.set(p.Id, { ...p });
       else if (p.Role && !(seen.Role || '').split(' / ').includes(p.Role)) seen.Role = seen.Role ? `${seen.Role} / ${p.Role}` : p.Role;
     }
-    return [...byId.values()].slice(0, 20);
+    const directed = new Map();
+    for (const p of fullItem?.People || []) {
+      if (p.Type !== 'Director' || !p.Id || directed.has(p.Id) || directed.size >= 3) continue;
+      const acts = byId.get(p.Id);
+      byId.delete(p.Id);
+      directed.set(p.Id, { ...p, Role: [i18n.t.director, acts?.Role].filter(Boolean).join(' · ') });
+    }
+    return [...directed.values(), ...[...byId.values()].slice(0, 20)];
   });
 
   // An episode's place and air date, in place of the year at the start of the meta line (TitleMeta, CODE-HEALTH §136):
@@ -1646,7 +1655,8 @@
       <!-- CAST (tappable → the person's filmography) — belongs to the title, so above Similar -->
       {#if castMembers.length > 0}
         <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-cast">
-          <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.cast}</h2>
+          <!-- With a director in it the row is Jellyfin's "Cast & Crew" (§237) — over one director alone "Cast" read wrong -->
+          <h2 class="text-3xl font-bold text-white mb-6">{castMembers[0].Type === 'Director' ? i18n.t.castCrew : i18n.t.cast}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each castMembers as person (person.Id)}
               <PersonCard {person} onclick={() => onOpenPerson?.(person)} caption={person.Role} class="shrink-0 w-36 scroll-m-4" />

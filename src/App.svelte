@@ -261,7 +261,7 @@
   // existing profiles (their stored prefs are spread over the OTHER copy) — that paste-twice trap
   // fired once already (theme music). Functions, not shared literals: navOrder/navHidden/navIcons
   // must be fresh references on every call.
-  const defaultDisplaySettings = () => ({ clock: true, hero: true, episodeCount: true, letterBar: true, libraries: true, history: true, nextUp: true, nextUpRewatch: false, watchlist: true, recommendations: true, latest: true, collections: true, sharedSuggestions: true, backdropPreview: true, infoPreview: true, dashboardBackdrop: true, spoilerProtection: true, detailsBackdrop: true, detailsLogo: false, showChapters: true, clockFormat: 'auto', uiSize: 100, theme: 'blue', uiFont: 'system', showLogo: true, recommendationRows: 1, homeOrder: [], seekBack: 10, seekForward: 30, navOrder: [], navHidden: [], navIcons: {} });
+  const defaultDisplaySettings = () => ({ clock: true, hero: true, episodeCount: true, letterBar: true, libraries: true, history: true, nextUp: true, nextUpRewatch: false, homePlayDirect: true, watchlist: true, recommendations: true, latest: true, collections: true, sharedSuggestions: true, backdropPreview: true, infoPreview: true, dashboardBackdrop: true, spoilerProtection: true, detailsBackdrop: true, detailsLogo: false, showChapters: true, clockFormat: 'auto', uiSize: 100, theme: 'blue', uiFont: 'system', showLogo: true, recommendationRows: 1, homeOrder: [], seekBack: 10, seekForward: 30, navOrder: [], navHidden: [], navIcons: {} });
   const defaultPlaybackPrefs   = () => ({ audioLanguage: 'default', subtitleLanguage: 'default', subtitleSmart: false, rememberAudioTrack: true, rememberSubtitleTrack: true, autoSkipIntro: false, autoSkipRecap: false, autoSkipCredits: false, subtitleSize: 0, subtitlePosition: 7, subtitleColor: 'white', subtitleEdge: 'shadow', subtitleBackground: 'none', subtitleFont: 'system', subtitleHdrDim: 100, autoPlayNext: true, resumeRewind: true, burnSubtitles: false, pgsRendering: true, assRendering: true, stillWatching: true, stillWatchingEpisodes: 3, showPlaybackInfo: false, sleepButton: false, trickplay: true, themeMusic: false, themeMusicScope: 'both', themeMusicVolume: 40, remoteDigitSeek: true, remoteChannelZap: true, remoteColorRed: 'off', remoteColorGreen: 'off', remoteColorYellow: 'off', remoteColorBlue: 'off' });
   let displaySettings = $state(defaultDisplaySettings());
 
@@ -2413,6 +2413,10 @@
       libraryRef.removeItem(contextItem.Id);
     }
   }
+  // The home screen's direct start (§237) has no title page that fetches the Player chunk ahead (showItemDetails): the
+  // first such card focused by a key press does. Not the start focus — a cold start fetches no Player (§186), and
+  // before any key press `hasBeenActive` is false (the pointer's mere movement activates nothing either).
+  const warmPlayer = () => { if (navigator.userActivation?.hasBeenActive !== false) lazyPlayer(); };
   // Play a card's title straight away — the home screen banner's Play and a card menu's Play/Resume.
   // A series or season plays its next episode (playableFor, the details page's rule). The way back
   // is the card, set up like a trip into Details from it: after the player comes the title page of
@@ -2917,6 +2921,8 @@
             showHistory={displaySettings.history}
             showNextUp={displaySettings.nextUp}
             nextUpRewatch={displaySettings.nextUpRewatch}
+            playDirect={displaySettings.homePlayDirect}
+            onWarmPlayer={warmPlayer}
             showWatchlist={displaySettings.watchlist}
             showRecommendations={displaySettings.recommendations}
             recommendationRows={displaySettings.recommendationRows}

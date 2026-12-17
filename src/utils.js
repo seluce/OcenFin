@@ -196,6 +196,36 @@ export function isSpoiler(ep, on) {
     && !(ep.UserData?.PlaybackPositionTicks > 0) && !ep.UserData?.IsFavorite;
 }
 
+// "New" on a card of Next Up (§237): the episode came into the LIBRARY in the last seven days and is not started. By
+// DateCreated, not PremiereDate — an episode added months after it aired is new to this library. Only that row asks
+// the server for the field (askNextUp); without it there is no label.
+const NEW_FOR = 7 * 864e5;
+export function isNewEpisode(ep, now = Date.now()) {
+  if (ep?.Type !== 'Episode' || !ep.DateCreated || ep.UserData?.Played || ep.UserData?.PlaybackPositionTicks > 0) return false;
+  const t = Date.parse(ep.DateCreated);
+  return t > 0 && now - t < NEW_FOR;
+}
+
+// How well a name matches a search term (§237): 0 the same, 1 it starts with it, 2 a word in it does, 3 it holds it
+// somewhere, 4 not at all (the server found the title by another field). Without accents and case: "uber" finds "Über".
+const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+export function matchRank(name, term) {
+  const n = fold(name), t = fold(term);
+  if (!t || !n) return 4;
+  if (n === t) return 0;
+  if (n.startsWith(t)) return 1;
+  const at = n.indexOf(t);
+  if (at < 0) return 4;
+  for (let i = at; i >= 0; i = n.indexOf(t, i + 1)) if (!/[\p{L}\p{N}]/u.test(n[i - 1])) return 2;
+  return 3;
+}
+// The search's rows in order of their best hit (§237), ties in the order given — `rows` = [{ key, names }], the
+// default order first to last. A row without names keeps its place among the ties of rank 4 (it is not shown anyway).
+export function rankRows(rows, term) {
+  const best = rows.map((r, i) => ({ key: r.key, i, rank: Math.min(4, ...r.names.map(n => matchRank(n, term))) }));
+  return best.sort((a, b) => a.rank - b.rank || a.i - b.i).map(r => r.key);
+}
+
 // Svelte attachment (factory): focuses the element on mount (for webOS D-pad navigation)
 export function focusOnMount(enabled = true) {
   return (node) => { if (enabled) node.focus(); };

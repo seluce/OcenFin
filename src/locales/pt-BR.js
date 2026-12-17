@@ -77,6 +77,8 @@ export default {
     subtitleApplying: "Baixado — adicionando ao título…",
     subtitleAddedLater: "Salvo. Vai aparecer aqui assim que o servidor ler o arquivo.",
     directedBy: "Direção: {names}",
+    director: "Direção",
+    castCrew: "Elenco e equipe",
 
     // Player
     nowPlaying: "Reproduzindo",
@@ -94,6 +96,8 @@ export default {
     seekBack: "Voltar",
     nextUpRewatch: "Séries que você assiste de novo",
     nextUpRewatchDesc: "“A seguir” mostra o próximo episódio também quando você assiste de novo a uma série que já terminou.",
+    homePlayDirect: "Reproduzir na hora",
+    homePlayDirectDesc: "OK em um cartão de “Continuar assistindo” ou “A seguir” inicia a reprodução. Mantenha OK pressionado para abrir o menu, onde também estão os detalhes.",
     resumeRewind: "Voltar ao retomar",
     resumeRewindDesc: "Começa 10 segundos antes do ponto em que você parou.",
     navEditHint: "OK para pegar uma entrada, ▲▼ para movê-la, OK para soltá-la. As entradas ocultas não aparecem na barra lateral.",

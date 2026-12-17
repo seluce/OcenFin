@@ -1196,6 +1196,9 @@
             {/each}
           </div>
 
+          <!-- OK on Continue watching / Next up plays (§237) — Continue watching is always there, so always shown -->
+          {@render switchRow(i18n.t.homePlayDirect, i18n.t.homePlayDirectDesc, displaySettings.homePlayDirect, () => toggleDisplay('homePlayDirect'), 'border-t border-gray-700/50')}
+
           <!-- Next Up with finished series watched again (§206) — only with that row, like the number below -->
           {#if displaySettings.nextUp}
             {@render switchRow(i18n.t.nextUpRewatch, i18n.t.nextUpRewatchDesc, displaySettings.nextUpRewatch, () => toggleDisplay('nextUpRewatch'), 'border-t border-gray-700/50')}

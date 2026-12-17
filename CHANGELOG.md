@@ -11,6 +11,17 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   seasons and episodes during an episode; choose one and it plays, while the episode on screen keeps running until then.
 - **The plot when you pause.** After a few seconds of pause the picture dims a little and the episode's or film's plot
   appears under its title, until playback goes on.
+- **"New" in Next Up.** An episode that reached your library in the last seven days and is not started yet says so on
+  its card.
+- **Directors on the title page.** Up to three directors now stand at the front of the cast row, so their other work is
+  one press away.
+
+### Changed
+
+- **Continue Watching and Next Up play straight away.** OK on one of their cards now starts playback; holding OK opens
+  the menu with the details. This is on for every profile and can be switched off under Settings → Content → Home screen.
+- **Search shows the best match first.** The row whose title matches what you typed most closely now comes first, for
+  example a person whose name you typed before films that only contain it.
 
 ## 2026.12.16
 

@@ -36,9 +36,9 @@ OcenFin plays your movies and shows as they are: Direct Play with Dolby Vision a
 
 **Finding something to watch**
 
-- A home screen with Continue Watching, Next Up, recent additions, “Because you watched …”, collections and your watchlist, in the order you choose.
+- A home screen with Continue Watching, Next Up, recent additions, “Because you watched …”, collections and your watchlist, in the order you choose; Continue Watching and Next Up start playing with one press.
 - Libraries with an A–Z jump, filters for genre and audio or subtitle language, sorting and “Surprise me”; stop on a poster for a moment and its rating and plot appear beside it.
-- Search across titles, collections and people; title pages with cast, similar titles and the collections a title belongs to.
+- Search across titles, collections and people, best match first; title pages with directors and cast, similar titles and the collections a title belongs to.
 - Spoiler protection blurs the pictures of episodes you have not seen yet.
 
 **Made for the TV**
