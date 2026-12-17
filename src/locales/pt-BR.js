@@ -79,6 +79,7 @@ export default {
     directedBy: "Direção: {names}",
 
     // Player
+    nowPlaying: "Reproduzindo",
     nextEpisode: "Próximo episódio",
     nextFilm: "Próximo filme",
     playbackErrorHint: "Não foi possível reproduzir este título. Pode ser um formato não suportado ou um problema de conexão.",

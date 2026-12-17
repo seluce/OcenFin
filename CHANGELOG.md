@@ -3,6 +3,15 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## Unreleased
+
+### Added
+
+- **Episode list in the player.** A new button beside the heart, or a colour button if you set one, shows the series'
+  seasons and episodes during an episode; choose one and it plays, while the episode on screen keeps running until then.
+- **The plot when you pause.** After a few seconds of pause the picture dims a little and the episode's or film's plot
+  appears under its title, until playback goes on.
+
 ## 2026.12.16
 
 ### Added

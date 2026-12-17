@@ -3095,6 +3095,7 @@
           onPrev={(episode) => handlePrevEpisode(episode)}
           onSyncplay={openSyncPlay}
           onFinished={onPlayerFinished}
+          spoilerProtection={displaySettings.spoilerProtection}
         />
         {/await}
         </ViewBoundary>

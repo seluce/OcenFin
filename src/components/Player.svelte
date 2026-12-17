@@ -1,6 +1,6 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
@@ -9,6 +9,10 @@
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
+  import EpisodeCard from './EpisodeCard.svelte';
+  import SeasonChips from './SeasonChips.svelte';
+  import { cardSteps } from '../cardsteps.svelte.js';
+  import { lookahead } from '../lookahead.js';
   import { diagVideoFrames } from '../diag.js';
 
   let {
@@ -33,6 +37,7 @@
     queueNext = null,     // next queue element (null = end of queue → normal end of playback)
     queuePrev = null,     // previous queue element
     remoteCommand = null, // admin remote control (dashboard) (from App)
+    spoilerProtection = false, // the episode list blurs what was not started yet, as the title page does
     onExit, onPrev, onNext, onSyncplay, onLibChanged,   // callback props (instead of events)
     onPlayState,          // reports the playback status to App (for the screensaver: paused → allowed)
     onFinished,           // (item) — watched to the end, after the Stopped report (a shared profile's members, §208)
@@ -564,6 +569,22 @@
 
   // --- Playback info overlay (opt-in via playbackPrefs.showPlaybackInfo) ----------------------
   let showInfoOverlay = $state(false);
+  // ── The plot while paused (2026-12-17) ──
+  // Paused for PLOT_AFTER, the picture darkens a little and the title's plot stands under the HUD's title — what the
+  // episode was about, for whoever comes back to the sofa. From the Player's one /Items/{id} answer (fetchFullItem), no
+  // request of its own. Gone as playback goes on, and never beside something else that speaks: an error, "still
+  // watching?", a panel, the playback info (its place), a picker, the SyncPlay dialog, a seek or a spinner. A key press
+  // that changes none of that leaves it standing. No setting.
+  const PLOT_AFTER = 4000;
+  let plotText  = $state('');
+  let plotShown = $state(false);
+  let plotWanted = $derived(!!plotText && !isPlaying && !isBuffering && !isSeeking && !playbackError && !showStillWatching
+    && !showEpisodes && !showSettings && !showInfoOverlay && !pickerMode && !syncPlayOpen && duration > 0 && currentTime < duration - 1);
+  $effect(() => {
+    if (!plotWanted) { plotShown = false; return; }
+    const t = setTimeout(() => { plotShown = true; }, PLOT_AFTER);
+    return () => clearTimeout(t);
+  });
   let hudTopH         = $state(0);   // the HUD's title row — the info overlay stands below it
   let infoInterval    = null;
   let liveStats       = $state({ bufferAhead: 0, dropped: 0, total: 0, width: 0, height: 0 });
@@ -1316,7 +1337,7 @@
     if (seg !== skipRound || t < untrack(() => skipFrom)) { skipRound = seg; skipFrom = t; }
   });
   let skipPrompting = $derived(!!skipSegment && currentTime < skipFrom + SKIP_PROMPT_FOR);
-  let activeSkip = $derived(skipPrompting || showControls ? skipSegment : null);
+  let activeSkip = $derived(!showEpisodes && (skipPrompting || showControls) ? skipSegment : null);
   // Focus only when it ASKS — brought back by the HUD it waits to be chosen. Read untracked: an attachment re-runs on
   // what it reads, and re-running it would focus again (CLAUDE.md, {@attach}).
   function focusSkipPrompt(node) { if (untrack(() => skipPrompting)) node.focus(); }
@@ -1365,7 +1386,7 @@
     showSkipCredits || (duration - currentTime) <= OUTRO_FALLBACK
   ));
   // Exactly then ONE outro decision prompt is visible (timer OR manual) → trap focus there.
-  let outroPromptShowing = $derived(!showStillWatching && !!upNext && (nextCountdown !== null || (outroPromptActive && !outroDismissed)));
+  let outroPromptShowing = $derived(!showStillWatching && !showEpisodes && !!upNext && (nextCountdown !== null || (outroPromptActive && !outroDismissed)));
   // An interactive overlay is open → OK should trigger its focused button, not pause. A dismissed prompt is none: the
   // credits kept OK, ▲ and ▼ dead until their end (§207). Nor is the skip prompt the HUD brought back (§230): it is one
   // of the HUD's buttons then, and keys keep the HUD up as on any other.
@@ -1373,7 +1394,7 @@
   // !showStillWatching is essential: when the countdown expires it sets nextCountdown back to null,
   // which would re-trigger this effect and restart the countdown behind the open prompt.
   $effect(() => { if (playbackPrefs.autoPlayNext && !stopAfterThis && nextEpisode && !playbackPrefs.autoSkipCredits
-         && nearEnd && nextCountdown === null && !countdownDismissed && !showStillWatching) {
+         && nearEnd && nextCountdown === null && !countdownDismissed && !showStillWatching && !showEpisodes) {
     startCountdown();
   } });
   // Seeking out of the end region has to cancel a running countdown. The countdown is imperative
@@ -1453,6 +1474,8 @@
     resetControlsTimeout();
   }
   function onVideoEnded() {
+    // The episode list is open: stay on the last frame — closing it comes back here (closeEpisodes).
+    if (showEpisodes) return;
     // "Only this episode": at the end do NOT advance, but close the Player
     // (back to the just-watched episode) — the actual sleep behavior.
     if (stopAfterThis) { onExit?.(); return; }
@@ -1501,7 +1524,7 @@
     recapAutoSkipped = true;
     skipRecap();
   } });
-  $effect(() => { if (playbackPrefs.autoSkipCredits && !stopAfterThis && showSkipCredits && !creditsAutoSkipped && nextEpisode && !showStillWatching) {
+  $effect(() => { if (playbackPrefs.autoSkipCredits && !stopAfterThis && showSkipCredits && !creditsAutoSkipped && nextEpisode && !showStillWatching && !showEpisodes) {
     creditsAutoSkipped = true;
     prefetchNextEpisode();   // this path bypasses the countdown → the fetch runs parallel to the Player remount
     goToNextEpisode();
@@ -1719,6 +1742,7 @@
   async function fetchMediaSources() {
     try {
       const data = await fetchFullItem();
+      plotText = data?.Overview || item.Overview || '';
       if (data) {
         chapters = data.Chapters || [];
         // Track list only for the selection UI (audio/subtitle). The actual
@@ -2102,7 +2126,7 @@
     showControls = true;
     if (controlsTimeout) clearTimeout(controlsTimeout);
     controlsTimeout = setTimeout(() => {
-      if (isPlaying && !showSettings) showControls = false;
+      if (isPlaying && !showSettings && !showEpisodes) showControls = false;
     }, 3500);
   }
 
@@ -2211,6 +2235,7 @@
     }
     showSettings = !showSettings;
     if (showSettings) {
+      showEpisodes = false;   // one panel at a time (a pointer can click the HUD's audio button past the list)
       if (controlsTimeout) clearTimeout(controlsTimeout);
       await tick();
       focusPanelTrack();
@@ -2239,6 +2264,104 @@
   function focusPanelTrack() {
     (settingsPanel?.querySelector('[data-selected]') || settingsPanel?.querySelector('button'))?.focus();
   }
+
+  // ── Episode list (2026-12-17) ─────────────────────────────────────────────────────────
+  // Another episode of the series without leaving the film: a panel over the bar with the seasons as chips and the
+  // season's episodes as the title page's cards. It reads seriesEpisodes, which every episode start asks for anyway
+  // (next/previous, "Episode X of Y") — no request of its own, and no plot (the list carries none, on purpose: it is
+  // the whole series). Opens on the running episode; OK on another hands over as ►| does (goToNextEpisode, with all its
+  // guards), OK on the running one closes. While it is open nothing moves on by itself and no prompt takes the focus:
+  // countdown, outro card, credits auto-skip and the skip prompt wait (their conditions read showEpisodes), and an end
+  // of the episode meanwhile is handled when it closes (onVideoEnded). Not with a "play all" queue (its order counts)
+  // or a film. Back, the colour key that opened it and the HUD's button close it; focus goes back where it came from.
+  let showEpisodes = $state(false);
+  let episodesPanel = $state();
+  let episodesRow   = $state();
+  let listSeason    = $state(null);   // the season the list shows (its key in listSeasons)
+  let hudBottomH    = $state(0);      // the HUD's bar and time line — the list stands above them
+  const listSteps = cardSteps();      // a long season goes up in steps, as the person page's grid
+  let canListEpisodes = $derived(item?.Type === 'Episode' && !queueActive && seriesEpisodes.length > 1);
+  // The series' seasons in the server's order, each with its episodes. An episode without a season (a series kept
+  // without season folders) makes one group; a missing season name — Jellyfin sends one — falls back to its number.
+  let listSeasons = $derived.by(() => {
+    const out = [], byKey = new Map();
+    for (const ep of seriesEpisodes) {
+      const key = ep.SeasonId || `n${ep.ParentIndexNumber ?? ''}`;
+      let s = byKey.get(key);
+      if (!s) {
+        s = { Id: key, Name: ep.SeasonName || (ep.ParentIndexNumber != null ? `S${ep.ParentIndexNumber}` : i18n.t.episodes), items: [] };
+        byKey.set(key, s); out.push(s);
+      }
+      s.items.push(ep);
+    }
+    for (const s of out) s.watched = s.items.every(e => e.UserData?.Played);
+    return out;
+  });
+  let listItems = $derived(listSeasons.find(s => s.Id === listSeason)?.items || []);
+  $effect(() => { if (showEpisodes) listSteps.grow(() => listItems.length); });
+  const seasonKeyOf = (ep) => ep?.SeasonId || `n${ep?.ParentIndexNumber ?? ''}`;
+
+  async function openEpisodes() {
+    if (!canListEpisodes || showEpisodes) return;
+    if (showSettings) { showSettings = false; }   // one panel at a time; its opener becomes the list's
+    else {
+      const el = document.activeElement;
+      controlOpener = el instanceof HTMLElement && el !== playerContainer && el !== document.body ? el : null;
+    }
+    if (nextCountdown !== null) cancelCountdown();   // taking the list is taking over, as Back on the countdown
+    const own = seriesEpisodes.find(e => e.Id === item.Id);
+    listSeason = seasonKeyOf(own || seriesEpisodes[0]);
+    listSteps.reset();
+    resetControlsTimeout();
+    if (controlsTimeout) clearTimeout(controlsTimeout);
+    showEpisodes = true;
+    await tick();
+    focusListCard(item.Id);
+  }
+  async function closeEpisodes() {
+    if (!showEpisodes) return;
+    showEpisodes = false;
+    resetControlsTimeout();
+    await tick();
+    // A prompt that waited for the list takes the focus itself (focusOnMount); the end that came meanwhile goes on now.
+    if (videoElement?.ended) { onVideoEnded(); return; }
+    if (!outroPromptShowing && !skipPrompting) restoreControlFocus();
+    controlOpener = null;
+  }
+  // The card of `id` in the list — built first if the season is long — scrolled to the middle of the row by hand:
+  // scrollIntoView could move the Player's own box (overflow-hidden, but scrollable by script). Else the first card.
+  function focusListCard(id) {
+    const i = listItems.findIndex(e => e.Id === id);
+    listSteps.reach(i);
+    tick().then(() => {
+      const card = (i >= 0 && episodesRow?.querySelector(`[data-item-id="${CSS.escape(id)}"]`))
+        || episodesRow?.querySelector('[data-item-id]');
+      if (!card) return;
+      card.focus({ preventScroll: true });
+      episodesRow.scrollLeft = Math.max(0, card.offsetLeft - (episodesRow.clientWidth - card.offsetWidth) / 2);
+    });
+  }
+  function pickListSeason(key) {
+    listSeason = key;
+    listSteps.reset();
+    if (episodesRow) episodesRow.scrollLeft = 0;
+  }
+  function pickEpisode(ep) {
+    if (ep.Id === item.Id) { closeEpisodes(); return; }
+    goToNextEpisode(true, ep);
+  }
+  // ▲▼ inside the list: from the episodes to the chip of the season shown, from a chip to the running episode (else
+  // the first one). Geometry would pick the chip nearest the card — another season, picked a moment later.
+  function episodesArrow(key) {
+    const a = document.activeElement;
+    if (key === 'ArrowUp' && a?.closest('[data-item-id]') && episodesRow?.contains(a)) {
+      episodesPanel?.querySelector('[data-season-id][aria-pressed="true"]')?.focus();
+    } else if (key === 'ArrowDown' && a?.hasAttribute('data-season-id')) {
+      focusListCard(item.Id);
+    }
+  }
+  // An error ends the list: the error's own buttons take over.
+  $effect(() => { if (playbackError && showEpisodes) showEpisodes = false; });
 
   // ── Colour buttons ────────────────────────────────────────────────────────────────────
   // webOS delivers the four colour keys as the CEA-2014 codes (VK_RED … VK_BLUE). They are the
@@ -2280,6 +2403,7 @@
         return true;
       case 'subtitleMenu':
       case 'audioMenu':      openSettings(REMOTE_MENU_TABS[action]); return true;
+      case 'episodeList':    if (!canListEpisodes) return false; openEpisodes(); return true;
       case 'audioNext':      return nextTrack('audio');
       case 'subtitleNext':   return nextTrack('subtitle');
       // Identical to the channel rocker, including the handingOff flag the prev path needs.
@@ -2375,8 +2499,26 @@
       // (arrows navigate its list, OK activates an entry, Back closes).
       const tab = REMOTE_MENU_TABS[playbackPrefs[remoteColorPref(e)]];
       if (tab) { e.preventDefault(); e.stopPropagation(); openSettings(tab); }
+      else if (playbackPrefs[remoteColorPref(e)] === 'episodeList' && canListEpisodes) { e.preventDefault(); e.stopPropagation(); openEpisodes(); }
       // ► and ❚❚ act as the HUD's button would; the panel keeps the rest
       else if (media === 'play' || media === 'pause' || media === 'playpause') { e.preventDefault(); e.stopPropagation(); playKey(media); }
+      return;
+    }
+    // The episode list owns the keys as the track panel does: Back and its colour key close it, a menu key switches to
+    // the track panel, ▲▼ go between chips and cards (episodesArrow), ► and ❚❚ act; ◄► and OK are the cards'.
+    if (showEpisodes) {
+      const action = playbackPrefs[remoteColorPref(e)];
+      if (isBackKey(e) || action === 'episodeList') { e.preventDefault(); e.stopPropagation(); closeEpisodes(); return; }
+      if (REMOTE_MENU_TABS[action]) {
+        e.preventDefault(); e.stopPropagation();
+        const opener = controlOpener;   // the track panel closes onto the button that opened the list, not onto a card
+        showEpisodes = false;
+        openSettings(REMOTE_MENU_TABS[action]);
+        controlOpener = opener;
+        return;
+      }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); episodesArrow(e.key); return; }
+      if (media === 'play' || media === 'pause' || media === 'playpause') { e.preventDefault(); e.stopPropagation(); playKey(media); }
       return;
     }
     // If the auto-play countdown is running, Back cancels it first (instead of leaving the Player)
@@ -2673,6 +2815,12 @@
     </div>
   {/if}
 
+  <!-- The pause's shade (plotShown): a flat dark layer under the HUD, faded on the compositor once. With the HUD's own
+       shade it carries the plot over a white picture too. -->
+  {#if plotShown}
+    <div transition:uiFade class="absolute inset-0 z-40 bg-black/50 pointer-events-none"></div>
+  {/if}
+
   <!-- MAIN OVERLAY — clicking the empty picture area (the overlay itself, not its buttons) pauses/plays.
        Its shade (.hud-shade, below) carries the HUD's text over any picture, a white one included (§147). -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -2710,8 +2858,14 @@
       </div>
     </div>
 
+    <!-- The plot while paused — under the title, where the playback info would stand (the two never show together). -->
+    {#if plotShown}
+      <p transition:uiFade style="top: calc({hudTopH}px + 3.5rem)"
+        class="absolute left-10 max-w-3xl text-xl leading-relaxed text-gray-200 line-clamp-4 pointer-events-none">{plotText}</p>
+    {/if}
+
     <!-- BOTTOM: progress + buttons -->
-    <div class="w-full flex flex-col gap-6 transition-transform duration-500 {showControls ? '' : 'translate-y-3'}">
+    <div bind:clientHeight={hudBottomH} class="w-full flex flex-col gap-6 transition-transform duration-500 {showControls ? '' : 'translate-y-3'}">
 
       <!-- PROGRESS BAR — clean scrubbing, chapter markers only when enabled -->
       <div class="flex items-center gap-4 w-full">
@@ -2855,6 +3009,20 @@
               </svg>
             </button>
           {/if}
+          <!-- EPISODES — the series' episode list (only for an episode of a series with more than one, not in a queue).
+               A screen above a strip of three: the episode and its neighbours. Lines would read as the playlist's button
+               beside it, a stack as the collection's. -->
+          {#if canListEpisodes}
+            <button onclick={(e) => { e.stopPropagation(); showEpisodes ? closeEpisodes() : openEpisodes(); }} aria-label={i18n.t.episodes} {@attach hint()}
+              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
+                     {showEpisodes ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="3.5" width="18" height="11.5" rx="2"/>
+                <path fill="currentColor" stroke="none" d="M10.2 6.6v5.3l4.6-2.65z"/>
+                <path stroke-linecap="round" d="M4 19.5h4M10 19.5h4M16 19.5h4"/>
+              </svg>
+            </button>
+          {/if}
           <!-- Favorite -->
           <button onclick={toggleFavorite} aria-label={isFavorite ? i18n.t.removeFavorite : i18n.t.addFavorite} {@attach hint()}
             class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white {isFavorite ? 'text-red-500' : 'text-gray-400 hover:text-white focus:text-white'}">
@@ -2912,6 +3080,28 @@
         </div>
       </div>
     </div>
+
+    <!-- EPISODE LIST — above the bar and its time line (hudBottomH), as wide as the HUD. The track panel's ground:
+         dark, no white fill over the film (HDR, §230), no backdrop-blur (§ above). lookahead(): the cards stand in a
+         scrolling row, where webOS 25's engine starts a lazy picture only once it is in view (§185). -->
+    {#if showEpisodes}
+      <div bind:this={episodesPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro} {@attach lookahead()}
+        style="bottom: calc({hudBottomH}px + 3.5rem)"
+        class="grow-in origin-bottom absolute left-10 right-10 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] pt-5 flex flex-col gap-2">
+        <div class="flex items-center gap-6 px-8 min-w-0">
+          <h2 class="text-2xl font-bold text-white shrink-0">{i18n.t.episodes}</h2>
+          {#if listSeasons.length > 1}
+            <SeasonChips seasons={listSeasons} current={listSeason} onPick={pickListSeason} class="min-w-0" />
+          {/if}
+        </div>
+        <div bind:this={episodesRow} data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar px-8 pt-4 pb-6">
+          {#each listSteps.slice([{ items: listItems }])[0]?.items ?? [] as ep (ep.Id)}
+            <EpisodeCard item={ep} onclick={() => pickEpisode(ep)} spoiler={isSpoiler(ep, spoilerProtection)}
+              label={ep.Id === item.Id ? i18n.t.nowPlaying : ''} />
+          {/each}
+        </div>
+      </div>
+    {/if}
 
     <!-- SETTINGS PANEL — bind:this for webOS D-pad focus -->
     <!-- No backdrop-blur: at 95% opacity the blur is practically invisible, but over the
@@ -2979,7 +3169,7 @@
        Moves up when the control bar is visible so nothing is covered: never lower than 11rem from the bottom, so it
        rises by max(0, 11rem − X%) — as translate, so the compositor runs it over the film; a moving `bottom` laid the
        line out and repainted it in every frame (§212). vh = % of this h-screen box. -->
-  {#if currentSubtitleText}
+  {#if currentSubtitleText && !showEpisodes}
     <div class="absolute inset-x-0 z-[65] flex justify-center px-[8%] pointer-events-none transition-transform duration-200"
          style="bottom:{subBottom}%" style:translate={showControls ? `0 min(0px, calc(${subBottom}vh - 11rem))` : '0 0'}>
       <span class="subtitle-box" data-text={currentSubtitleText} style={subStyle}>{currentSubtitleText}</span>
@@ -3051,7 +3241,7 @@
 
   <!-- Manual "next episode" prompt (no countdown): appears with auto-play disabled OR after
        cancelling the timer. The user decides — "Cancel" stays on the current episode (outro). -->
-  {#if outroPromptActive && upNext && nextCountdown === null && !outroDismissed && !showStillWatching}
+  {#if outroPromptActive && upNext && nextCountdown === null && !outroDismissed && !showStillWatching && !showEpisodes}
     <div transition:uiFade onoutrostart={releaseOverlay} data-focus-trap class="absolute bottom-12 right-12 z-[70] transition-transform duration-300 {showControls ? '-translate-y-32' : ''}">
       <div class="bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl p-6 w-[30rem] flex flex-col gap-3">
         <div class="flex items-center gap-3">

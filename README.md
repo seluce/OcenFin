@@ -32,6 +32,7 @@ OcenFin plays your movies and shows as they are: Direct Play with Dolby Vision a
 - Direct Play for 4K HEVC, AV1 and VP9 with Dolby Vision and HDR10, Dolby Atmos, and DTS on TVs that play it, in whichever audio track you pick — when the TV cannot play a sound, such as TrueHD, the server converts just the sound and leaves the picture as it is.
 - Subtitles on the TV, not burned in: Blu-ray (PGS) and DVD (VobSub) pictures, ASS/SSA exactly as made thanks to libass, plain text in your own style, with a live preview in the settings; in HDR films they can be dimmed to match the picture.
 - Skip intro, recap and credits (automatically if you like), a countdown to the next episode, the next part of a film series at the credits, “Are you still watching?” and preview pictures while seeking.
+- During an episode, the series' other episodes are one button away, and a pause brings up the plot of what you are watching.
 
 **Finding something to watch**
 

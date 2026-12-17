@@ -180,6 +180,22 @@ export const DIALOG = {
   still:   'focus:outline-none',
 };
 
+// A chip — the sort and filter pills of the person page and the favourites (SortChips) and the season chips (SeasonChips):
+// ONE shape, the chosen one filled with the accent, focus the white ring and a small zoom (transform only, §212).
+export const CHIP = {
+  base: 'shrink-0 flex items-center px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105',
+  on:   'bg-blue-600 text-white',
+  off:  'bg-gray-800 text-gray-300 hover:bg-gray-700',
+};
+
+// Spoiler protection (Settings → Content → Details): an episode not yet started is blurred — its still and its plot.
+// Started, watched and favourite episodes are not; seasons never (their posters give nothing away). The title page's
+// rows and the Player's episode list ask the same.
+export function isSpoiler(ep, on) {
+  return !!on && ep?.Type === 'Episode' && !ep.UserData?.Played
+    && !(ep.UserData?.PlaybackPositionTicks > 0) && !ep.UserData?.IsFavorite;
+}
+
 // Svelte attachment (factory): focuses the element on mount (for webOS D-pad navigation)
 export function focusOnMount(enabled = true) {
   return (node) => { if (enabled) node.focus(); };

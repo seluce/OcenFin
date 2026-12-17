@@ -1,7 +1,7 @@
 <script>
   import { i18n, LANGUAGES, plural, baseLang } from '../i18n.svelte.js';
   import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
-  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, DIALOG, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
+  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, DIALOG, isSpoiler, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
@@ -13,7 +13,7 @@
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
   import SubtitleSearch from './SubtitleSearch.svelte';
-  import CardStatus from './CardStatus.svelte';
+  import EpisodeCard from './EpisodeCard.svelte';
   import TitleMeta from './TitleMeta.svelte';
   import PersonCard from './PersonCard.svelte';
 
@@ -1141,16 +1141,6 @@
   const getItemBackdropUrl = (targetItem) => backdropUrl(targetItem, 1920, 80);
   const getItemLogoUrl = (targetItem) => logoUrl(targetItem, 200);
 
-  // Spoiler protection: slightly obscure unwatched episodes. Excluded are seasons (posters),
-  // already started, watched and favorite-marked episodes.
-  function epSpoiler(ep) {
-    return spoilerProtection
-      && ep?.Type === 'Episode'
-      && !ep.UserData?.Played
-      && !(ep.UserData?.PlaybackPositionTicks > 0)
-      && !ep.UserData?.IsFavorite;
-  }
-
   function getMediaStreams(type) {
     return (selectedSource?.MediaStreams || []).filter(s => s.Type === type);
   }
@@ -1603,23 +1593,9 @@
           </h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each relatedItems as ep (ep.Id)}
-              <button onclick={() => navigateTo(ep.Id, ep)} data-item-id={ep.Id}
+              <EpisodeCard item={ep} onclick={() => navigateTo(ep.Id, ep)} spoiler={isSpoiler(ep, spoilerProtection)}
                 onfocus={() => { if (ep.Type === 'Episode') focusedEpisode = ep; }}
-                class="shrink-0 scroll-m-4 group isolate flex flex-col focus:outline-none text-left relative {ep.Type === 'Season' ? 'w-48' : 'w-80'}">
-                <div class="{ep.Type === 'Season' ? 'aspect-[2/3]' : 'aspect-video'} w-full bg-gray-800 rounded-xl overflow-hidden border-4 border-transparent group-focus:border-white group-hover:border-gray-500 scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">
-                  {#if getItemImageUrl(ep, ep.Type === 'Season' ? 'portrait' : 'landscape')}
-                    <img src={getItemImageUrl(ep, ep.Type === 'Season' ? 'portrait' : 'landscape')} {@attach blurUp(itemBlurHash(ep))} alt={ep.Name} loading="lazy"
-                      class="w-full h-full object-cover transition-all duration-200 {epSpoiler(ep) ? 'blur-md scale-110' : ''}" />
-                  {/if}
-                  {#if ep.Id === nextToPlay?.Id && ep.Type === 'Episode'}
-                    <div class="absolute top-2 left-2 bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-md shadow-md">{i18n.t.nextUp}</div>
-                  {/if}
-                  <CardStatus item={ep} />
-                </div>
-                <span class="mt-3 text-sm font-bold text-gray-300 group-focus:text-white truncate w-full">
-                  {#if ep.IndexNumber && ep.Type !== 'Season'}{ep.IndexNumber}{#if ep.IndexNumberEnd > ep.IndexNumber}–{ep.IndexNumberEnd}{/if}.&nbsp;{/if}{ep.Name}
-                </span>
-              </button>
+                label={ep.Id === nextToPlay?.Id && ep.Type === 'Episode' ? i18n.t.nextUp : ''} />
             {/each}
           </div>
           <!-- The row showed a number and a title only. Underneath now: the episode under the focus —
@@ -1633,7 +1609,7 @@
                 <p class="text-xl font-bold text-white">
                   {epTitle(shown)}{#if runtimeLabel(shown.RunTimeTicks)}<span class="text-gray-400 font-medium">{' · '}{runtimeLabel(shown.RunTimeTicks)}</span>{/if}
                 </p>
-                {#if shown.Overview && !epSpoiler(shown)}
+                {#if shown.Overview && !isSpoiler(shown, spoilerProtection)}
                   <p class="text-lg text-gray-300 mt-2 line-clamp-3 leading-relaxed">{shown.Overview}</p>
                 {/if}
               {/if}

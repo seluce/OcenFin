@@ -73,6 +73,7 @@
     { key: 'subtitleMenu',   name: i18n.t.remoteActionSubtitleMenu },
     { key: 'audioNext',      name: i18n.t.remoteActionAudioNext },
     { key: 'audioMenu',      name: i18n.t.remoteActionAudioMenu },
+    { key: 'episodeList',    name: i18n.t.remoteActionEpisodeList },
     { key: 'episodeNext',    name: i18n.t.nextEpisode },
     { key: 'episodePrev',    name: i18n.t.prevEpisode },
     { key: 'playPause',      name: i18n.t.remoteActionPlayPause },
