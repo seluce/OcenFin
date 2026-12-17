@@ -2593,8 +2593,10 @@
       if (played?.Id && played.Id !== id) {
         const playedOn = d.started?.Id === id && d.started?.Type === 'Episode'
                       && !!played.SeriesId && played.SeriesId === d.started.SeriesId;
+        // A series page started from its own Play opens again where it goes on, not on the season it showed (§239)
+        const step = focusId || !card?.season ? card : { ...card, season: undefined };
         detailsResume = { id: played.Id, stack: playedOn ? [...d.resume.stack]
-                          : [...d.resume.stack, { id, card, focusId, scrollTop }] };
+                          : [...d.resume.stack, { id, card: step, focusId, scrollTop }] };
       } else if (focusId) { pendingCardFocusId = focusId; pendingCardScrollTop = scrollTop; }   // the page's own title, from its card
     }
     dlog('[player] → details', { played: played?.Id, startedOn: d?.resume?.id ?? '(no page)',

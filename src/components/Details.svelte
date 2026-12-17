@@ -14,6 +14,8 @@
   import AddToPicker from './AddToPicker.svelte';
   import SubtitleSearch from './SubtitleSearch.svelte';
   import EpisodeCard from './EpisodeCard.svelte';
+  import SeasonChips from './SeasonChips.svelte';
+  import { cardSteps } from '../cardsteps.svelte.js';
   import TitleMeta from './TitleMeta.svelte';
   import PersonCard from './PersonCard.svelte';
 
@@ -39,6 +41,16 @@
   // (measured, CODE-HEALTH §47). Solid colours and the existing shadow: no layer, blur or animation.
   let tint = $derived(blurHashTint(itemBlurHash(fullItem) || itemBlurHash(fullItem, 'Backdrop')));
   let relatedItems = $state([]);
+  // A series page (§239): its seasons as chips and ONE season's episodes in the row (relatedItems) — no season posters.
+  // The season lists already asked for are kept while the page stands ($state, so a mark in the row reaches the kept
+  // list: Svelte writes through the proxy, not into the object it wraps), and ◄► over the chips ask nothing twice.
+  let seasons  = $state([]);       // the series' seasons, as the server lists them (no pictures) — none: no chips
+  let seasonId = $state(null);     // the season the row shows
+  let seasonEps = $state({});      // season id → its episodes
+  let seasonsIn = false, nextIn = false, flat = false;   // answers in; `flat`: episodes without seasons — a row, no chips
+  let rowEl = $state();
+  const rowSteps = cardSteps();    // a season of 150 episodes goes up in steps (a return to the 60th reaches it first)
+  function putRow(items) { rowSteps.reset(); relatedItems = items; rowSteps.grow(() => relatedItems.length); }
   // Series/season pages: what Play starts (playableFor — Next Up, else the first episode), fetched
   // with the page so the button can SAY it ("Play · S2:E2") and the episode row can mark it. Play
   // then starts exactly that one.
@@ -723,18 +735,23 @@
   // series and season. All of that comes with every LIST item too, so the card a title was opened
   // from already knows it — and the rows can be asked for together with the title instead of a round
   // trip after it (§132). `cardOf` keeps only those fields, for the way back as well.
-  const cardOf = (it) => (it?.Id && it.Type) ? { Id: it.Id, Type: it.Type, SeriesId: it.SeriesId, SeasonId: it.SeasonId } : null;
+  // A series' card on the way back carries the season its page showed (`season`, §239): its episodes go out with the
+  // title, and the card Back looks for is there in time.
+  const cardOf = (it) => (it?.Id && it.Type) ? { Id: it.Id, Type: it.Type, SeriesId: it.SeriesId, SeasonId: it.SeasonId, season: it.season } : null;
+  const shownCard = () => fullItem?.Type === 'Series' && seasonId ? { ...cardOf(fullItem), season: seasonId } : cardOf(fullItem);
   function rowsFor(it) {
     const t = it.Type;
     return {
       similar: (t === 'Season' || t === 'Episode') ? (it.SeriesId || it.Id) : it.Id,
-      related: t === 'Episode' ? (it.SeasonId || null) : (t === 'Series' || t === 'Season') ? it.Id : null,
+      // a series: the season the way back names — the title itself names none, and must not drop the row the card asked for
+      related: t === 'Episode' ? (it.SeasonId || null) : t === 'Season' ? it.Id : t === 'Series' ? (it.season ?? asked.related) : null,
+      seasons: t === 'Series' ? it.Id : null,
       next:    (t === 'Series' || t === 'Season') ? it.Id : null,
     };
   }
   // What is in flight for the title being loaded. An answer for anything else is dropped — that is
   // how a row asked for on the card's word is corrected once the title says otherwise.
-  let asked = { similar: null, related: null, next: null };
+  let asked = { similar: null, related: null, next: null, seasons: null };
   // A row that comes in with the title waits for the frame AFTER the one that first draws it: drawn in
   // the same frame, the rows cost the title 9 ms on a throttled CPU (§132), and the title is what a
   // page is judged by. One frame later is still a whole round trip earlier than they used to come.
@@ -745,9 +762,84 @@
   function askRows(it, myToken) {
     const want = rowsFor(it);
     if (want.similar !== asked.similar) { asked.similar = want.similar; similarItems = []; loadSimilarItems(want.similar, myToken); }
-    if (want.related !== asked.related) { asked.related = want.related; relatedItems = []; if (want.related) loadRelatedItems(want.related, myToken); }
-    if (want.next !== asked.next)       { asked.next = want.next; nextToPlay = null; if (want.next) loadNextToPlay(it, myToken); }
+    if (want.seasons !== asked.seasons) {
+      asked.seasons = want.seasons; seasons = []; seasonsIn = false; flat = false;
+      if (!want.seasons) seasonId = null; else loadSeasons(want.seasons, myToken);
+    }
+    if (want.related !== asked.related) {
+      asked.related = want.related; relatedItems = [];
+      if (want.seasons) seasonId = want.related;
+      if (want.related) loadRelatedItems(want.related, myToken);
+    }
+    if (want.next !== asked.next)       { asked.next = want.next; nextToPlay = null; nextIn = false; if (want.next) loadNextToPlay(it, myToken); }
   }
+
+  // The series' seasons — the request the season posters came from, without pictures and plot. Episodes instead of
+  // seasons (a series kept without season folders): those are the row, with pictures, and there are no chips.
+  async function loadSeasons(seriesId, myToken) {
+    let items = [];
+    try {
+      const res = await fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${seriesId}&EnableImages=false&SortBy=SortName&IsMissing=false&EnableTotalRecordCount=false`,
+        { headers: authHeaders() });
+      if (res.ok) items = (await res.json()).Items || [];
+      else console.warn('[details] seasons → HTTP', res.status);
+    } catch (e) { console.error(e); }
+    await titleDrawn;
+    if (myToken !== detailToken || asked.seasons !== seriesId) return;
+    seasonsIn = true;
+    const found = items.filter(i => i.Type === 'Season');
+    if (!found.length && items.length) {
+      flat = true;
+      if (!seasonId) { asked.related = seriesId; loadRelatedItems(seriesId, myToken); }
+      return;
+    }
+    seasons = found;
+    for (const s of found) syncSeason(s.Id);
+    decideSeason(myToken);
+  }
+
+  // Which season the page opens on (§239): the way back's (askRows) → the next episode's → the first regular season
+  // with something unwatched → the first. The next episode's as soon as it is known — the seasons may still be on
+  // their way; the rule once both are in. The row then comes one round after the title. Seasons that could not be
+  // listed: the next episode's season anyway, without chips.
+  function decideSeason(myToken) {
+    if (myToken !== detailToken || seasonId || flat) return;
+    const next = nextToPlay?.SeasonId;
+    let id = next && (!seasonsIn || !seasons.length || seasons.some(s => s.Id === next)) ? next : null;
+    if (!id && seasonsIn && nextIn) id = (seasons.find(s => s.IndexNumber > 0 && !s.UserData?.Played) ?? seasons[0])?.Id ?? null;
+    if (id) showSeason(id, myToken);
+  }
+
+  // Another season into the row: a kept one at once, else the row on screen stays until the new one is in.
+  function showSeason(id, myToken = detailToken) {
+    if (!id || (id === seasonId && relatedItems.length && seasonEps[id] === relatedItems)) return;
+    seasonId = id; asked.related = id; focusedEpisode = null;
+    if (seasonEps[id]) seasonRow(id);
+    else loadRelatedItems(id, myToken);
+  }
+  // A season's episodes into the row; on a fresh page or a switch it starts at its first episode, or — when the next one
+  // would stand beyond the screen — with the one before the next at the edge (a page restored by Back lands on its card
+  // instead — restoreSpot)
+  async function seasonRow(id) {
+    putRow(seasonEps[id]);
+    syncSeason(id);
+    if (restorePending) return;
+    const at = relatedItems.findIndex(e => e.Id === nextToPlay?.Id);
+    if (at > 0) rowSteps.reach(at);
+    await tick();
+    if (!rowEl || seasonId !== id) return;
+    const card = at > 0 ? rowEl.querySelector(`[data-item-id="${nextToPlay.Id}"]`) : null, first = rowEl.firstElementChild;
+    const beyond = card && card.offsetLeft - first.offsetLeft + card.offsetWidth > rowEl.clientWidth;
+    rowEl.scrollLeft = beyond ? (card.previousElementSibling ?? card).offsetLeft - first.offsetLeft : 0;
+  }
+  // A season's tick follows its episodes once they are known: a mark in the row, "mark earlier", the server's own count
+  function syncSeason(id) {
+    const s = seasons.find(x => x.Id === id), eps = seasonEps[id];
+    if (!s || !eps?.length) return;
+    const all = eps.every(e => e.UserData?.Played);
+    if (!!s.UserData?.Played !== all) s.UserData = { ...s.UserData, Played: all };
+  }
+  let chipSeasons = $derived(seasons.map(s => ({ Id: s.Id, Name: s.Name, watched: !!s.UserData?.Played })));
 
   async function loadFullDetails(itemId, card = null) {
     const myToken = ++detailToken;
@@ -756,6 +848,7 @@
     loadError    = false;
     fullItem     = null;
     relatedItems = [];
+    seasons = []; seasonId = null; seasonEps = {}; seasonsIn = false; nextIn = false; flat = false;
     nextToPlay = null;
     focusedEpisode = null;
     similarItems = [];
@@ -765,7 +858,7 @@
     selectedAudioIndex    = -1;
     selectedSubtitleIndex = -1;
     selectedMediaSourceId = null;
-    asked = { similar: null, related: null, next: null };
+    asked = { similar: null, related: null, next: null, seasons: null };
     let drawn;
     titleDrawn = new Promise(r => { drawn = r; });
 
@@ -866,6 +959,7 @@
       const ep = await playableFor(it, { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() });
       if (myToken === detailToken && asked.next === it.Id) nextToPlay = ep;
     } catch { /* the button just says "Play"; handlePlay resolves it again */ }
+    if (myToken === detailToken && asked.next === it.Id) { nextIn = true; decideSeason(myToken); }   // a series' row (§239)
   }
 
   async function loadRelatedItems(parentId, myToken) {
@@ -874,7 +968,16 @@
         `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${parentId}&Fields=Overview&ImageTypeLimit=1&SortBy=SortName&IsMissing=false&EnableTotalRecordCount=false`,
         { headers: authHeaders() }
       );
-      if (res.ok) { const d = await res.json(); await titleDrawn; if (myToken !== detailToken || asked.related !== parentId) return; relatedItems = d.Items || []; }
+      if (res.ok) {
+        const d = await res.json();
+        await titleDrawn;
+        if (myToken !== detailToken) return;
+        // a series' season is kept even when another was picked meanwhile — ◄► back over its chip asks nothing
+        if (asked.seasons && !flat) seasonEps[parentId] = d.Items || [];
+        if (asked.related !== parentId) return;
+        if (asked.seasons && !flat) seasonRow(parentId);
+        else putRow(d.Items || []);
+      }
     } catch (e) { console.error(e); }
   }
 
@@ -969,6 +1072,11 @@
       if (fullItem === shown) {
         for (const it of relatedItems) if (shown.Type !== 'Episode' || it.Id === shown.Id)
           it.UserData = { ...it.UserData, Played: willBePlayed, PlaybackPositionTicks: 0 };
+        // a series' mark reaches its chips and every season kept on the page (§239)
+        if (shown.Type === 'Series') {
+          for (const se of seasons) se.UserData = { ...se.UserData, Played: willBePlayed };
+          for (const list of Object.values(seasonEps)) for (const it of list) it.UserData = { ...it.UserData, Played: willBePlayed, PlaybackPositionTicks: 0 };
+        }
         if (asked.next) loadNextToPlay(shown, detailToken);
       }
     } else {
@@ -1062,7 +1170,7 @@
     if (fullItem?.Id) {
       navStack.push({
         id: fullItem.Id,
-        card: cardOf(fullItem),
+        card: shownCard(),
         focusId: from?.getAttribute?.('data-item-id') ?? null,
         scrollTop: scrollEl?.scrollTop || 0,
       });
@@ -1079,7 +1187,7 @@
   export function snapshot(spot = document.activeElement) {
     if (!fullItem?.Id) return null;
     const focusId = rootEl?.contains(spot) ? spot.getAttribute?.('data-item-id') ?? null : null;
-    return { id: fullItem.Id, card: cardOf(fullItem), stack: navStack.map(s => ({ ...s })), focusId, scrollTop: scrollEl?.scrollTop || 0 };
+    return { id: fullItem.Id, card: shownCard(), stack: navStack.map(s => ({ ...s })), focusId, scrollTop: scrollEl?.scrollTop || 0 };
   }
 
   // The card menu's "Details" and "Go to the show" on a card of this page (§238): a step of this page's chain like a
@@ -1102,8 +1210,15 @@
     if (card.Id === shown.Id && card !== shown) shown.UserData = { ...shown.UserData, ...marks };
     if (item?.Id === card.Id && item !== card) item.UserData = { ...item.UserData, ...marks };
     const done = new Set(marked || []);
-    for (const ep of relatedItems) if (done.has(ep.Id)) ep.UserData = { ...ep.UserData, Played: true, PlaybackPositionTicks: 0 };
-    if (asked.next && (done.size || relatedItems.some(r => r.Id === card.Id))) loadNextToPlay(shown, detailToken);
+    const lists = [relatedItems, ...Object.values(seasonEps)];
+    for (const list of lists) for (const ep of list) if (done.has(ep.Id)) ep.UserData = { ...ep.UserData, Played: true, PlaybackPositionTicks: 0 };
+    // A season chip's menu marked the season (§239): its kept episodes follow — only when its mark now differs from
+    // theirs (syncSeason keeps the two in step, so a heart on the chip leaves them alone)
+    const eps = card.Type === 'Season' ? seasonEps[card.Id] : null;
+    if (eps?.length && !!card.UserData?.Played !== eps.every(e => e.UserData?.Played))
+      for (const ep of eps) ep.UserData = { ...ep.UserData, Played: !!card.UserData.Played, PlaybackPositionTicks: 0 };
+    for (const id of Object.keys(seasonEps)) syncSeason(id);
+    if (asked.next && (done.size || card.Type === 'Season' || relatedItems.some(r => r.Id === card.Id))) loadNextToPlay(shown, detailToken);
   }
 
   // Back: one level up inside the page first. Returns false once the chain is empty, which is the
@@ -1134,6 +1249,7 @@
     // the card slides down. So it re-applies until the card's position and the offset hold still.
     const attempt = () => {
       if (myToken !== detailToken) return sighting?.disconnect();   // a newer navigation took over
+      rowSteps.reach(relatedItems.findIndex(r => r.Id === focusId));   // the 60th episode is not built yet (§239)
       const card = scrollEl?.querySelector(`[data-item-id="${focusId}"]`);
       const active = document.activeElement;
       if (active && active !== document.body && active !== card) return sighting?.disconnect();   // focus moved on
@@ -1624,19 +1740,33 @@
            so D-pad LEFT at the start of a row jumps directly to the sidebar. -->
       <div class="relative z-10 px-10 pb-16 bg-gray-900 flex flex-col" style:background-color={tint?.bg}>
 
-      <!-- SEASONS / EPISODES -->
-      {#if relatedItems.length > 0}
-        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-episodes">
-          <h2 class="text-3xl font-bold text-white mb-6">
-            {#if fullItem.Type === 'Series'}{i18n.t.seasons}
-            {:else if fullItem.Type === 'Season'}{i18n.t.episodes}
-            {:else}{i18n.t.moreFromSeason} {fullItem.SeasonName || ''}
+      <!-- EPISODES — a series: "Episodes" with its seasons as chips (their own focus group, the shown one entered first)
+           and that season's episodes (§239); a season its episodes, an episode the rest of its season. The row is a
+           group of its own that is entered on the next episode the first time (data-enter-here, spatialnav's entryOf),
+           after that where it was left. Long OK on a chip or a card: the card menu (§238). The chips come with the
+           first season's episodes (no chips over an empty row meanwhile), and stay over a season that has none. -->
+      {#if relatedItems.length > 0 || (chipSeasons.length > 1 && seasonEps[seasonId])}
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8">
+          <div class="flex items-center gap-6 mb-6 min-w-0">
+            <h2 class="text-3xl font-bold text-white shrink-0">
+              {#if fullItem.Type === 'Series' || fullItem.Type === 'Season'}{i18n.t.episodes}
+              {:else}{i18n.t.moreFromSeason} {fullItem.SeasonName || ''}
+              {/if}
+            </h2>
+            {#if fullItem.Type === 'Series' && chipSeasons.length > 1}
+              <!-- as wide as the row below (flex-1): ▲ from any episode reaches the chips — spatialnav takes only a group
+                   that overlaps the card sideways, and chips as narrow as two left ▲ from the third card to Play -->
+              <div data-focus-group="details-seasons" class="flex-1 min-w-0">
+                <SeasonChips seasons={chipSeasons} current={seasonId} onPick={(id) => showSeason(id)} markCurrent
+                  onmenu={(id) => onContextMenu?.(seasons.find(x => x.Id === id))} chipClass="scroll-mb-[22rem]" />
+              </div>
             {/if}
-          </h2>
-          <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
-            {#each relatedItems as ep (ep.Id)}
+          </div>
+          <div bind:this={rowEl} data-focus-group="details-episodes" data-focus-grid="row" data-enter-first-fresh
+            class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
+            {#each rowSteps.slice([{ items: relatedItems }])[0]?.items ?? [] as ep (ep.Id)}
               <EpisodeCard item={ep} onclick={() => navigateTo(ep.Id, ep)} spoiler={isSpoiler(ep, spoilerProtection)}
-                onmenu={() => onContextMenu?.(ep)}
+                onmenu={() => onContextMenu?.(ep)} enter={ep.Id === (fullItem.Type === 'Episode' ? fullItem.Id : nextToPlay?.Id)}
                 onfocus={() => { if (ep.Type === 'Episode') focusedEpisode = ep; }}
                 label={ep.Id === nextToPlay?.Id && ep.Type === 'Episode' ? i18n.t.nextUp : ''} />
             {/each}
@@ -1645,7 +1775,7 @@
                or, until the row is entered, the next one — with its length and description. Fixed
                height, so the page below does not jump while moving along the row. The description
                stays hidden for an episode the spoiler protection blurs. -->
-          {#if fullItem.Type !== 'Series'}
+          {#if relatedItems[0]?.Type === 'Episode'}
             {@const shown = focusedEpisode || relatedItems.find(e => e.Id === nextToPlay?.Id) || null}
             <div class="px-2 -mt-2 min-h-[7.5rem] max-w-5xl">
               {#if shown}

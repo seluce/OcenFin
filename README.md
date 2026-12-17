@@ -70,7 +70,7 @@ OcenFin talks to your Jellyfin server and nothing else: no tracking, no analytic
   </tr>
   <tr>
     <td><img src="docs/screenshots/details.webp" alt="Title page"><br><sub><b>Title page</b> — picture and sound at a glance, audio and subtitle choice</sub></td>
-    <td><img src="docs/screenshots/series.webp" alt="Season page"><br><sub><b>Seasons</b> — every episode, and the one that comes next</sub></td>
+    <td><img src="docs/screenshots/series.webp" alt="Series page"><br><sub><b>Series</b> — the episodes right on its page, and the one that comes next</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/player.webp" alt="Player"><br><sub><b>Player</b> — subtitles drawn on the TV, controls on demand</sub></td>
@@ -109,4 +109,4 @@ Common questions — why there is no Live TV or music, how the watchlist and the
 
 OcenFin is released under the [MIT License](LICENSE). Bundled components keep their own licenses: Svelte, Tailwind CSS, libbitsub, uqr, JASSUB, HarfBuzz and Brotli (MIT), hls.js (Apache-2.0), libass (ISC), FriBidi (LGPL-2.1+, source via [JASSUB](https://github.com/ThaUnknown/jassub)), FreeType (FTL), small Emscripten runtime parts (Zlib, BSL-1.0, NTP) and the fonts Arimo, Tinos, Noto Sans and Liberation Sans (SIL OFL 1.1). Portions of this software are copyright © The FreeType Project (freetype.org).
 
-Screenshot artwork: *Sintel*, *Big Buck Bunny*, *Tears of Steel*, *Elephants Dream*, *Cosmos Laundromat*, *Spring*, *Sprite Fright*, *Charge* and *Caminandes* © Blender Foundation | [blender.org](https://www.blender.org), licensed under [CC BY](https://creativecommons.org/licenses/by/4.0/) 2.5, 3.0 or 4.0, via Wikimedia Commons; cropped and scaled for the screenshots. The episode still from *Caminandes: Gran Dillama* is licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), so the season screenshot (`docs/screenshots/series.webp`) is shared under CC BY-SA 3.0 as well.
+Screenshot artwork: *Sintel*, *Big Buck Bunny*, *Tears of Steel*, *Elephants Dream*, *Cosmos Laundromat*, *Spring*, *Sprite Fright*, *Charge* and *Caminandes* © Blender Foundation | [blender.org](https://www.blender.org), licensed under [CC BY](https://creativecommons.org/licenses/by/4.0/) 2.5, 3.0 or 4.0, via Wikimedia Commons; cropped and scaled for the screenshots. The episode still from *Caminandes: Gran Dillama* is licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), so the series screenshot (`docs/screenshots/series.webp`) is shared under CC BY-SA 3.0 as well.
