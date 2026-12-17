@@ -2357,6 +2357,7 @@
     if (key === 'ArrowUp' && a?.closest('[data-item-id]') && episodesRow?.contains(a)) {
       episodesPanel?.querySelector('[data-season-id][aria-pressed="true"]')?.focus();
     } else if (key === 'ArrowDown' && a?.hasAttribute('data-season-id')) {
+      if (a.dataset.seasonId !== listSeason) pickListSeason(a.dataset.seasonId);   // ▼ before the chip's moment was over (§240)
       focusListCard(item.Id);
     }
   }

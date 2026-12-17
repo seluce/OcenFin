@@ -25,7 +25,7 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Search shows the best match first.** The row whose title matches what you typed most closely now comes first, for
   example a person whose name you typed before films that only contain it.
 - **A series page shows its episodes.** The seasons are now buttons above the episodes, and the page opens on the
-  season with the next episode, so a few presses take you to it; the season's own page is still in its menu.
+  season with the next episode, so a few presses take you to it; hold OK on a season for its own page.
 
 ## 2026.12.16
 

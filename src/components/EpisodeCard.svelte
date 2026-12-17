@@ -6,6 +6,8 @@
   // with the title page's fallbacks: a still of its own, else the episode's backdrop, else the series' poster.
   // `onmenu`: long OK opens the card menu (the title page, §238) — read once; without it OK stays a plain click (the
   // Player's list, where a held OK must still play).
+  // The picture's transition is the un-blurring alone (watched from the menu): `transition-all` also faded the BlurHash's
+  // background position as it went in, on the main thread, for every card (§240).
   import { getItemImageUrlWithFallbacks as getItemImageUrl, blurUp, itemBlurHash, longPress } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import { untrack } from 'svelte';
@@ -21,7 +23,7 @@
   <div class="aspect-video w-full bg-gray-800 rounded-xl overflow-hidden border-4 border-transparent group-focus:border-white group-hover:border-gray-500 scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">
     {#if img}
       <img src={img} {@attach blurUp(itemBlurHash(item))} alt={item.Name} loading="lazy"
-        class="w-full h-full object-cover transition-all duration-200 {spoiler ? 'blur-md scale-110' : ''}" />
+        class="w-full h-full object-cover transition-[filter,scale] duration-200 {spoiler ? 'blur-md scale-110' : ''}" />
     {/if}
     {#if label}
       <div class="absolute top-2 left-2 bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-md shadow-md">{label}</div>

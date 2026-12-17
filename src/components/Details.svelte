@@ -48,6 +48,7 @@
   let seasonId = $state(null);     // the season the row shows
   let seasonEps = $state({});      // season id → its episodes
   let seasonsIn = false, nextIn = false, flat = false;   // answers in; `flat`: episodes without seasons — a row, no chips
+  let rowAsked = $state(false);    // the first season asked for has answered — failed counts too: the chips ask again (§240)
   let rowEl = $state();
   const rowSteps = cardSteps();    // a season of 150 episodes goes up in steps (a return to the 60th reaches it first)
   function putRow(items) { rowSteps.reset(); relatedItems = items; rowSteps.grow(() => relatedItems.length); }
@@ -810,6 +811,8 @@
     if (id) showSeason(id, myToken);
   }
 
+  // A chip was picked: a page restored by Back is the user's again — its row starts anew like any other (§240).
+  function pickSeason(id) { restorePending = false; showSeason(id); }
   // Another season into the row: a kept one at once, else the row on screen stays until the new one is in.
   function showSeason(id, myToken = detailToken) {
     if (!id || (id === seasonId && relatedItems.length && seasonEps[id] === relatedItems)) return;
@@ -819,8 +822,10 @@
   }
   // A season's episodes into the row; on a fresh page or a switch it starts at its first episode, or — when the next one
   // would stand beyond the screen — with the one before the next at the edge (a page restored by Back lands on its card
-  // instead — restoreSpot)
+  // instead — restoreSpot). ▼ can be quicker than the answer: focus then stands on a card that goes now, and is handed to
+  // the new row's (the next episode, else the first; a season without any: its chip) instead of falling to <body> (§240).
   async function seasonRow(id) {
+    const held = rowEl?.contains(document.activeElement);
     putRow(seasonEps[id]);
     syncSeason(id);
     if (restorePending) return;
@@ -831,6 +836,7 @@
     const card = at > 0 ? rowEl.querySelector(`[data-item-id="${nextToPlay.Id}"]`) : null, first = rowEl.firstElementChild;
     const beyond = card && card.offsetLeft - first.offsetLeft + card.offsetWidth > rowEl.clientWidth;
     rowEl.scrollLeft = beyond ? (card.previousElementSibling ?? card).offsetLeft - first.offsetLeft : 0;
+    if (held) (card ?? first ?? rootEl.querySelector('[data-focus-group="details-seasons"] [data-group-current]'))?.focus({ preventScroll: true });
   }
   // A season's tick follows its episodes once they are known: a mark in the row, "mark earlier", the server's own count
   function syncSeason(id) {
@@ -848,7 +854,7 @@
     loadError    = false;
     fullItem     = null;
     relatedItems = [];
-    seasons = []; seasonId = null; seasonEps = {}; seasonsIn = false; nextIn = false; flat = false;
+    seasons = []; seasonId = null; seasonEps = {}; seasonsIn = false; nextIn = false; flat = false; rowAsked = false;
     nextToPlay = null;
     focusedEpisode = null;
     similarItems = [];
@@ -963,22 +969,26 @@
   }
 
   async function loadRelatedItems(parentId, myToken) {
+    let items = null;
     try {
       const res = await fetch(
         `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${parentId}&Fields=Overview&ImageTypeLimit=1&SortBy=SortName&IsMissing=false&EnableTotalRecordCount=false`,
         { headers: authHeaders() }
       );
-      if (res.ok) {
-        const d = await res.json();
-        await titleDrawn;
-        if (myToken !== detailToken) return;
-        // a series' season is kept even when another was picked meanwhile — ◄► back over its chip asks nothing
-        if (asked.seasons && !flat) seasonEps[parentId] = d.Items || [];
-        if (asked.related !== parentId) return;
-        if (asked.seasons && !flat) seasonRow(parentId);
-        else putRow(d.Items || []);
-      }
+      if (res.ok) items = (await res.json()).Items || [];
+      else console.warn('[details] episodes → HTTP', res.status);
     } catch (e) { console.error(e); }
+    await titleDrawn;
+    if (myToken !== detailToken) return;
+    const bySeason = asked.seasons && !flat;
+    // a series' season is kept even when another was picked meanwhile — ◄► back over its chip asks nothing
+    if (bySeason && items) seasonEps[parentId] = items;
+    if (asked.related !== parentId) return;
+    if (!bySeason) { if (items) putRow(items); return; }
+    rowAsked = true;
+    if (items) seasonRow(parentId);
+    // It did not come: the chip goes back to the season the row shows (none at first), and OK on it asks again (§240)
+    else seasonId = asked.related = Object.keys(seasonEps).find(id => seasonEps[id] === relatedItems) ?? null;
   }
 
   // The series/season starts and the random episode wait on the server. Gone or on another title by
@@ -1218,7 +1228,29 @@
     if (eps?.length && !!card.UserData?.Played !== eps.every(e => e.UserData?.Played))
       for (const ep of eps) ep.UserData = { ...ep.UserData, Played: !!card.UserData.Played, PlaybackPositionTicks: 0 };
     for (const id of Object.keys(seasonEps)) syncSeason(id);
-    if (asked.next && (done.size || card.Type === 'Season' || relatedItems.some(r => r.Id === card.Id))) loadNextToPlay(shown, detailToken);
+    if (asked.next && (done.size || card.Type === 'Season' || relatedItems.some(r => r.Id === card.Id))) {
+      loadNextToPlay(shown, detailToken);
+      refreshMarks(shown, detailToken);
+    }
+  }
+  // What a mark in the row makes of the title and its seasons is the server's count (§240): "mark earlier" reaches seasons
+  // not opened here, the last episode finishes the series, one taken back opens it again — its own button and the card
+  // behind the page (the entry) said otherwise. One request, no pictures. Dropped when the page's own marks moved on.
+  let marksAsked = 0;
+  async function refreshMarks(shown, myToken) {
+    const mine = ++marksAsked, was = shown.UserData;
+    try {
+      const res = await fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&Ids=${[shown.Id, ...seasons.map(s => s.Id)].join(',')}&EnableImages=false&EnableTotalRecordCount=false`,
+        { headers: authHeaders() });
+      if (!res.ok) return;
+      const now = new Map(((await res.json()).Items || []).map(i => [i.Id, i.UserData]));
+      if (mine !== marksAsked || myToken !== detailToken || shown.UserData !== was) return;
+      for (const s of seasons) if (now.get(s.Id)) s.UserData = now.get(s.Id);
+      const own = now.get(shown.Id);
+      if (!own) return;
+      shown.UserData = own;
+      if (item?.Id === shown.Id && item !== shown) item.UserData = { ...own };
+    } catch { /* the marks made here stand; the next visit asks anyway */ }
   }
 
   // Back: one level up inside the page first. Returns false once the chain is empty, which is the
@@ -1744,8 +1776,8 @@
            and that season's episodes (§239); a season its episodes, an episode the rest of its season. The row is a
            group of its own that is entered on the next episode the first time (data-enter-here, spatialnav's entryOf),
            after that where it was left. Long OK on a chip or a card: the card menu (§238). The chips come with the
-           first season's episodes (no chips over an empty row meanwhile), and stay over a season that has none. -->
-      {#if relatedItems.length > 0 || (chipSeasons.length > 1 && seasonEps[seasonId])}
+           first season's answer (no chips over an empty row meanwhile), and stay over a season that has none or failed. -->
+      {#if relatedItems.length > 0 || (chipSeasons.length > 1 && rowAsked)}
         <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8">
           <div class="flex items-center gap-6 mb-6 min-w-0">
             <h2 class="text-3xl font-bold text-white shrink-0">
@@ -1757,7 +1789,7 @@
               <!-- as wide as the row below (flex-1): ▲ from any episode reaches the chips — spatialnav takes only a group
                    that overlaps the card sideways, and chips as narrow as two left ▲ from the third card to Play -->
               <div data-focus-group="details-seasons" class="flex-1 min-w-0">
-                <SeasonChips seasons={chipSeasons} current={seasonId} onPick={(id) => showSeason(id)} markCurrent
+                <SeasonChips seasons={chipSeasons} current={seasonId} onPick={pickSeason} markCurrent
                   onmenu={(id) => onContextMenu?.(seasons.find(x => x.Id === id))} chipClass="scroll-mb-[22rem]" />
               </div>
             {/if}
