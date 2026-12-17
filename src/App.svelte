@@ -2403,7 +2403,7 @@
   }
   $effect(() => { if (!contextItem && !contextPickerMode && (contextReturnId || contextReturnEl)) restoreContextFocus(); });
 
-  function onContextChanged() {
+  function onContextChanged(changed, marked) {
     // The ContextMenu already mutated item.UserData in place → deep reactivity updates
     // badges/progress immediately, without a full reload (no reshuffle, no focus loss).
     // Library: if the changed item no longer matches the active status filter, it's removed
@@ -2412,6 +2412,9 @@
     if (viewState === 'library' && contextItem && libraryRef && !libraryRef.matchesStatusFilters(contextItem)) {
       libraryRef.removeItem(contextItem.Id);
     }
+    // A card of a title page (§238): the page follows — its own title's marks, the next episode Play names, the
+    // earlier episodes "mark earlier" took
+    if (viewState === 'details' && changed) detailsRef?.cardChanged?.(changed, marked);
   }
   // The home screen's direct start (§237) has no title page that fetches the Player chunk ahead (showItemDetails): the
   // first such card focused by a key press does. Not the start focus — a cold start fetches no Player (§186), and
@@ -2440,7 +2443,7 @@
       if (from === 'library') libraryRef?.rememberSpot(item, el);
       if (from === 'search')  searchRef?.rememberSpot(item);    // Search restores itself, as from Details (§174)
     }
-    startPlayback({ item: target, audioIndex: -1, subtitleIndex: -1 });
+    startPlayback({ item: target, audioIndex: -1, subtitleIndex: -1, card: el });
     return true;
   }
   // The card menu's Play and "Play all" keep the menu up while they look up what to play (§177) — a series' next
@@ -2463,6 +2466,13 @@
     // in Continue watching rather than the watchlist row it came from). The Library keeps its own
     // memory and has to be told as well, or it restored the card of an earlier visit.
     const el = contextReturnEl, nth = contextReturnNth;
+    // A card of a title page (§238): a step of the page's own chain. showItemDetails() from here made the page its own
+    // origin, and Back went round in a circle. The title already on screen: the menu just closes, focus back on the card.
+    if (viewState === 'details' && detailsRef && item?.Type !== 'BoxSet' && item?.Type !== 'Playlist') {
+      if (detailsRef.openFromMenu(item, el)) { contextReturnId = null; contextReturnEl = null; contextReturnSpot = null; }
+      contextItem = null;
+      return;
+    }
     contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;   // Details takes over the focus
     contextItem = null;
     if (viewState === 'library') libraryRef?.rememberSpot(card, el);
@@ -2476,8 +2486,9 @@
   // loads the series from its id; with the Type its seasons go out together with it (Details' cardOf).
   function contextOpenShow(item) {
     if (!item?.SeriesId) return;
+    const inPage = viewState === 'details';   // a title page's card: a step inside it — App's way back stays (§238)
     contextOpenDetails({ Id: item.SeriesId, Type: 'Series', Name: item.SeriesName || '' }, item);
-    if (viewState === 'details') detailsReturnId = item.Id;
+    if (!inPage && viewState === 'details') detailsReturnId = item.Id;
   }
   // "Add to playlist" from the context menu → open AddToPicker (the focus-return ID stays
   // and only takes effect once the picker is also closed).
@@ -2549,7 +2560,7 @@
     playReturnDetails = viewState === 'details'
       ? { item: currentDetailItem, origin: detailsOrigin,
           id: detailsReturnId, el: detailsReturnEl, nth: detailsReturnNth, scroll: detailsReturnScroll,
-          resume: detailsRef?.snapshot?.() ?? null, started: p.item ?? null }
+          resume: detailsRef?.snapshot?.(p.card) ?? null, started: p.item ?? null }
       : null;
     if (p.item) currentDetailItem = p.item;
     activeAudioIndex    = p.audioIndex    ?? -1;
@@ -2576,12 +2587,15 @@
     const played = currentDetailItem;
     if (d?.resume) {
       restoreDetailsFrom(d);
-      if (played?.Id && played.Id !== d.resume.id) {
-        const playedOn = d.started?.Id === d.resume.id && d.started?.Type === 'Episode'
+      // The starting page's step remembers the card playback came from (a card menu's Play, the ► key on a card — §238),
+      // as a step inside the page does; started from the page's own buttons there is none, and Back lands on Play.
+      const { id, card, focusId = null, scrollTop = 0 } = d.resume;
+      if (played?.Id && played.Id !== id) {
+        const playedOn = d.started?.Id === id && d.started?.Type === 'Episode'
                       && !!played.SeriesId && played.SeriesId === d.started.SeriesId;
         detailsResume = { id: played.Id, stack: playedOn ? [...d.resume.stack]
-                          : [...d.resume.stack, { id: d.resume.id, focusId: null, scrollTop: 0 }] };
-      }
+                          : [...d.resume.stack, { id, card, focusId, scrollTop }] };
+      } else if (focusId) { pendingCardFocusId = focusId; pendingCardScrollTop = scrollTop; }   // the page's own title, from its card
     }
     dlog('[player] → details', { played: played?.Id, startedOn: d?.resume?.id ?? '(no page)',
          shows: detailsResume?.id ?? currentDetailItem?.Id, backSteps: detailsResume?.stack?.length ?? 0 });
@@ -2993,6 +3007,7 @@
             onLibChanged={refreshLibraries}
             onProgressChanged={() => resumeStale = true}
             onPlayVideo={startPlayback}
+            onContextMenu={openContextMenu}
           />
           </ViewBoundary>
 

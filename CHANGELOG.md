@@ -15,6 +15,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   its card.
 - **Directors on the title page.** Up to three directors now stand at the front of the cast row, so their other work is
   one press away.
+- **Hold OK on the title page.** The episodes, seasons and "More like this" on a title page now open the same menu as
+  everywhere else, so an episode can be marked as watched or played without opening it first.
 
 ### Changed
 

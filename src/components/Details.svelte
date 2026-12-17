@@ -1,7 +1,7 @@
 <script>
   import { i18n, LANGUAGES, plural, baseLang } from '../i18n.svelte.js';
   import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
-  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, DIALOG, isSpoiler, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
+  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, longPress, scrollByKey, clampWatch, DIALOG, isSpoiler, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
@@ -29,6 +29,7 @@
     takeResume = null,          // App: hands back, ONCE, what was on screen when we were left for a collection, a person page or the player
     onClose, onLibChanged, onOpenPerson, onOpenCollection, onPlayVideo,   // callback props
     onProgressChanged,          // something was marked (un)watched → App refreshes Continue watching and Up next on the dashboard
+    onContextMenu,              // (item) => void — long OK on a card of the episode/season row or "more like this" (§238)
   } = $props();
 
   let fullItem     = $state(null);
@@ -1005,9 +1006,13 @@
     if (willBeFav) popIcon(e?.currentTarget);
     shown.UserData = { ...shown.UserData, IsFavorite: willBeFav };
     if (carry) item.UserData = { ...item.UserData, IsFavorite: willBeFav };
+    // An episode's own card in the row below, which its card menu reads (§238) — togglePlayed writes it too
+    const own = relatedItems.find(it => it.Id === shown.Id);
+    if (own) own.UserData = { ...own.UserData, IsFavorite: willBeFav };
     if (!(await setFavorite(shown.Id, selectedUser.Id, willBeFav))) {   // rolled back, see togglePlayed
       shown.UserData = { ...shown.UserData, IsFavorite: !willBeFav };
       if (carry) item.UserData = { ...item.UserData, IsFavorite: !willBeFav };
+      if (own) own.UserData = { ...own.UserData, IsFavorite: !willBeFav };
     }
   }
 
@@ -1051,13 +1056,14 @@
   // That row used to be the one exception (§19/§28): /Items/{id}/Similar came too late for
   // restoreSpot on Jellyfin 10.x. On 12.1 it was measured on the B4 at 215–296 ms after the page
   // started (CODE-HEALTH §40), well inside the window, so it is restored like every other row.
-  function navigateTo(id, card = null) {
+  // `from`: the card left from — the focused one, unless the card menu holds focus by then (openFromMenu).
+  function navigateTo(id, card = null, from = document.activeElement) {
     restorePending = false;   // going forward: the play button is the right landing spot again
     if (fullItem?.Id) {
       navStack.push({
         id: fullItem.Id,
         card: cardOf(fullItem),
-        focusId: document.activeElement?.getAttribute?.('data-item-id') ?? null,
+        focusId: from?.getAttribute?.('data-item-id') ?? null,
         scrollTop: scrollEl?.scrollTop || 0,
       });
       if (navStack.length > NAV_STACK_MAX) navStack.shift();
@@ -1068,9 +1074,36 @@
   }
 
   // For App, before it leaves for a view that unmounts us: the title on screen and the chain behind
-  // it, since both live only in this component. Handed back through takeResume.
-  export function snapshot() {
-    return fullItem?.Id ? { id: fullItem.Id, card: cardOf(fullItem), stack: navStack.map(s => ({ ...s })) } : null;
+  // it, since both live only in this component. Handed back through takeResume. `spot`: the card left from — App
+  // passes the card a menu's Play came from (focus is in the menu then); the way back from the player lands on it (§238).
+  export function snapshot(spot = document.activeElement) {
+    if (!fullItem?.Id) return null;
+    const focusId = rootEl?.contains(spot) ? spot.getAttribute?.('data-item-id') ?? null : null;
+    return { id: fullItem.Id, card: cardOf(fullItem), stack: navStack.map(s => ({ ...s })), focusId, scrollTop: scrollEl?.scrollTop || 0 };
+  }
+
+  // The card menu's "Details" and "Go to the show" on a card of this page (§238): a step of this page's chain like a
+  // click on the card. App's showItemDetails() would have made the page its own origin — Back went round in a circle.
+  // The menu holds focus by then, so App names the card for the way back. False when the title is on screen already.
+  export function openFromMenu(target, card) {
+    if (!target?.Id || target.Id === fullItem?.Id) return false;
+    navigateTo(target.Id, target, card);
+    return true;
+  }
+
+  // The card menu changed a card of this page (§238). One truth: the title on screen and the entry take its marks
+  // when it is the same title — an episode page holds its own card in the row, a second object; the earlier episodes
+  // "mark earlier" took get their tick; a series' or season's Play names its next episode afresh.
+  const MARKS = ['Played', 'IsFavorite', 'PlaybackPositionTicks'];
+  export function cardChanged(card, marked = []) {
+    const shown = fullItem;
+    if (!shown || !card?.Id) return;
+    const marks = Object.fromEntries(MARKS.filter(k => card.UserData?.[k] !== undefined).map(k => [k, card.UserData[k]]));
+    if (card.Id === shown.Id && card !== shown) shown.UserData = { ...shown.UserData, ...marks };
+    if (item?.Id === card.Id && item !== card) item.UserData = { ...item.UserData, ...marks };
+    const done = new Set(marked || []);
+    for (const ep of relatedItems) if (done.has(ep.Id)) ep.UserData = { ...ep.UserData, Played: true, PlaybackPositionTicks: 0 };
+    if (asked.next && (done.size || relatedItems.some(r => r.Id === card.Id))) loadNextToPlay(shown, detailToken);
   }
 
   // Back: one level up inside the page first. Returns false once the chain is empty, which is the
@@ -1603,6 +1636,7 @@
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each relatedItems as ep (ep.Id)}
               <EpisodeCard item={ep} onclick={() => navigateTo(ep.Id, ep)} spoiler={isSpoiler(ep, spoilerProtection)}
+                onmenu={() => onContextMenu?.(ep)}
                 onfocus={() => { if (ep.Type === 'Episode') focusedEpisode = ep; }}
                 label={ep.Id === nextToPlay?.Id && ep.Type === 'Episode' ? i18n.t.nextUp : ''} />
             {/each}
@@ -1690,7 +1724,8 @@
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.similar}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each similarItems as si (si.Id)}
-              <button onclick={() => navigateTo(si.Id, si)} data-item-id={si.Id} class="shrink-0 w-48 scroll-m-4 group isolate flex flex-col focus:outline-none text-left">
+              <button onclick={() => navigateTo(si.Id, si)} data-item-id={si.Id}
+                {@attach longPress()} onlongpress={() => onContextMenu?.(si)} class="shrink-0 w-48 scroll-m-4 group isolate flex flex-col focus:outline-none text-left">
                 <div class="aspect-[2/3] w-full bg-gray-800 rounded-xl overflow-hidden border-4 border-transparent group-focus:border-white shadow-xl scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200">
                   {#if getItemImageUrl(si, 'portrait')}
                     <img src={getItemImageUrl(si, 'portrait')} {@attach blurUp(itemBlurHash(si))} alt={si.Name} class="w-full h-full object-cover" loading="lazy" />

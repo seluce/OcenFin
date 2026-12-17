@@ -53,7 +53,7 @@
       played = !next; hasResume = hadResume;
       if (was) Object.assign(item.UserData, was);
     } else onProgressChanged?.();   // a series' episode leaves Continue watching, Up next moves on (§140)
-    onChanged?.();                   // reload only AFTER the server write (otherwise a race: reload reads stale data)
+    onChanged?.(item);               // reload only AFTER the server write (otherwise a race: reload reads stale data)
   }
   async function toggleFavorite(e) {
     if (!armed) return;
@@ -65,7 +65,7 @@
       favorite = !next;
       if (item.UserData) item.UserData.IsFavorite = !next;
     }
-    onChanged?.();
+    onChanged?.(item);
   }
   async function resetProgress() {
     if (!armed) return;
@@ -76,7 +76,7 @@
       hasResume = was.hasResume; played = was.played;
       if (was.data) Object.assign(item.UserData, was.data);
     } else onProgressChanged?.();
-    onChanged?.();
+    onChanged?.(item);
   }
   // "Mark earlier episodes as watched" (playback.js). The entry reports in place what it did — how many,
   // or that everything before was watched already — and stays inert after that. If the list could not
@@ -89,7 +89,7 @@
     try {
       const { found, done } = await markEarlierPlayed(item, { serverUrl: session.serverUrl, userId, headers: authHeaders() });
       earlier = found && !done.length ? null : { n: done.length };
-      if (done.length) onProgressChanged?.();   // Next Up of that series has moved on
+      if (done.length) { onProgressChanged?.(); onChanged?.(item, done); }   // Next Up has moved on; a title page ticks them (§238)
     } catch (e) { console.warn('mark earlier episodes:', e?.message || e); earlier = null; }
   }
   function openDetails() { if (!armed) return; onOpenDetails?.(item); onClose?.(); }

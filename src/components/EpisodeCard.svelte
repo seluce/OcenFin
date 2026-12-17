@@ -4,15 +4,19 @@
   // ("Next up", "Now playing"), top right its status (CardStatus). An episode the spoiler protection covers is blurred
   // (isSpoiler in utils.js — the caller says). Carries data-item-id, which every focus return reads. The picture comes
   // with the title page's fallbacks: a still of its own, else the episode's backdrop, else the series' poster.
-  import { getItemImageUrlWithFallbacks as getItemImageUrl, blurUp, itemBlurHash } from '../utils.js';
+  // `onmenu`: long OK opens the card menu (the title page, §238) — read once; without it OK stays a plain click (the
+  // Player's list, where a held OK must still play).
+  import { getItemImageUrlWithFallbacks as getItemImageUrl, blurUp, itemBlurHash, longPress } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
+  import { untrack } from 'svelte';
 
-  let { item, onclick, onfocus = undefined, label = '', spoiler = false } = $props();
+  let { item, onclick, onfocus = undefined, onmenu = undefined, label = '', spoiler = false } = $props();
+  const press = untrack(() => onmenu) ? longPress() : null;
   let poster = $derived(item.Type === 'Season');
   let img = $derived(getItemImageUrl(item, poster ? 'portrait' : 'landscape'));
 </script>
 
-<button {onclick} {onfocus} data-item-id={item.Id}
+<button {onclick} {onfocus} data-item-id={item.Id} {@attach press} onlongpress={() => onmenu?.()}
   class="shrink-0 scroll-m-4 group isolate flex flex-col focus:outline-none text-left relative {poster ? 'w-48' : 'w-80'}">
   <div class="{poster ? 'aspect-[2/3]' : 'aspect-video'} w-full bg-gray-800 rounded-xl overflow-hidden border-4 border-transparent group-focus:border-white group-hover:border-gray-500 scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">
     {#if img}
