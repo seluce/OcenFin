@@ -1298,15 +1298,14 @@ export function getTvDeviceInfo() {
   });
 }
 
-// Sound codecs, asked of the device itself (2026-12-14, issue #46: an LG G5 from 2025 no longer
-// decodes DTS while the B4 from 2024 does — buildDeviceProfile() claims it for EVERY webOS device,
-// so the server sends such a track untouched and the TV plays picture without sound).
+// Sound codecs, asked of the device itself (2026-12-14, issue #46: an LG G5 from 2025 does not decode DTS while the B4
+// from 2024 does — claimed for every webOS set, the G5 played picture without sound).
 // Several spellings per codec, because a device answers only some of them. AC3 and E-AC3 are the
 // control: every LG TV plays them, so a No on those two means the probe itself is worthless on this
 // firmware and the DTS answers say nothing either. The two `video/mp4` DTS spellings are the ones Jellyfin's own web
 // app asks on a TV (`canPlayDts()` in its browserDeviceProfile.js). Measured (§232): the G5 says no to every DTS
 // spelling, the B4 yes to `dtsc` and `dtse` (no to Jellyfin's two). TrueHD is not asked: the B4 answered no to both its
-// spellings and plays it without sound (§233) — buildDeviceProfile() claims it nowhere.
+// spellings and plays it without sound (§233) — buildDeviceProfile() claims it only by its switch (soundForced(), §241).
 const AUDIO_MIMES = {
   ac3:    ['audio/mp4; codecs="ac-3"', 'audio/ac3'],
   eac3:   ['audio/mp4; codecs="ec-3"', 'audio/eac3'],
@@ -1344,10 +1343,9 @@ export function setSoundForced(key, on) {
 // decoder. The raw answers go into the log, so a report can show what the TV really said.
 export function probeBrowserCodecs() {
   if (typeof document === 'undefined') return {};
-  const v = document.createElement('video');
   const ok = (mime) => {
     try {
-      const c = v.canPlayType(mime);
+      const c = canPlay(mime);
       const m = (typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported) ? MediaSource.isTypeSupported(mime) : false;
       return c === 'probably' || c === 'maybe' || m;
     } catch { return false; }

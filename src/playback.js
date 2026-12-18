@@ -159,10 +159,9 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
   // (jellyfin#18168), which is why 12.2 is the minimum.
   const graphicSub = clientGraphicSubs ? 'External' : 'Encode';
 
-  // Is the app running on the real TV (webOS)? There the media pipeline also decodes DTS and
-  // MP2 (European DVB/TS content) → allow them in Direct Play so the server
-  // does NOT transcode unnecessarily. In a desktop browser (dev) it stays with safely decodable
-  // codecs (otherwise picture without sound). All additions are purely additive → they can only widen Direct Play.
+  // Is the app running on the real TV (webOS)? There MP2 (European DVB/TS content) and — where the TV decodes it, below —
+  // DTS go in Direct Play, so the server does NOT transcode them. In a desktop browser (dev) it stays with safely
+  // decodable codecs (otherwise picture without sound).
   const isWebOS = onWebOS();
   // DTS only where the TV itself says it decodes it (§232, issue #46): LG left DTS out of its 2020–2022 sets and again
   // out of the 2025 ones — a G5 played such a track without sound. Measured: the G5 says no, the B4 (2024) yes. A set
@@ -183,7 +182,7 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
 
     DirectPlayProfiles: [
       // Video — the B4 decodes H.264, HEVC (incl. HDR10/HLG/HDR10+/Dolby Vision),
-      // VP9 and AV1 in hardware. AC3/EAC3/FLAC/PCM everywhere; DTS/MP2 only on the TV.
+      // VP9 and AV1 in hardware. AC3/EAC3/FLAC/PCM everywhere; MP2 only on the TV, DTS and TrueHD as decided above.
       { Container: 'mp4,m4v,mov',     Type: 'Video', VideoCodec: 'h264,hevc,vp9,av1', AudioCodec: baseAudio },
       { Container: 'mkv',             Type: 'Video', VideoCodec: 'h264,hevc,vp9,av1', AudioCodec: baseAudio },
       { Container: 'ts,m2ts,mpegts',  Type: 'Video', VideoCodec: 'h264,hevc',        AudioCodec: tsAudio },
