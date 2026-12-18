@@ -6,7 +6,7 @@
 // — which ones those are is computed below from the prefs and server capabilities).
 // ============================================================
 
-import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS, tvDecodes } from './utils.js';
+import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS, tvDecodes, soundForced } from './utils.js';
 
 // ---- When OcenFin itself asks for a transcode ------------------------------------------------
 // ONE rule for the Player's start and Details' media info (which shows the outcome before Play). The server
@@ -140,7 +140,8 @@ const onWebOS = () => (typeof window !== 'undefined' && !!window.webOSSystem)
 //    (Practically no hardware can decode 10-bit H.264, not even high-end TVs.)
 //  • DTS / MP2 in Direct Play only on real webOS: a desktop browser would play the
 //    video without sound, so there the server transcodes the audio (light, audio only). DTS only where the TV says
-//    it decodes it (§232). TrueHD and ALAC nowhere: the B4 plays both without sound (§233).
+//    it decodes it (§232), or where the DTS switch says so; TrueHD only by its switch, ALAC nowhere: the B4 plays
+//    both without sound (§233, §241).
 //  • Transcode target: HLS (TS/H.264) — the B4 plays it with its own HLS player, a PC through hls.js. Sound: on the
 //    TV Dolby Digital up to 5.1 (DD/DD+ copied), on a PC AAC stereo. On the TV an HEVC picture is copied when only
 //    the sound needs converting.
@@ -168,7 +169,10 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
   // that plays DTS but answers no gets the sound converted (it plays, the server works); claimed blindly, the failure
   // was silence. No TrueHD and no ALAC: the B4 plays both in Matroska without sound, over its speakers and over a
   // soundbar, TrueHD from a real Blu-ray track too (§233, a test file per format) — the server converts them.
-  const tvAudio  = isWebOS ? `${tvDecodes('dts') ? ',dts' : ''},mp2` : '';
+  // A wrong "no" is not the end of it (§241, issue #49): Settings → Playback → Audio claims DTS without asking and TrueHD
+  // at all, for a rooted set with a decoder the browser engine cannot see. Off = the rule above.
+  const dts = soundForced('dts') || tvDecodes('dts');
+  const tvAudio  = isWebOS ? `${dts ? ',dts' : ''}${soundForced('truehd') ? ',truehd' : ''},mp2` : '';
   const baseAudio = `aac,mp3,ac3,eac3,flac,opus,vorbis,pcm${tvAudio}`;
   const tsAudio   = `aac,mp3,ac3,eac3${tvAudio}`;
 
@@ -350,7 +354,7 @@ function _pfKey(p) {
   return [p.itemId, p.userId || '', p.audioStreamIndex ?? -1, p.subtitleStreamIndex ?? -1, !!p.burnSubtitles,
           p.mediaSourceId || '', !!p.clientGraphicSubs,
           p.enableDirectPlay ?? true, p.enableDirectStream ?? true, p.allowAudioStreamCopy ?? true,
-          p.maxBitrate ?? DIRECT_MAX_BITRATE].join('|');
+          p.maxBitrate ?? DIRECT_MAX_BITRATE, soundForced('dts'), soundForced('truehd')].join('|');   // the profile's sound (§241)
 }
 
 export function prefetchPlaybackInfo(params) {

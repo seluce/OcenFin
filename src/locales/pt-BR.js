@@ -247,6 +247,8 @@ export default {
     statusTv: "TV",
     statusCodecsBrowser: "Codecs (decodificador do navegador)",
     statusCodecsAudio: "Som (decodificador do navegador)",
+    forceDtsDesc: "Reproduz o som DTS sem alterações mesmo que a TV indique que não o suporta, por exemplo em uma TV modificada. Vale para todos os perfis desta TV. Sem decodificador DTS, esses filmes ficam sem som.",
+    allowTrueHdDesc: "Reproduz o som TrueHD sem alterações em vez de convertê-lo, apenas para uma TV que o decodifique. Vale para todos os perfis desta TV. Sem decodificador TrueHD, esses filmes ficam sem som.",
     statusOnlyOnTv: "Disponível apenas na TV",
 
     statusAtmosHint: "Com uma soundbar via (e)ARC pode aparecer Não mesmo que o Atmos funcione — a TV encaminha o som para a soundbar.",

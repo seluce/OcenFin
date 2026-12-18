@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Varsayılan ses dili",
     rememberAudioTrack: "Ses dilini dizi başına hatırla",
     rememberAudioTrackDesc: "Seçilen ses parçasını dizinin sonraki bölümlerine otomatik uygular.",
+    forceDts: "DTS'ye her zaman izin ver",
+    forceDtsDesc: "TV desteklemediğini bildirse bile DTS sesini değiştirmeden oynatır, örneğin değiştirilmiş bir TV'de. Bu TV'deki tüm profiller için geçerlidir. DTS kod çözücüsü olmadan bu tür filmler sessiz kalır.",
+    allowTrueHd: "Dolby TrueHD'ye izin ver",
+    allowTrueHdDesc: "TrueHD sesini dönüştürmek yerine değiştirmeden oynatır, yalnızca onu çözebilen bir TV için. Bu TV'deki tüm profiller için geçerlidir. TrueHD kod çözücüsü olmadan bu tür filmler sessiz kalır.",
     themeMusic: "Tema müziği",
     themeMusicDesc: "İçeriğin tema şarkısını ayrıntı sayfasında çalar (kitaplıkta tema şarkıları gerekir).",
     themeMusicVolume: "Ses düzeyi",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Bilinmiyor",
     statusCodecsBrowser: "Codec'ler (tarayıcı kod çözücüsü)",
     statusCodecsAudio: "Ses (tarayıcı kod çözücüsü)",
+    statusForced: "zorlanmış",
     statusOnlyOnTv: "Yalnızca TV'de kullanılabilir",
 
     statusGroupApp: "Uygulama ve sunucu",

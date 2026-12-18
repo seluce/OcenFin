@@ -15,6 +15,9 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   its card.
 - **Directors on the title page.** Up to three directors now stand at the front of the cast row, so their other work is
   one press away.
+- **DTS and TrueHD for TVs that play them anyway.** Since 2026.12.16 a TV that says it cannot play DTS gets the sound
+  converted, and TrueHD is converted on every TV; two switches under Settings → Playback → Audio send them as they are,
+  for example to a modified TV whose added decoders the app cannot see.
 - **Hold OK on the title page.** The episodes, seasons and "More like this" on a title page now open the same menu as
   everywhere else, so an episode can be marked as watched or played without opening it first.
 

@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Standaard audiotaal",
     rememberAudioTrack: "Audiotaal per serie onthouden",
     rememberAudioTrackDesc: "Past de gekozen audiotrack automatisch toe op de volgende afleveringen van een serie.",
+    forceDts: "DTS altijd toestaan",
+    forceDtsDesc: "Speelt DTS-geluid ongewijzigd af, ook als de tv meldt dat hij het niet kan, bijvoorbeeld op een aangepaste tv. Geldt voor alle profielen op deze tv. Zonder DTS-decoder blijven zulke films stil.",
+    allowTrueHd: "Dolby TrueHD toestaan",
+    allowTrueHdDesc: "Speelt TrueHD-geluid ongewijzigd af in plaats van het om te zetten, alleen voor een tv die het decodeert. Geldt voor alle profielen op deze tv. Zonder TrueHD-decoder blijven zulke films stil.",
     themeMusic: "Themamuziek",
     themeMusicDesc: "Speelt de themamuziek van een titel op de detailpagina af (vereist themamuziek in de bibliotheek).",
     themeMusicVolume: "Volume",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Onbekend",
     statusCodecsBrowser: "Codecs (browserdecoder)",
     statusCodecsAudio: "Geluid (browserdecoder)",
+    statusForced: "geforceerd",
     statusOnlyOnTv: "Alleen beschikbaar op de tv",
 
     statusGroupApp: "App en server",

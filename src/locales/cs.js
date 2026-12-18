@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Výchozí jazyk zvuku",
     rememberAudioTrack: "Pamatovat si jazyk zvuku pro seriál",
     rememberAudioTrackDesc: "Zvolenou zvukovou stopu automaticky použije i u dalších dílů seriálu.",
+    forceDts: "Vždy povolit DTS",
+    forceDtsDesc: "Přehrává zvuk DTS beze změny, i když televize hlásí, že ho neumí, například na upravené televizi. Platí pro všechny profily na této televizi. Bez dekodéru DTS budou takové filmy bez zvuku.",
+    allowTrueHd: "Povolit Dolby TrueHD",
+    allowTrueHdDesc: "Přehrává zvuk TrueHD beze změny místo převodu, jen pro televizi, která ho dekóduje. Platí pro všechny profily na této televizi. Bez dekodéru TrueHD budou takové filmy bez zvuku.",
     themeMusic: "Znělka",
     themeMusicDesc: "Na stránce titulu hraje jeho znělku (knihovna musí znělky obsahovat).",
     themeMusicVolume: "Hlasitost",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Neznámé",
     statusCodecsBrowser: "Kodeky (dekodér prohlížeče)",
     statusCodecsAudio: "Zvuk (dekodér prohlížeče)",
+    statusForced: "vynuceno",
     statusOnlyOnTv: "K dispozici jen na televizi",
 
     statusGroupApp: "Aplikace a server",

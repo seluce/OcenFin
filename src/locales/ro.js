@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Limba audio implicită",
     rememberAudioTrack: "Reține limba audio pentru fiecare serial",
     rememberAudioTrackDesc: "Aplică automat pista audio aleasă și la următoarele episoade ale serialului.",
+    forceDts: "Permite mereu DTS",
+    forceDtsDesc: "Redă sunetul DTS neschimbat chiar dacă televizorul raportează că nu îl suportă, de exemplu pe un televizor modificat. Se aplică tuturor profilurilor de pe acest televizor. Fără decodor DTS, aceste filme rămân fără sunet.",
+    allowTrueHd: "Permite Dolby TrueHD",
+    allowTrueHdDesc: "Redă sunetul TrueHD neschimbat în loc să îl convertească, doar pentru un televizor care îl decodează. Se aplică tuturor profilurilor de pe acest televizor. Fără decodor TrueHD, aceste filme rămân fără sunet.",
     themeMusic: "Muzică de generic",
     themeMusicDesc: "Redă melodia de generic a titlului pe pagina sa de detalii (necesită melodii de generic în bibliotecă).",
     themeMusicVolume: "Volum",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Necunoscut",
     statusCodecsBrowser: "Codecuri (decodorul browserului)",
     statusCodecsAudio: "Sunet (decodorul browserului)",
+    statusForced: "forțat",
     statusOnlyOnTv: "Disponibil doar pe televizor",
 
     statusGroupApp: "Aplicație și server",

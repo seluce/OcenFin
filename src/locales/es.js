@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Idioma de audio predeterminado",
     rememberAudioTrack: "Recordar idioma de audio por serie",
     rememberAudioTrackDesc: "Aplica automáticamente la pista de audio elegida a los siguientes episodios de una serie.",
+    forceDts: "Permitir siempre DTS",
+    forceDtsDesc: "Reproduce el sonido DTS sin cambios aunque el televisor indique que no puede, por ejemplo en un televisor modificado. Se aplica a todos los perfiles de este televisor. Sin decodificador DTS, estas películas quedan sin sonido.",
+    allowTrueHd: "Permitir Dolby TrueHD",
+    allowTrueHdDesc: "Reproduce el sonido TrueHD sin cambios en lugar de convertirlo, solo para un televisor que lo decodifique. Se aplica a todos los perfiles de este televisor. Sin decodificador TrueHD, estas películas quedan sin sonido.",
     themeMusic: "Sintonía",
     themeMusicDesc: "Reproduce la sintonía de un título en su página de detalles (requiere sintonías en la biblioteca).",
     themeMusicVolume: "Volumen",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Desconocido",
     statusCodecsBrowser: "Códecs (decodificador del navegador)",
     statusCodecsAudio: "Sonido (decodificador del navegador)",
+    statusForced: "forzado",
     statusOnlyOnTv: "Solo disponible en el televisor",
 
     statusGroupApp: "App y servidor",

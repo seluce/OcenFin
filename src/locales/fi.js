@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Ensisijainen äänen kieli",
     rememberAudioTrack: "Muista äänen kieli sarjakohtaisesti",
     rememberAudioTrackDesc: "Käyttää valittua ääniraitaa automaattisesti sarjan seuraavissa jaksoissa.",
+    forceDts: "Salli DTS aina",
+    forceDtsDesc: "Toistaa DTS-äänen muuttamattomana, vaikka televisio ilmoittaisi, ettei se pysty, esimerkiksi muokatussa televisiossa. Koskee kaikkia tämän television profiileja. Ilman DTS-dekooderia tällaiset elokuvat ovat äänettömiä.",
+    allowTrueHd: "Salli Dolby TrueHD",
+    allowTrueHdDesc: "Toistaa TrueHD-äänen muuttamattomana muuntamisen sijaan, vain televisiossa, joka purkaa sen. Koskee kaikkia tämän television profiileja. Ilman TrueHD-dekooderia tällaiset elokuvat ovat äänettömiä.",
     themeMusic: "Tunnuslaulu",
     themeMusicDesc: "Soittaa nimikkeen tunnuslaulun sen tietosivulla (vaatii tunnuslaulut kirjastoon).",
     themeMusicVolume: "Äänenvoimakkuus",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Tuntematon",
     statusCodecsBrowser: "Koodekit (selaimen dekooderi)",
     statusCodecsAudio: "Ääni (selaimen dekooderi)",
+    statusForced: "pakotettu",
     statusOnlyOnTv: "Saatavilla vain televisiossa",
 
     statusGroupApp: "Sovellus ja palvelin",

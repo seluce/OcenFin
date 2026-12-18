@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Domyślny język audio",
     rememberAudioTrack: "Zapamiętaj język audio dla serialu",
     rememberAudioTrackDesc: "Automatycznie stosuje wybraną ścieżkę audio do kolejnych odcinków serialu.",
+    forceDts: "Zawsze zezwalaj na DTS",
+    forceDtsDesc: "Odtwarza dźwięk DTS bez zmian, nawet jeśli telewizor zgłasza, że go nie obsługuje, np. na zmodyfikowanym telewizorze. Dotyczy wszystkich profili na tym telewizorze. Bez dekodera DTS takie filmy odtwarzają się bez dźwięku.",
+    allowTrueHd: "Zezwalaj na Dolby TrueHD",
+    allowTrueHdDesc: "Odtwarza dźwięk TrueHD bez zmian zamiast go konwertować, tylko dla telewizora, który go dekoduje. Dotyczy wszystkich profili na tym telewizorze. Bez dekodera TrueHD takie filmy odtwarzają się bez dźwięku.",
     themeMusic: "Muzyka przewodnia",
     themeMusicDesc: "Odtwarza motyw muzyczny tytułu na stronie szczegółów (wymaga motywów w bibliotece).",
     themeMusicVolume: "Głośność",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Nieznane",
     statusCodecsBrowser: "Kodeki (dekoder przeglądarki)",
     statusCodecsAudio: "Dźwięk (dekoder przeglądarki)",
+    statusForced: "wymuszone",
     statusOnlyOnTv: "Dostępne tylko na telewizorze",
 
     statusGroupApp: "Aplikacja i serwer",

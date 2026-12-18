@@ -270,6 +270,10 @@ export default {
     audioLanguage: "기본 오디오 언어",
     rememberAudioTrack: "시리즈별 오디오 언어 기억",
     rememberAudioTrackDesc: "선택한 오디오 트랙을 시리즈의 다음 에피소드에 자동으로 적용합니다.",
+    forceDts: "DTS 항상 허용",
+    forceDtsDesc: "TV가 지원하지 않는다고 알려도 DTS 사운드를 그대로 재생합니다(예: 개조한 TV). 이 TV의 모든 프로필에 적용됩니다. DTS 디코더가 없으면 이런 영화는 소리가 나지 않습니다.",
+    allowTrueHd: "Dolby TrueHD 허용",
+    allowTrueHdDesc: "TrueHD 사운드를 변환하지 않고 그대로 재생합니다. 이를 디코딩하는 TV에서만 사용하세요. 이 TV의 모든 프로필에 적용됩니다. TrueHD 디코더가 없으면 이런 영화는 소리가 나지 않습니다.",
     themeMusic: "테마 음악",
     themeMusicDesc: "상세 페이지에서 작품의 테마 곡을 재생합니다(라이브러리에 테마 곡이 있어야 합니다).",
     themeMusicVolume: "음량",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "알 수 없음",
     statusCodecsBrowser: "코덱(브라우저 디코더)",
     statusCodecsAudio: "사운드(브라우저 디코더)",
+    statusForced: "강제",
     statusOnlyOnTv: "TV에서만 확인 가능",
 
     statusGroupApp: "앱 및 서버",

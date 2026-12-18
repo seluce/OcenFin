@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Standard lydspråk",
     rememberAudioTrack: "Husk lydspråk for hver serie",
     rememberAudioTrackDesc: "Bruker automatisk det valgte lydsporet på de neste episodene i en serie.",
+    forceDts: "Tillat alltid DTS",
+    forceDtsDesc: "Spiller av DTS-lyd uendret selv om TV-en melder at den ikke kan, for eksempel på en modifisert TV. Gjelder alle profiler på denne TV-en. Uten DTS-dekoder blir slike filmer uten lyd.",
+    allowTrueHd: "Tillat Dolby TrueHD",
+    allowTrueHdDesc: "Spiller av TrueHD-lyd uendret i stedet for å konvertere den, bare for en TV som dekoder den. Gjelder alle profiler på denne TV-en. Uten TrueHD-dekoder blir slike filmer uten lyd.",
     themeMusic: "Kjenningsmelodi",
     themeMusicDesc: "Spiller tittelens kjenningsmelodi på detaljsiden (krever kjenningsmelodier i biblioteket).",
     themeMusicVolume: "Volum",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Ukjent",
     statusCodecsBrowser: "Kodeker (nettleserens dekoder)",
     statusCodecsAudio: "Lyd (nettleserens dekoder)",
+    statusForced: "tvunget",
     statusOnlyOnTv: "Bare tilgjengelig på TV-en",
 
     statusGroupApp: "App og server",

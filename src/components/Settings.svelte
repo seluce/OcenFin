@@ -9,7 +9,7 @@
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { isBackKey, focusOnMount, hint, tvKeyboard, DIALOG, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
-           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
+           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, soundForced, setSoundForced, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
   import { parental, ageLimit, isKidProfile, setPinOptions } from '../parentalpin.svelte.js';
@@ -418,6 +418,14 @@
     localStorage.setItem('ocenfin_debug', debugLogging ? '1' : '0');
     setDebug(debugLogging);
     if (debugLogging) startPlatformDiagnostics();   // switched on now: start the [diag] watchers too (§71)
+  }
+
+  // Sound claimed whatever the TV answers (§241, issue #49): device-wide like the log switch — a property of the set.
+  // playback.js reads it at every profile build.
+  let forced = $state({ dts: soundForced('dts'), truehd: soundForced('truehd') });
+  function toggleForced(key) {
+    forced[key] = !forced[key];
+    setSoundForced(key, forced[key]);
   }
 
   // In-app log viewer: show the buffer, clear it, share it as a QR (last lines) or send all of it to
@@ -1564,6 +1572,15 @@
         <!-- Remember audio track per series -->
         {@render switchRow(i18n.t.rememberAudioTrack, i18n.t.rememberAudioTrackDesc, playbackPrefs.rememberAudioTrack, () => togglePlaybackPref('rememberAudioTrack'))}
 
+        <div class="h-px bg-gray-700"></div>
+
+        <!-- Sound formats for a TV whose decoders the probe cannot see (a rooted set, §241) — this device, every profile -->
+        {@render switchRow(i18n.t.forceDts, i18n.t.forceDtsDesc, forced.dts, () => toggleForced('dts'))}
+
+        <div class="h-px bg-gray-700"></div>
+
+        {@render switchRow(i18n.t.allowTrueHd, i18n.t.allowTrueHdDesc, forced.truehd, () => toggleForced('truehd'))}
+
       </div>
 
       <!-- Group: series — skipping and moving on -->
@@ -2086,13 +2103,13 @@
           <div class="flex flex-wrap gap-2">
             {#each list as c}
               <span class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gray-700/60 text-lg font-semibold {codecs[c.k] ? 'text-white' : 'text-gray-500'}"
-                aria-label="{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}">
+                aria-label="{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}{c.f ? `, ${i18n.t.statusForced}` : ''}">
                 {#if codecs[c.k]}
                   <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                 {:else}
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
                 {/if}
-                {c.l}
+                {c.l}{#if c.f}<span class="font-normal text-gray-400">· {i18n.t.statusForced}</span>{/if}
               </span>
             {/each}
           </div>
@@ -2124,7 +2141,9 @@
           </div>
         {/if}
         {@render codecRow(i18n.t.statusCodecsBrowser, [{ l: 'H.264', k: 'h264' }, { l: 'HEVC', k: 'hevc' }, { l: 'VP9', k: 'vp9' }, { l: 'AV1', k: 'av1' }])}
-        {@render codecRow(i18n.t.statusCodecsAudio, [{ l: 'AC3', k: 'ac3' }, { l: 'E-AC3', k: 'eac3' }, { l: 'DTS', k: 'dts' }])}
+        <!-- the TV's answer; a format switched on under Playback → Audio says "forced" beside it (TrueHD only then — not asked, §233) -->
+        {@render codecRow(i18n.t.statusCodecsAudio, [{ l: 'AC3', k: 'ac3' }, { l: 'E-AC3', k: 'eac3' }, { l: 'DTS', k: 'dts', f: forced.dts },
+          ...(forced.truehd ? [{ l: 'TrueHD', k: 'truehd', f: true }] : [])])}
       {/snippet}
       {@render infoCard(i18n.t.statusTv, tvInfo?.available ? `${tvInfo.modelName || ''}${tvInfo.oled === true ? ' · OLED' : ''}` : i18n.t.statusOnlyOnTv, tvBody)}
 

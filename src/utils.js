@@ -1322,6 +1322,19 @@ export function tvDecodes(key) {
   if (typeof document === 'undefined') return false;
   return (AUDIO_MIMES[key] || []).some(m => /^(probably|maybe)$/.test(canPlay(m)));
 }
+// Sound the profile claims whatever the TV answers (§241, issue #49): a rooted set with a decoder added to its GStreamer
+// pipeline (dts_restore_plus) answers canPlayType "no" and plays DTS and TrueHD all the same — the browser engine never
+// sees the patch. 'dts' = claimed without asking, 'truehd' = claimed at all (the B4 plays it silent, §233). Device-wide,
+// a property of the set, not of a profile; Jellyfin's own app has the same pair ("Enable DTS", "Enable TrueHD", off by
+// default). Read at every profile build, so a switch counts from the next start on.
+const SOUND_FORCED = 'ocenfin_sound_forced';
+const readForced = () => { try { return JSON.parse(localStorage.getItem(SOUND_FORCED) || '{}') || {}; } catch { return {}; } };
+export function soundForced(key) { return !!readForced()[key]; }
+export function setSoundForced(key, on) {
+  const all = readForced();
+  if (on) all[key] = true; else delete all[key];
+  try { if (Object.keys(all).length) localStorage.setItem(SOUND_FORCED, JSON.stringify(all)); else localStorage.removeItem(SOUND_FORCED); } catch { /* private mode: off */ }
+}
 
 // Codec probe via the browser pipeline (canPlayType / MediaSource). NOTE: reflects the
 // browser decoder, NOT necessarily the TV hardware. Hence

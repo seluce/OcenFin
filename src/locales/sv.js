@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Standardspråk för ljud",
     rememberAudioTrack: "Kom ihåg ljudspråk per serie",
     rememberAudioTrackDesc: "Använder automatiskt det valda ljudspåret för nästa avsnitt i en serie.",
+    forceDts: "Tillåt alltid DTS",
+    forceDtsDesc: "Spelar DTS-ljud oförändrat även om tv:n rapporterar att den inte kan, till exempel på en modifierad tv. Gäller alla profiler på den här tv:n. Utan DTS-avkodare blir sådana filmer tysta.",
+    allowTrueHd: "Tillåt Dolby TrueHD",
+    allowTrueHdDesc: "Spelar TrueHD-ljud oförändrat i stället för att konvertera det, bara för en tv som avkodar det. Gäller alla profiler på den här tv:n. Utan TrueHD-avkodare blir sådana filmer tysta.",
     themeMusic: "Ledmotiv",
     themeMusicDesc: "Spelar titelns ledmotiv på dess detaljsida (kräver ledmotiv i biblioteket).",
     themeMusicVolume: "Volym",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Okänd",
     statusCodecsBrowser: "Codecs (webbläsarens avkodare)",
     statusCodecsAudio: "Ljud (webbläsarens avkodare)",
+    statusForced: "tvingat",
     statusOnlyOnTv: "Bara tillgängligt på tv:n",
 
     statusGroupApp: "App och server",

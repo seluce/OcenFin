@@ -270,6 +270,10 @@ export default {
     audioLanguage: "Hang nyelve",
     rememberAudioTrack: "Hang nyelvének megjegyzése sorozatonként",
     rememberAudioTrackDesc: "A kiválasztott hangsávot automatikusan alkalmazza a sorozat következő epizódjaira.",
+    forceDts: "DTS mindig engedélyezve",
+    forceDtsDesc: "A DTS hangot változatlanul játssza le akkor is, ha a tévé azt jelzi, hogy nem tudja, például módosított tévén. A tévé minden profiljára érvényes. DTS-dekóder nélkül az ilyen filmek némák maradnak.",
+    allowTrueHd: "Dolby TrueHD engedélyezése",
+    allowTrueHdDesc: "A TrueHD hangot átalakítás helyett változatlanul játssza le, csak olyan tévén, amely dekódolja. A tévé minden profiljára érvényes. TrueHD-dekóder nélkül az ilyen filmek némák maradnak.",
     themeMusic: "Főcímzene",
     themeMusicDesc: "A részletek oldalon lejátssza a cím főcímdalát (ehhez főcímdalok kellenek a könyvtárba).",
     themeMusicVolume: "Hangerő",
@@ -549,6 +553,7 @@ export default {
     statusUnknown: "Ismeretlen",
     statusCodecsBrowser: "Kodekek (böngésző dekódere)",
     statusCodecsAudio: "Hang (böngésző dekódere)",
+    statusForced: "kényszerítve",
     statusOnlyOnTv: "Csak a tévén érhető el",
 
     statusGroupApp: "Alkalmazás és szerver",
