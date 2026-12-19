@@ -1,12 +1,12 @@
 <script>
   import { i18n, LANGUAGES, plural, baseLang } from '../i18n.svelte.js';
   import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
-  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, longPress, scrollByKey, clampWatch, DIALOG, isSpoiler, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
+  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, sizeLabel, bitrateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, longPress, scrollByKey, clampWatch, DIALOG, isSpoiler, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
-  import { trackLabels, soundLabel } from '../tracklabel.js';
+  import { trackLabels, soundLabel, videoCodecLabel } from '../tracklabel.js';
   import { playThemeFor, stopTheme, suppressTheme } from '../thememusic.js';
   import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, transcodeTargets, defaultAudioIndex, audioTranscodes, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
   import { session } from '../session.svelte.js';
@@ -91,7 +91,7 @@
     if (r) out.push({ label: r, premium: r === '4K' });
     const range = rangeLabel(v);
     if (range) out.push({ label: range, premium: true });
-    const codec = codecLabel(v);
+    const codec = videoCodecLabel(v);
     if (codec) out.push({ label: codec, premium: false });
     // Premium audio of the SELECTED track (fallback: source default, then first audio)
     const audio = streams.find(s => s.Type === 'Audio' && s.Index === selectedAudioIndex)
@@ -119,7 +119,7 @@
          : (h ? h + 'p' : '');
   }
 
-  // Dynamic range and codec as the badges and the version list name them; '' for SDR / no codec.
+  // Dynamic range as the badges and the version list name it; '' for SDR (the codec: videoCodecLabel(), tracklabel.js).
   function rangeLabel(v) {
     const range = (v?.VideoRangeType || v?.VideoRange || '').toUpperCase();
     return range.includes('DOVI') || range.includes('DOLBY') ? 'Dolby Vision'
@@ -127,10 +127,6 @@
          : range.includes('HDR10') ? 'HDR10'
          : range.includes('HLG') ? 'HLG'
          : range === 'HDR' ? 'HDR' : '';
-  }
-  function codecLabel(v) {
-    const c = (v?.Codec || '').toLowerCase();
-    return c === 'hevc' || c === 'h265' ? 'HEVC' : c === 'av1' ? 'AV1' : c === 'h264' || c === 'avc' ? 'H.264' : c.toUpperCase();
   }
 
   // The media info's finer picture details (§148). Dynamic range by VideoRangeType, Dolby Vision with its profile in
@@ -165,18 +161,17 @@
   // the list used to show "4K HEVC" twice for a Dolby Vision remux and an HDR10 director's cut.
   let sourceLabels = $derived.by(() => {
     const srcs = fullItem?.MediaSources || [];
-    const gb = new Intl.NumberFormat(i18n.lang, { style: 'unit', unit: 'gigabyte', maximumFractionDigits: 1 });
     const labels = new Map(srcs.map(src => {
       const v = (src.MediaStreams || []).find(s => s.Type === 'Video');
       const res = resLabel(v);
-      const tech = [res, rangeLabel(v), codecLabel(v)].filter(Boolean).join(' ');
+      const tech = [res, rangeLabel(v), videoCodecLabel(v)].filter(Boolean).join(' ');
       const name = versionName(src, res);
       return [src.Id, { name: name || (tech ? '' : src.Name || i18n.t.source), tech, extra: '' }];
     }));
     const alike = (key) => srcs.reduce((m, src) => { const k = key(labels.get(src.Id)); m.set(k, (m.get(k) || 0) + 1); return m; }, new Map());
     const base = (l) => `${l.name}|${l.tech}`;
     let counts = alike(base);
-    for (const src of srcs) { const l = labels.get(src.Id); if (counts.get(base(l)) > 1 && src.Size > 0) l.extra = gb.format(src.Size / 1e9); }
+    for (const src of srcs) { const l = labels.get(src.Id); if (counts.get(base(l)) > 1 && src.Size > 0) l.extra = sizeLabel(src.Size); }
     const full = (l) => `${base(l)}|${l.extra}`;
     counts = alike(full);
     const nth = new Map();
@@ -473,19 +468,6 @@
     dlog('[share]', fullItem.Type, '→', shareTarget);
   }
 
-  // The media info's size and bitrates in the app language's digits and in decimal units, like the version list
-  // (§148: the same file read "54.20 GB" here and "58,2 GB" there); a small audio bitrate in kbit/s, not "0.6 Mbit/s".
-  function formatBytes(bytes) {
-    if (!bytes) return null;
-    const gb = bytes >= 1e9;
-    return new Intl.NumberFormat(i18n.lang, { style: 'unit', unit: gb ? 'gigabyte' : 'megabyte', maximumFractionDigits: gb ? 1 : 0 }).format(bytes / (gb ? 1e9 : 1e6));
-  }
-  function formatBitrate(bps) {
-    if (!bps) return null;
-    const mb = bps >= 1e6;
-    return `${new Intl.NumberFormat(i18n.lang, { maximumFractionDigits: mb ? 1 : 0 }).format(bps / (mb ? 1e6 : 1e3))} ${mb ? 'Mbit/s' : 'kbit/s'}`;
-  }
-
   // The media info's groups (§220): each a card of its own, named in a bar under the title that marks the group in
   // view and takes ◄► (and a click) to the next one — eight audio tracks and twenty subtitles ran into each other, and
   // the sound was a long way down. ▲▼ still scroll. A group shows only where the file has something for it.
@@ -500,7 +482,7 @@
     const src = selectedSource;
     if (!src) return [];
     const count = (type) => (src.MediaStreams || []).filter(s => s.Type === type).length;
-    const file = src.Container || formatBytes(src.Size) || formatBitrate(src.Bitrate) || fileName(src.Path);
+    const file = src.Container || sizeLabel(src.Size) || bitrateLabel(src.Bitrate) || fileName(src.Path);
     return [
       { key: 'play', label: i18n.t.miPlayback },
       ...(file ? [{ key: 'file', label: i18n.t.miFile }] : []),
@@ -2000,11 +1982,11 @@
                 {#if src.Container}
                   <div lang="en"><div class="text-base text-gray-400">Container</div><div class="text-lg text-white font-semibold uppercase">{src.Container}</div></div>
                 {/if}
-                {#if formatBytes(src.Size)}
-                  <div><div class="text-base text-gray-400">{i18n.t.miSize}</div><div class="text-lg text-white font-semibold">{formatBytes(src.Size)}</div></div>
+                {#if sizeLabel(src.Size)}
+                  <div><div class="text-base text-gray-400">{i18n.t.miSize}</div><div class="text-lg text-white font-semibold">{sizeLabel(src.Size)}</div></div>
                 {/if}
-                {#if formatBitrate(src.Bitrate)}
-                  <div><div lang="en" class="text-base text-gray-400">Bitrate</div><div class="text-lg text-white font-semibold">{formatBitrate(src.Bitrate)}</div></div>
+                {#if bitrateLabel(src.Bitrate)}
+                  <div><div lang="en" class="text-base text-gray-400">Bitrate</div><div class="text-lg text-white font-semibold">{bitrateLabel(src.Bitrate)}</div></div>
                 {/if}
                 <!-- the card's heading already says "File": the name stands on its own -->
                 {#if fileName(src.Path)}
@@ -2024,7 +2006,7 @@
                 {@render miHeading(group(type))}
                 <div class="flex flex-col divide-y divide-gray-700/60">
                   {#each streams as s (s.Index)}
-                    {@const name = s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), codecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index)}
+                    {@const name = s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), videoCodecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index)}
                     <div class="py-3">
                       <div class="flex items-baseline gap-3">
                         <span class="text-xl text-white font-semibold truncate">{name?.main || s.Codec?.toUpperCase() || '—'}</span>
@@ -2032,18 +2014,18 @@
                       </div>
                       {#if s.Type === 'Video'}
                         <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
-                          {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[codecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
+                          {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[videoCodecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
                           {#if s.Width}<div><span class="text-gray-500">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
                           {#if rangeDetail(s)}<div><span class="text-gray-500">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
                           {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
                           {#if frameRateLabel(s)}<div><span class="text-gray-500">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
-                          {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
                         </div>
                       {:else if s.Type === 'Audio' && (s.SampleRate || s.BitDepth || s.BitRate)}
                         <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
                           {#if s.SampleRate}<div><span class="text-gray-500">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
                           {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                          {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
                         </div>
                       {/if}
                     </div>

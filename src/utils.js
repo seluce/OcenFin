@@ -526,16 +526,33 @@ export function runtimeLabel(ticks) {
   return m ? `${m} ${i18n.t.mins}` : '';
 }
 
-// A video stream's frame rate, "23.976 fps" in the app language's digits — not rounded to 24: 23.976, 29.97 and 59.94
-// are what tell a film, a TV recording and a sports broadcast apart (§148). The media info and the player's info
-// overlay (read once a second there, hence the formatter kept per language); '' without one.
-const fpsFormats = new Map();
+// A number in the app language's digits, with a unit Intl names in that language ("GB", French "Go") or none. The
+// formatter is kept per language and form: the player's info overlay is read once a second.
+const numFormats = new Map();
+function numberIn(n, digits, unit = '') {
+  const lang = i18n.lang || 'en', key = `${lang}|${digits}|${unit}`;
+  let fmt = numFormats.get(key);
+  if (!fmt) numFormats.set(key, fmt = new Intl.NumberFormat(lang, unit ? { style: 'unit', unit, maximumFractionDigits: digits } : { maximumFractionDigits: digits }));
+  return fmt.format(n);
+}
+// A video stream's frame rate, "23.976 fps" — not rounded to 24: 23.976, 29.97 and 59.94 are what tell a film, a TV
+// recording and a sports broadcast apart (§148). The media info and the player's info overlay; '' without one.
 export function frameRateLabel(v) {
-  const r = v?.AverageFrameRate || v?.RealFrameRate, lang = i18n.lang || 'en';
-  if (!r) return '';
-  let fmt = fpsFormats.get(lang);
-  if (!fmt) fpsFormats.set(lang, fmt = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 }));
-  return `${fmt.format(r)} fps`;
+  const r = v?.AverageFrameRate || v?.RealFrameRate;
+  return r ? `${numberIn(r, 3)} fps` : '';
+}
+// A file's size and a bitrate in decimal units, "54,2 GB", "640 kbit/s" — a small audio bitrate in kbit/s, not
+// "0.6 Mbit/s". The media info, the version list (§148: the same file read "54.20 GB" in one and "58,2 GB" in the
+// other) and the player's info overlay (§243: "12.0 Mbit/s" there in every language); '' without one.
+export function sizeLabel(bytes) {
+  if (!bytes) return '';
+  const gb = bytes >= 1e9;
+  return numberIn(bytes / (gb ? 1e9 : 1e6), gb ? 1 : 0, gb ? 'gigabyte' : 'megabyte');
+}
+export function bitrateLabel(bps) {
+  if (!bps) return '';
+  const mb = bps >= 1e6;
+  return `${numberIn(bps / (mb ? 1e6 : 1e3), mb ? 1 : 0)} ${mb ? 'Mbit/s' : 'kbit/s'}`;
 }
 
 // The time of day as the app writes it everywhere — the clock, the screensaver, the player, "ends at" (§142; it was

@@ -279,22 +279,13 @@
     loadPerson();
   }
 
-  // Same landing as favourites and collections: the title we came back from, failing that the
-  // first one, and only for a person with no titles the Back button — which holds focus while the
-  // skeletons are up, since nothing else there can. The remembered offset applies only on a
-  // return; on a fresh open it belongs to some earlier view and would jump this one. The card returned to is built
-  // first if it lies beyond the first screenful (§165), the rest after the landing.
-  async function land() {
+  // Same landing as favourites and collections (cardSteps' land(), §243): the title we came back from, failing that the
+  // first one, and only for a person with no titles Retry or the Back button — which holds focus while the skeletons
+  // are up, since nothing else there can.
+  function land() {
     const myId = loadedId;
-    const target = cardFor(focusItemId);
-    if (target) steps.reach(ordered.indexOf(target));
-    await tick();
-    if (myId !== loadedId) return;
-    const card = (target && scrollEl?.querySelector(`[data-item-id="${target.Id}"]`))
-              || scrollEl?.querySelector('[data-item-id]');
-    if (scrollEl && focusItemId) scrollEl.scrollTop = focusScrollTop;
-    (card || retryBtn || backBtn)?.focus();
-    steps.grow(() => ordered.length);
+    steps.land(() => scrollEl, { target: cardFor(focusItemId), list: () => ordered, top: focusItemId ? focusScrollTop : null,
+      still: () => myId === loadedId, fallback: () => (retryBtn || backBtn)?.focus() });
   }
 
   // The guest series as the server has them (§163). Their tile is put together from episodes, which name the series

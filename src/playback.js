@@ -257,27 +257,11 @@ export async function getPlaybackInfo({
   // server once ignored the body's AudioStreamIndex — the chosen audio track played as the default
   // one. Drop it when a server release removes the deprecated parameters, and check with
   // urlAudioStreamIndex in the log below that an audio switch still arrives (CODE-HEALTH §39).
-  const qs = new URLSearchParams({
+  // Written once, sent twice (§243 — it was two lists kept in step by hand).
+  const fields = {
     UserId: userId,
-    StartTimeTicks: String(startTicks),
-    MaxStreamingBitrate: String(maxBitrate),
-    EnableDirectPlay: String(enableDirectPlay),
-    EnableDirectStream: String(enableDirectStream),
-    EnableTranscoding: 'true',
-    AllowVideoStreamCopy: 'true',
-    AllowAudioStreamCopy: String(allowAudioStreamCopy),
-    AutoOpenLiveStream: 'true',
-  });
-  if (audioStreamIndex !== null && audioStreamIndex !== -1)       qs.set('AudioStreamIndex', String(audioStreamIndex));
-  if (subtitleStreamIndex !== null && subtitleStreamIndex !== -1) qs.set('SubtitleStreamIndex', String(subtitleStreamIndex));
-  if (mediaSourceId) qs.set('MediaSourceId', mediaSourceId);   // force the chosen version
-
-  // Body: DeviceProfile (required) + the same fields — the form Jellyfin 12 documents.
-  const body = {
-    UserId: userId,
-    DeviceProfile: buildDeviceProfile(maxBitrate, burnSubtitles, clientGraphicSubs),
-    MaxStreamingBitrate: maxBitrate,
     StartTimeTicks: startTicks,
+    MaxStreamingBitrate: maxBitrate,
     EnableDirectPlay: enableDirectPlay,
     EnableDirectStream: enableDirectStream,
     EnableTranscoding: true,
@@ -285,9 +269,12 @@ export async function getPlaybackInfo({
     AllowAudioStreamCopy: allowAudioStreamCopy,
     AutoOpenLiveStream: true,
   };
-  if (audioStreamIndex !== null && audioStreamIndex !== -1)       body.AudioStreamIndex = audioStreamIndex;
-  if (subtitleStreamIndex !== null && subtitleStreamIndex !== -1) body.SubtitleStreamIndex = subtitleStreamIndex;
-  if (mediaSourceId) body.MediaSourceId = mediaSourceId;
+  if (audioStreamIndex !== null && audioStreamIndex !== -1)       fields.AudioStreamIndex = audioStreamIndex;
+  if (subtitleStreamIndex !== null && subtitleStreamIndex !== -1) fields.SubtitleStreamIndex = subtitleStreamIndex;
+  if (mediaSourceId) fields.MediaSourceId = mediaSourceId;   // force the chosen version
+  const qs = new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)]));
+  // Body: DeviceProfile (required) + the same fields — the form Jellyfin 12 documents.
+  const body = { ...fields, DeviceProfile: buildDeviceProfile(maxBitrate, burnSubtitles, clientGraphicSubs) };
   dlog('[OcenFin] PlaybackInfo request:', { audioStreamIndex, subtitleStreamIndex, enableDirectPlay, enableDirectStream, allowAudioStreamCopy });
 
   const res = await fetch(`${serverUrl}/Items/${itemId}/PlaybackInfo?${qs.toString()}`, {

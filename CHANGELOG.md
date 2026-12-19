@@ -29,6 +29,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   example a person whose name you typed before films that only contain it.
 - **A series page shows its episodes.** The seasons are now buttons above the episodes, and the page opens on the
   season with the next episode, so a few presses take you to it; hold OK on a season for its own page.
+- **The player's info names things like the title page.** Codecs read the same in both places ("H.264"), and bitrates
+  are written in your language's digits; a version under a gigabyte shows its size in megabytes.
 
 ## 2026.12.16
 

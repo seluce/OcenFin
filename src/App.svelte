@@ -1369,12 +1369,16 @@
     const members = [sharedProfile.members[0] || null, sharedProfile.members[1] || null];
     members[slot] = { id: user.Id, name: user.Name };
     sharedProfile = { ...sharedProfile, members };
+    membersChanged();
+    return 'ok';
+  }
+  // A member added or taken out: what was worked out from the old pair goes (§243 — written out in both places).
+  function membersChanged() {
     _loadedSugKey = null;   // recompute suggestions
     saveUserPrefs();
     partnersPlayedCache = {};   // members changed → all cached unions invalid
     _sharedWarned = new Set();  // a re-added profile must be able to warn again if it breaks later
     if (librarySharedOn) loadPartnersPlayedIds(currentLibrary?.Id);
-    return 'ok';
   }
   function toggleSharedMark() {
     sharedProfile = { ...sharedProfile, markWatched: !sharedProfile.markWatched };
@@ -1417,11 +1421,7 @@
       // break that profile's password-free login. Only revoke once nothing holds it any more.
       if (!tokenStillKept(sid, tok)) revokeToken(session.serverUrl, tok);
     }
-    _loadedSugKey = null;   // recompute suggestions
-    saveUserPrefs();
-    partnersPlayedCache = {};   // members changed → all cached unions invalid
-    _sharedWarned = new Set();  // a re-added profile must be able to warn again if it breaks later
-    if (librarySharedOn) loadPartnersPlayedIds(currentLibrary?.Id);
+    membersChanged();
   }
 
   // Union of the top-level titles fully watched by the members in the library.
@@ -2055,6 +2055,13 @@
   const takeDetailsResume = () => { const r = detailsResume; detailsResume = null; return r; };
   // The way back onto a title page, shared by the collection and the person page: both keep it in
   // the same shape.
+  // The title page as it stands, for a view that unmounts it (collection, person, player — §37); restoreDetailsFrom()
+  // puts it back. `card` = the card playback starts from, for the way back to land on (§238).
+  function detailsWay(card) {
+    return { item: currentDetailItem, origin: detailsOrigin,
+             id: detailsReturnId, el: detailsReturnEl, nth: detailsReturnNth, scroll: detailsReturnScroll,
+             resume: detailsRef?.snapshot?.(card) ?? null };
+  }
   function restoreDetailsFrom(d) {
     currentDetailItem = d.item;   detailsOrigin       = d.origin;
     detailsReturnId   = d.id;     detailsReturnEl     = d.el;
@@ -2081,11 +2088,7 @@
       }
       collectionStack = [];
       collectionReturnView = viewState;
-      collectionReturnDetails = viewState === 'details'
-        ? { item: currentDetailItem, origin: detailsOrigin,
-            id: detailsReturnId, el: detailsReturnEl, nth: detailsReturnNth, scroll: detailsReturnScroll,
-            resume: detailsRef?.snapshot?.() ?? null }
-        : null;
+      collectionReturnDetails = viewState === 'details' ? detailsWay() : null;
     }
     collectionReturnId  = boxSet?.Id ?? null;
     collectionReturnEl  = document.activeElement;
@@ -2206,11 +2209,7 @@
     // sidebar, because detailsOrigin still said 'person'.
     // `resume` is the page as it stood: the entry alone brought back the title the chain STARTED
     // at, so A → Similar → B → actor → Back landed on A with the chain gone (§37).
-    personReturnDetails = viewState === 'details'
-      ? { item: currentDetailItem, origin: detailsOrigin,
-          id: detailsReturnId, el: detailsReturnEl, nth: detailsReturnNth, scroll: detailsReturnScroll,
-          resume: detailsRef?.snapshot?.() ?? null }
-      : null;
+    personReturnDetails = viewState === 'details' ? detailsWay() : null;
     personReturnId     = document.activeElement?.getAttribute?.('data-item-id') ?? null;
     personReturnEl     = document.activeElement;
     personReturnNth    = cardOrdinal(personReturnEl, personReturnId);
@@ -2557,11 +2556,7 @@
     pendingCardFocusId = null;
     // Started from a title page: keep that page whole for the way back, as openCollection and
     // openPerson do — the player unmounts it, and with it the chain A → Similar B → Play.
-    playReturnDetails = viewState === 'details'
-      ? { item: currentDetailItem, origin: detailsOrigin,
-          id: detailsReturnId, el: detailsReturnEl, nth: detailsReturnNth, scroll: detailsReturnScroll,
-          resume: detailsRef?.snapshot?.(p.card) ?? null, started: p.item ?? null }
-      : null;
+    playReturnDetails = viewState === 'details' ? { ...detailsWay(p.card), started: p.item ?? null } : null;
     if (p.item) currentDetailItem = p.item;
     activeAudioIndex    = p.audioIndex    ?? -1;
     activeSubtitleIndex = p.subtitleIndex ?? -1;

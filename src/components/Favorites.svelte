@@ -17,7 +17,6 @@
   import PersonCard from './PersonCard.svelte';
   import SortChips from './SortChips.svelte';
   import PageNote from './PageNote.svelte';
-  import { tick } from 'svelte';
 
   // focusItemId: the card to land on after the parent brought us back (from Details, say). Passed in
   // rather than resolved here, because this view unmounts — the memory has to live in App.svelte.
@@ -171,22 +170,11 @@
     return list[at + 1] || list[at - 1] || null;
   }
   // Back from a title → that card (cardFor); opened fresh from the menu → the first one; nothing to land on → Retry,
-  // else the menu (App's fallback). The card returned to is built first if it lies beyond the first screenful (§165).
-  async function land() {
+  // else the menu (App's fallback). cardSteps' land() (§243).
+  function land() {
     const me = loads;
-    const target = cardFor(focusItemId);
-    if (target) steps.reach(ordered.indexOf(target));
-    await tick();
-    if (me !== loads) return;
-    const card = (target && scrollEl?.querySelector(`[data-item-id="${target.Id}"]`))
-              || scrollEl?.querySelector('[data-item-id]');
-    // Put the view back where it was BEFORE focusing. Without this the container starts at 0 and
-    // focus() only drags the card barely into view, landing on a different part of the page than
-    // the one that was left. Focusing afterwards then moves nothing, because it is already visible.
-    if (scrollEl && focusItemId) scrollEl.scrollTop = focusScrollTop;
-    const to = card || retryBtn;
-    if (to) to.focus(); else onFocusFallback?.();
-    steps.grow(() => ordered.length);
+    steps.land(() => scrollEl, { target: cardFor(focusItemId), list: () => ordered, top: focusItemId ? focusScrollTop : null,
+      still: () => me === loads, fallback: () => retryBtn ? retryBtn.focus() : onFocusFallback?.() });
   }
 
   // Loads on mount and whenever the parent reload key changes (e.g. after a favorite change in the details).

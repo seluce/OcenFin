@@ -1,8 +1,8 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
+  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
-  import { trackLabels, soundLabel } from '../tracklabel.js';
+  import { trackLabels, soundLabel, videoCodecLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
   import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
@@ -592,7 +592,6 @@
   let infoAudioStream = $derived((selectedAudioIndex >= 0)
         ? mediaStreams.find(s => s.Index === selectedAudioIndex)
         : (mediaStreams.find(s => s.Type === 'Audio' && s.IsDefault) || mediaStreams.find(s => s.Type === 'Audio')));
-  const fmtBitrate = (bps) => bps ? (bps >= 1e6 ? (bps/1e6).toFixed(1) + ' Mbit/s' : Math.round(bps/1e3) + ' kbit/s') : null;
   function updateLiveStats() {
     if (!videoElement) return;
     let ahead = 0;
@@ -1847,17 +1846,14 @@
     } catch { }
   }
 
+  // The body of the server's playback session reports — start, progress, stop (§243: written out four times). Each
+  // fetch keeps its address and method, which the request audit reads (.claude/api-audit).
+  const sessionBody = (fields) => JSON.stringify({ ItemId: item.Id, ...fields, PlaySessionId: playSessionId });
+
   async function reportPlaybackStart() {
     try {
-      await fetch(`${session.serverUrl}/Sessions/Playing`, {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({
-          ItemId: item.Id, PositionTicks: startTicks,
-          IsPaused: false, PlayMethod: playMethod,
-          PlaySessionId: playSessionId
-        })
-      });
+      await fetch(`${session.serverUrl}/Sessions/Playing`, { method: 'POST', headers: authHeaders(),
+        body: sessionBody({ PositionTicks: startTicks, IsPaused: false, PlayMethod: playMethod }) });
     } catch { }
   }
 
@@ -1868,16 +1864,8 @@
     if (!isPlaying || !videoElement || progressOut) return;
     progressOut = true;
     try {
-      await fetch(`${session.serverUrl}/Sessions/Playing/Progress`, {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({
-          ItemId: item.Id,
-          PositionTicks: positionTicks(),
-          IsPaused: false, PlayMethod: playMethod,
-          PlaySessionId: playSessionId
-        })
-      });
+      await fetch(`${session.serverUrl}/Sessions/Playing/Progress`, { method: 'POST', headers: authHeaders(),
+        body: sessionBody({ PositionTicks: positionTicks(), IsPaused: false, PlayMethod: playMethod }) });
     } catch { }
     finally { progressOut = false; }
   }
@@ -1888,16 +1876,8 @@
     if (!playSessionId) return;
     const ticks = positionTicks(), runtime = runtimeSeconds();
     try {
-      await fetch(`${session.serverUrl}/Sessions/Playing/Stopped`, {
-        method: "POST",
-        headers: authHeaders(),
-        keepalive,
-        body: JSON.stringify({
-          ItemId: item.Id,
-          PositionTicks: ticks,
-          PlaySessionId: playSessionId
-        })
-      });
+      await fetch(`${session.serverUrl}/Sessions/Playing/Stopped`, { method: 'POST', headers: authHeaders(), keepalive,
+        body: sessionBody({ PositionTicks: ticks }) });
     } catch { }
     // The server's own rule for "watched" (90 % by default; the outro reports the end) — App asks the server whether it
     // agreed before it acts on it
@@ -1910,17 +1890,8 @@
   function flushProgress() {
     if (!playSessionId) return;
     try {
-      fetch(`${session.serverUrl}/Sessions/Playing/Progress`, {
-        method: "POST",
-        headers: authHeaders(),
-        keepalive: true,
-        body: JSON.stringify({
-          ItemId: item.Id,
-          PositionTicks: positionTicks(),
-          IsPaused: !isPlaying, PlayMethod: playMethod,
-          PlaySessionId: playSessionId
-        })
-      }).catch(() => {});
+      fetch(`${session.serverUrl}/Sessions/Playing/Progress`, { method: 'POST', headers: authHeaders(), keepalive: true,
+        body: sessionBody({ PositionTicks: positionTicks(), IsPaused: !isPlaying, PlayMethod: playMethod }) }).catch(() => {});
     } catch { }
   }
 
@@ -2786,10 +2757,10 @@
           <div class="flex justify-between gap-8">
             <span class="text-gray-400">{i18n.t.infoVideo}</span>
             <span class="text-white text-right tabular-nums">{[
-              infoVideoStream.Codec ? infoVideoStream.Codec.toUpperCase() + (sendTargets.video ? ' → ' + sendTargets.video.Codec.toUpperCase() : '') : null,
+              infoVideoStream.Codec ? videoCodecLabel(infoVideoStream) + (sendTargets.video ? ' → ' + videoCodecLabel(sendTargets.video) : '') : null,
               (liveStats.width && liveStats.height) ? `${liveStats.width}×${liveStats.height}` : (infoVideoStream.Width ? `${infoVideoStream.Width}×${infoVideoStream.Height}` : null),
               frameRateLabel(infoVideoStream) || null,
-              fmtBitrate(infoVideoStream.BitRate)
+              bitrateLabel(infoVideoStream.BitRate)
             ].filter(Boolean).join(' · ')}</span>
           </div>
         {/if}
@@ -3199,22 +3170,22 @@
 
 
   <!-- NEXT EPISODE — bottom right. "Play now" in both cards is the dialogs' primary (§230): white, it stood through the
-       whole credits — the outro card from their start — as the brightest thing on an HDR screen. -->
-  <!-- AUTO-PLAY COUNTDOWN — with "Play now" / "Cancel" -->
-  {#if nextCountdown !== null && nextEpisode}
-    <div transition:uiFade onoutrostart={releaseOverlay} data-focus-trap class="absolute bottom-12 right-12 z-[70] transition-transform duration-300 {showControls ? '-translate-y-32' : ''}">
-      <div class="bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl p-6 w-[30rem] flex flex-col gap-3">
-        <div class="flex items-center gap-3">
-          {#if nextEpisodeImage}
-            <img src={nextEpisodeImage} alt="" decoding="async"
-              class="w-32 aspect-video object-cover rounded-lg shrink-0 bg-gray-800" />
-          {/if}
-          <div class="min-w-0 flex-1 flex flex-col gap-1">
-            <span class="text-sm font-semibold text-gray-400 uppercase tracking-wider">{isFilm(upNext) ? plural('nextFilmCountdown', nextCountdown) : plural('nextEpisodeCountdown', nextCountdown)}</span>
-            <span class="text-xl font-bold text-white truncate">{nextEpisode.Name}</span>
-            {#if nextEpisodeMeta}<span class="text-base text-gray-400">{nextEpisodeMeta}</span>{/if}
-          </div>
+       whole credits — the outro card from their start — as the brightest thing on an HDR screen. ONE card for the two
+       (§243): the countdown's carries its bar. -->
+  {#snippet nextCard(label, name, play, cancel, countdown = false)}
+    <div class="bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl p-6 w-[30rem] flex flex-col gap-3">
+      <div class="flex items-center gap-3">
+        {#if nextEpisodeImage}
+          <img src={nextEpisodeImage} alt="" decoding="async"
+            class="w-32 aspect-video object-cover rounded-lg shrink-0 bg-gray-800" />
+        {/if}
+        <div class="min-w-0 flex-1 flex flex-col gap-1">
+          <span class="text-sm font-semibold text-gray-400 uppercase tracking-wider">{label}</span>
+          <span class="text-xl font-bold text-white truncate">{name}</span>
+          {#if nextEpisodeMeta}<span class="text-base text-gray-400">{nextEpisodeMeta}</span>{/if}
         </div>
+      </div>
+      {#if countdown}
         <!-- {#key}: changing an animation's properties on a live element does not reliably restart
              it, replacing the element does. Only a seek gets here, never a normal tick. -->
         <div class="h-1.5 bg-gray-700 rounded-full overflow-hidden">
@@ -3224,19 +3195,27 @@
                      animation-play-state:{isPlaying && !isBuffering ? 'running' : 'paused'};"></div>
           {/key}
         </div>
-        <div class="flex gap-3">
-          <button onclick={() => goToNextEpisode(true)} {@attach focusOnMount()}
-            class="{DIALOG.primary} flex-1 text-lg py-3 flex items-center justify-center gap-2">
-            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-            {i18n.t.playNow}
-          </button>
-          <button onclick={cancelCountdown}
-            class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-xl
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
-            {i18n.t.cancel}
-          </button>
-        </div>
+      {/if}
+      <div class="flex gap-3">
+        <button onclick={play} {@attach focusOnMount()}
+          class="{DIALOG.primary} flex-1 text-lg py-3 flex items-center justify-center gap-2">
+          <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          {i18n.t.playNow}
+        </button>
+        <button onclick={cancel}
+          class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-xl
+                 focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
+          {i18n.t.cancel}
+        </button>
       </div>
+    </div>
+  {/snippet}
+
+  <!-- AUTO-PLAY COUNTDOWN — with "Play now" / "Cancel" -->
+  {#if nextCountdown !== null && nextEpisode}
+    <div transition:uiFade onoutrostart={releaseOverlay} data-focus-trap class="absolute bottom-12 right-12 z-[70] transition-transform duration-300 {showControls ? '-translate-y-32' : ''}">
+      {@render nextCard(isFilm(upNext) ? plural('nextFilmCountdown', nextCountdown) : plural('nextEpisodeCountdown', nextCountdown),
+        nextEpisode.Name, () => goToNextEpisode(true), cancelCountdown, true)}
     </div>
   {/if}
 
@@ -3244,31 +3223,8 @@
        cancelling the timer. The user decides — "Cancel" stays on the current episode (outro). -->
   {#if outroPromptActive && upNext && nextCountdown === null && !outroDismissed && !showStillWatching && !showEpisodes}
     <div transition:uiFade onoutrostart={releaseOverlay} data-focus-trap class="absolute bottom-12 right-12 z-[70] transition-transform duration-300 {showControls ? '-translate-y-32' : ''}">
-      <div class="bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl p-6 w-[30rem] flex flex-col gap-3">
-        <div class="flex items-center gap-3">
-          {#if nextEpisodeImage}
-            <img src={nextEpisodeImage} alt="" decoding="async"
-              class="w-32 aspect-video object-cover rounded-lg shrink-0 bg-gray-800" />
-          {/if}
-          <div class="min-w-0 flex-1 flex flex-col gap-1">
-            <span class="text-sm font-semibold text-gray-400 uppercase tracking-wider">{isFilm(upNext) ? i18n.t.nextFilm : i18n.t.nextEpisode}</span>
-            <span class="text-xl font-bold text-white truncate">{upNext.Name}</span>
-            {#if nextEpisodeMeta}<span class="text-base text-gray-400">{nextEpisodeMeta}</span>{/if}
-          </div>
-        </div>
-        <div class="flex gap-3">
-          <button onclick={() => goToNextEpisode(true, upNext)} {@attach focusOnMount()}
-            class="{DIALOG.primary} flex-1 text-lg py-3 flex items-center justify-center gap-2">
-            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-            {i18n.t.playNow}
-          </button>
-          <button onclick={() => outroDismissed = true}
-            class="px-4 bg-gray-700 text-white font-bold text-lg py-3 rounded-xl
-                   focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
-            {i18n.t.cancel}
-          </button>
-        </div>
-      </div>
+      {@render nextCard(isFilm(upNext) ? i18n.t.nextFilm : i18n.t.nextEpisode, upNext.Name,
+        () => goToNextEpisode(true, upNext), () => outroDismissed = true)}
     </div>
   {/if}
 
