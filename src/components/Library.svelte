@@ -868,9 +868,14 @@
     } catch { } finally { isFetchingPrev = false; }
   }
 
-  async function playRandomItem() {
-    if (!currentLibraryId) return;
-    const libId = currentLibraryId, from = document.activeElement;
+  // One draw at a time, and its title opens only while the library is still on screen (§244): a held OK repeats the
+  // click, and an answer that came after a title page was up — the library stays mounted, hidden, beneath it — opened
+  // the title FROM that page, which became its own origin: Back did nothing any more.
+  let drawing = false;
+  async function playRandomItem(e) {
+    if (!currentLibraryId || drawing) return;
+    drawing = true;
+    const libId = currentLibraryId, from = document.activeElement, btn = e?.currentTarget;
     try {
       const res = await fetch(
         `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${currentLibraryId}` +
@@ -881,9 +886,9 @@
         const data = await res.json();
         // Still this library (the draw is a request away)? Then back from the title comes back to
         // the "Surprise me" button — it used to restore whatever card had been opened LAST, or nothing.
-        if (data.Items?.length && currentLibraryId === libId) { rememberSpot(null, from); onOpenDetails?.(data.Items[0]); }
+        if (data.Items?.length && currentLibraryId === libId && btn?.getClientRects().length) { rememberSpot(null, from); onOpenDetails?.(data.Items[0]); }
       }
-    } catch { }
+    } catch { } finally { drawing = false; }
   }
 
   // Posters near the screen and nearest first, at most what the browser sends at once (§182): with loading="lazy" a

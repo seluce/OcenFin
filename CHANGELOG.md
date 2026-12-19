@@ -32,6 +32,17 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **The player's info names things like the title page.** Codecs read the same in both places ("H.264"), and bitrates
   are written in your language's digits; a version under a gigabyte shows its size in megabytes.
 
+### Fixed
+
+- **Accent colour names after a language change.** The names shown on the colour choices under Settings → Appearance
+  now switch to the new language at once, not only after Settings is opened again.
+- **Play right after leaving the player.** Pressing Play on the title page a moment after leaving the player now starts
+  afresh; before, the film came back in a player that no longer answered the remote.
+- **Holding OK in the player.** Holding OK pauses or resumes once, instead of switching back and forth for as long as the
+  key is held.
+- **Back after "Surprise me".** Holding OK on "Surprise me" in a library, or opening a title while it was still
+  choosing, could leave a title page that Back no longer left; it now opens one title, and only while the library is shown.
+
 ## 2026.12.16
 
 ### Added

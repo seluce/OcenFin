@@ -1,6 +1,6 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
+  import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel, videoCodecLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
@@ -2117,7 +2117,7 @@
 
   function togglePlay() {
     if (isPlaying) { _groupWantsPaused = inSyncGroup; videoElement.pause(); }
-    else           { _groupWantsPaused = false; _userPlayIntent = Date.now(); videoElement.play(); }
+    else           { _groupWantsPaused = false; _userPlayIntent = Date.now(); videoElement.play().catch(() => {}); }
     resetControlsTimeout();
   }
 
@@ -2456,6 +2456,9 @@
     // goToNextEpisode/onPrev repeatedly from the DYING instance — mostly absorbed upstream, but
     // there is no reason to let a corpse steer the app. Back stays global in App.svelte.
     if (handingOff) return;
+    // A held OK repeats its keydown: on play/pause (or with the HUD hidden, where OK toggles and lands there) it
+    // flipped playback at the repeat rate. One press, one toggle (§244) — isRepeatedEnter(), e.repeat is not trusted on webOS.
+    if ((e.key === 'Enter' || e.keyCode === 13) && isRepeatedEnter() && (!showControls || document.activeElement === playPauseBtn)) { e.preventDefault(); return; }
     // Error overlay open: arrows/OK control only the two buttons (spatial nav + button click), Back exits.
     const media = mediaKey(e);
     if (playbackError) {

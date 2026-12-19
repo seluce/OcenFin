@@ -2281,15 +2281,19 @@
     // Containers (collection/playlist) show their contents instead of a detail page
     if (item?.Type === 'BoxSet' || item?.Type === 'Playlist') { openCollection(item); return; }
     beginChainIfRoot();
-    // Remember the origin so "Back" leads there again (not always the dashboard), and the card
-    // itself so focus can return to it rather than to nothing.
-    detailsOrigin   = viewState;
     pendingCardFocusId = null;   // a new trip — the previous view's card is no longer the target
     detailsResume = null;        // and a fresh page, not one handed back
-    detailsReturnId  = item?.Id ?? null;
-    detailsReturnEl  = document.activeElement;
-    detailsReturnNth = cardOrdinal(detailsReturnEl, detailsReturnId);
-    detailsReturnScroll = scrollTopOf(detailsReturnEl);
+    // Remember the origin so "Back" leads there again (not always the dashboard), and the card
+    // itself so focus can return to it rather than to nothing. A title page is never its own origin: Back would set
+    // the view to itself and do nothing for ever (§244 — a late answer in a hidden view opened a title from one).
+    if (viewState === 'details') dlog('[details] opened from a title page — the way back stays', detailsOrigin);
+    else {
+      detailsOrigin   = viewState;
+      detailsReturnId  = item?.Id ?? null;
+      detailsReturnEl  = document.activeElement;
+      detailsReturnNth = cardOrdinal(detailsReturnEl, detailsReturnId);
+      detailsReturnScroll = scrollTopOf(detailsReturnEl);
+    }
     currentDetailItem = item;
     viewState = 'details';
     lazyPlayer();   // preload the Player chunk in the background — playback is very likely from here
@@ -2562,6 +2566,10 @@
     activeSubtitleIndex = p.subtitleIndex ?? -1;
     activeMediaSourceId = p.mediaSourceId ?? null;
     activePickTracks    = !p.tracksChosen;   // only Details' play button hands over chosen tracks
+    // Every start is a new run: Back then OK within the player's 150 ms fade-out reversed the fade, and the
+    // same {#key} (same title) kept the OLD Player — still playing, focus on <body>, deaf to every key but
+    // Back (its keys come through its own container). A new key mounts a fresh one (§244).
+    playerRun++;
     viewState = 'player';
   }
 

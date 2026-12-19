@@ -748,8 +748,9 @@
     else if (!entry.toggle && e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); }
   }
 
-  // Accent colors (preview color = the 500 tone). OLED-friendly, vivid tones.
-  const themeSwatches = [
+  // Accent colors (preview color = the 500 tone). OLED-friendly, vivid tones. Derived: the names are the swatches'
+  // aria-labels and hints, and a plain list kept the language Settings opened in after the app language changed (§244).
+  let themeSwatches = $derived([
     { id: 'blue',    color: '#3b82f6', label: i18n.t.themeBlue },
     { id: 'sky',     color: '#0ea5e9', label: i18n.t.themeSky },
     { id: 'teal',    color: '#14b8a6', label: i18n.t.themeTeal },
@@ -761,7 +762,7 @@
     { id: 'orange',  color: '#f97316', label: i18n.t.themeOrange },
     { id: 'amber',   color: '#f59e0b', label: i18n.t.themeAmber },
     { id: 'graphite', color: 'var(--color-gray-500)', label: i18n.t.themeGraphite },
-  ];
+  ]);
 
   // Display elements grouped: home rows vs. general interface
   let sharedSetUp = $derived(sharedProfile.enabled && sharedProfile.members.filter(m => m && m.id).length >= 1);
