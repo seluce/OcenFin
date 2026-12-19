@@ -163,6 +163,8 @@ export default {
 
     // Details
     play: "Lejátszás",
+    pause: "Szünet",
+    playbackPosition: "Lejátszási pozíció",
     rewindBy: "{n} mp vissza",
     forwardBy: "{n} mp előre",
     moreInfo: "Részletek",

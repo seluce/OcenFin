@@ -163,6 +163,8 @@ export default {
 
     // Details
     play: "Toista",
+    pause: "Tauko",
+    playbackPosition: "Toistokohta",
     rewindBy: "{n} s taaksepäin",
     forwardBy: "{n} s eteenpäin",
     moreInfo: "Lisätietoja",

@@ -2231,9 +2231,11 @@
     if (!showSettings) { await toggleSettings(); }
     else { await tick(); focusPanelTrack(); }
   }
-  // The panel opens on the track that plays (§220: no ✕ above it any more — Back closes), else its first entry
+  // The panel opens on the track that plays (§220: no ✕ above it any more — Back closes), else its first entry, else
+  // itself: a file whose data lists no audio track (a silent clip, one the server has not probed yet) opened an empty
+  // panel and left focus on the HUD's button OUTSIDE its trap (§246)
   function focusPanelTrack() {
-    (settingsPanel?.querySelector('[data-selected]') || settingsPanel?.querySelector('button'))?.focus();
+    (settingsPanel?.querySelector('[data-selected]') || settingsPanel?.querySelector('button') || settingsPanel)?.focus();
   }
 
   // ── Episode list (2026-12-17) ─────────────────────────────────────────────────────────
@@ -2645,6 +2647,7 @@
   data-focus-trap
   data-pointer-no-focus
   tabindex="0"
+  aria-label={[item?.Name, item?.SeriesName].filter(Boolean).join(', ')}
   class="w-full h-screen bg-black relative overflow-hidden flex items-center justify-center focus:outline-none {showControls ? '' : 'cursor-none'}"
   data-sub-dim={subDim < 1 ? subDim : undefined}
   style:--sub-dim={subDim < 1 ? subDim : undefined}
@@ -2858,6 +2861,7 @@
             onkeydown={onSeekKey}
             style="background: linear-gradient(to right, var(--color-blue-500, #3b82f6) {seekPct}%, rgba(255,255,255,0.22) {seekPct}%);"
             class="seekbar w-full h-1.5 rounded-full appearance-none cursor-pointer focus:outline-none"
+            aria-label={i18n.t.playbackPosition} aria-valuetext="{formatTime(hudTime)} {i18n.t.of} {formatTime(duration || 0)}"
           />
           {#if isSeeking}
             <!-- Preview follows the scrubber; chapter name (if any) stacked above → no overlap -->
@@ -2932,7 +2936,7 @@
             </svg>
           </button>
 
-          <button onclick={togglePlay} {@attach focusOnMount()} bind:this={playPauseBtn}
+          <button onclick={togglePlay} {@attach focusOnMount()} bind:this={playPauseBtn} aria-label={isPlaying ? i18n.t.pause : i18n.t.play}
             class="p-4 bg-white text-black rounded-full hover:scale-110 focus:scale-110 transition-transform focus:outline-none shadow-xl">
             {#if isPlaying}
               <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
@@ -3082,8 +3086,9 @@
     <!-- No backdrop-blur: at 95% opacity the blur is practically invisible, but over the
          running video it would still force a re-sample per video frame (expensive on the B4). -->
     {#if showSettings}
-      <div bind:this={settingsPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro}
-        class="grow-in origin-bottom-right absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 w-96 max-h-[60vh]">
+      <div bind:this={settingsPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro} tabindex="-1"
+        aria-label={settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}
+        class="grow-in origin-bottom-right absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 w-96 max-h-[60vh] focus:outline-none">
 
         <h2 class="text-2xl font-bold text-white">{settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}</h2>
 

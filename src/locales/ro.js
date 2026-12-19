@@ -163,6 +163,8 @@ export default {
 
     // Details
     play: "Redă",
+    pause: "Pauză",
+    playbackPosition: "Poziția redării",
     rewindBy: "Înapoi {n} s",
     forwardBy: "Înainte {n} s",
     moreInfo: "Mai multe informații",

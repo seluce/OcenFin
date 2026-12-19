@@ -163,6 +163,8 @@ export default {
 
     // Details
     play: "Oynat",
+    pause: "Duraklat",
+    playbackPosition: "Oynatma konumu",
     rewindBy: "{n} sn geri",
     forwardBy: "{n} sn ileri",
     moreInfo: "Daha fazla bilgi",

@@ -1,3 +1,7 @@
+<script module>
+  let titles = 0;
+</script>
+
 <script>
   // The frame of every dialog (§142): the darkening, the focus trap, the fade, Back. Fourteen dialogs built their own,
   // at four darknesses (70/80/85/90 %) and one with a blur over the whole screen — now one. What sits inside, the
@@ -30,11 +34,25 @@
   function keepFocus(e) {
     if (e.target === e.currentTarget) e.preventDefault();
   }
+  // Audio Guidance (§246): the dialog is named by its title, the first heading in it, and a panel that takes focus
+  // itself (a text to read, a list still loading) reads as a document under that title — without, the TV announced a
+  // bare dialog. Looked up once at mount: the panel and its heading are there by then.
+  function named(frame) {
+    const h = frame.querySelector('h1, h2, h3');
+    if (!h) return;
+    h.id ||= `dialog-title-${++titles}`;
+    frame.setAttribute('aria-labelledby', h.id);
+    const panel = frame.firstElementChild;
+    if (panel?.getAttribute('tabindex') === '-1' && !panel.hasAttribute('role')) {
+      panel.setAttribute('role', 'document');
+      panel.setAttribute('aria-labelledby', h.id);
+    }
+  }
 </script>
 
 <div data-focus-trap role="dialog" aria-modal="true" tabindex="-1"
   transition:uiFade onoutrostart={dropTrapOnOutro}
   class="dialog-frame fixed inset-0 {z} {solid ? 'bg-gray-900' : 'bg-black/90'} flex items-center justify-center p-8"
-  onkeydown={keydown} onclick={click} onmousedown={keepFocus}>
+  onkeydown={keydown} onclick={click} onmousedown={keepFocus} {@attach named}>
   {@render children()}
 </div>

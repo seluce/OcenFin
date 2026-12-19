@@ -163,6 +163,8 @@ export default {
 
     // Details
     play: "Přehrát",
+    pause: "Pozastavit",
+    playbackPosition: "Pozice přehrávání",
     rewindBy: "Zpět o {n} s",
     forwardBy: "Vpřed o {n} s",
     moreInfo: "Více informací",

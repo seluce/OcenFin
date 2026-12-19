@@ -163,6 +163,8 @@ export default {
 
     // Details
     play: "Reproducir",
+    pause: "Pausar",
+    playbackPosition: "Posición de reproducción",
     rewindBy: "Retroceder {n} s",
     forwardBy: "Avanzar {n} s",
     moreInfo: "Más información",

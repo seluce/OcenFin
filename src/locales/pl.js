@@ -163,6 +163,8 @@ export default {
 
     // Details
     play: "Odtwórz",
+    pause: "Wstrzymaj",
+    playbackPosition: "Pozycja odtwarzania",
     rewindBy: "{n} s do tyłu",
     forwardBy: "{n} s do przodu",
     moreInfo: "Więcej informacji",

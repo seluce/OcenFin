@@ -12,5 +12,6 @@
   "iconColor": "#3B82F6",
   "disableBackHistoryAPI": true,
   "handlesRelaunch": true,
-  "supportTouchMode": "virtual"
+  "supportTouchMode": "virtual",
+  "accessibility": { "supportsAudioGuidance": true }
 }

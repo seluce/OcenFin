@@ -163,6 +163,8 @@ export default {
 
     // Details
     play: "Смотреть",
+    pause: "Пауза",
+    playbackPosition: "Позиция воспроизведения",
     rewindBy: "Назад на {n} с",
     forwardBy: "Вперёд на {n} с",
     moreInfo: "Подробнее",

@@ -20,6 +20,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   for example to a modified TV whose added decoders the app cannot see.
 - **Hold OK on the title page.** The episodes, seasons and "More like this" on a title page now open the same menu as
   everywhere else, so an episode can be marked as watched or played without opening it first.
+- **Audio Guidance.** The app now tells the TV that it supports Audio Guidance, so with it switched on the TV can read
+  out what is selected; the player's play button and time bar, the password field and every dialog now carry a name.
 
 ### Changed
 
@@ -47,6 +49,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   away, delays SyncPlay commands, or stops a lifted row under Settings → Navigation from being put down.
 - **When there is no room to save.** If the TV's storage for the app is full, a changed setting stays for as long as the
   app runs and everything goes on, instead of stopping half-way through a sign-in or a change in Settings.
+- **An empty audio list in the player.** For a file whose audio track the server does not know yet, the player's audio
+  list now takes the selection, so the remote stays inside it and Back closes it.
 
 ## 2026.12.16
 

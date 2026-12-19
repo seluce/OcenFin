@@ -163,6 +163,8 @@ export default {
 
     // Details
     play: "재생",
+    pause: "일시정지",
+    playbackPosition: "재생 위치",
     rewindBy: "{n}초 뒤로",
     forwardBy: "{n}초 앞으로",
     moreInfo: "상세 정보",
