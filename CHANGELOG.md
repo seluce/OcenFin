@@ -42,6 +42,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   afresh; before, the film came back in a player that no longer answered the remote.
 - **Holding OK in the player.** Holding OK pauses or resumes once, instead of switching back and forth for as long as the
   key is held.
+- **Holding OK on something that opens.** Holding OK on a library, on "Surprise me" or on your profile picture now
+  stops at what opened; before, the held key carried on and opened a card's menu, started the film or switched profiles.
 - **Back after "Surprise me".** Holding OK on "Surprise me" in a library, or opening a title while it was still
   choosing, could leave a title page that Back no longer left; it now opens one title, and only while the library is shown.
 - **When the TV corrects its clock.** A clock set back, as a TV does when it takes its time from the network or the

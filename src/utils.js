@@ -274,18 +274,25 @@ export function tvKeyboard(node) {
 // behind it is the first of its press. Tracked on window in the capture phase: before any handler,
 // and before the click a button synthesises from the keydown. The 1 s cut-off is only a safety net
 // should a keyup ever go missing (on-screen keyboard); a repeat arrives far faster than that.
+// A held OK also acts only on what it was PRESSED on (§247): once the press has moved focus on — a page,
+// a dialog, a menu — its repeats reach nothing until release. They opened the first card's menu of a library
+// entered by OK and started the film "Surprise me" had opened. Holding on the same element is untouched (a
+// card's long press, the guards above).
 // App-lifetime, installed once from the root's onMount.
-let _enterDownAt = 0, _enterRepeat = false;
+let _enterDownAt = 0, _enterRepeat = false, _enterOn = null;
 export function installEnterRepeatGuard() {
+  const release = () => { _enterDownAt = 0; _enterRepeat = false; _enterOn = null; };
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.keyCode !== 13) return;
     const now = performance.now();   // a clock set back made every OK a repeat until it caught up (§245)
     _enterRepeat = e.repeat || (_enterDownAt > 0 && now - _enterDownAt < 1000);
     _enterDownAt = now;
+    if (!_enterRepeat) _enterOn = document.activeElement;
+    else if (document.activeElement !== _enterOn) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
-  window.addEventListener('keyup', (e) => {
-    if (e.key === 'Enter' || e.keyCode === 13) { _enterDownAt = 0; _enterRepeat = false; }
-  }, true);
+  window.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.keyCode === 13) release(); }, true);
+  window.addEventListener('blur', release);                 // another app in front: its keyup never reaches us
+  document.addEventListener('visibilitychange', release);
 }
 export function isRepeatedEnter() { return _enterRepeat; }
 
