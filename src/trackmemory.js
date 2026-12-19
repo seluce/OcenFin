@@ -9,7 +9,7 @@
 // (setTrackMemoryUser); without one nothing is read or written.
 
 import { LANGUAGES } from './i18n.svelte.js';
-import { CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS } from './utils.js';
+import { CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, storeLocal } from './utils.js';
 
 const keyFor = (userId) => `ocenfin:trackmem:${userId}`;
 let _userId = null;
@@ -33,7 +33,7 @@ export function rememberTrack(seriesId, kind, value) {
   if (!seriesId || !value || !_userId) return;
   const data = _load();
   data[seriesId] = { ...(data[seriesId] || {}), [kind]: value };
-  try { localStorage.setItem(keyFor(_userId), JSON.stringify(data)); } catch {}
+  storeLocal(keyFor(_userId), JSON.stringify(data));
 }
 
 // A track picked BY HAND — in the Player's menu or in Details' dropdowns — becomes the series'

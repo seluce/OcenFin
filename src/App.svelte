@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, DIALOG } from './utils.js';
+  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -285,7 +285,7 @@
   $effect(() => {
     const v = i18n.lang;
     if (!prefsReady || applyingPrefs) return;
-    localStorage.setItem('app_language', v);   // device language for pre-login screens
+    storeLocal('app_language', v);   // device language for pre-login screens
     saveUserPrefs();                            // + save in the active profile
   });
 
@@ -306,7 +306,7 @@
 
   function saveUserPrefs() {
     if (!activeUserId || applyingPrefs) return;
-    localStorage.setItem(userPrefsKey(activeUserId), JSON.stringify({
+    storeLocal(userPrefsKey(activeUserId), JSON.stringify({
       serverId: selectedServer?.id,   // which saved server entry wrote this — see forgetServerProfiles
       language: i18n.lang,
       displaySettings,
@@ -327,7 +327,7 @@
     const p = loadUserPrefs(userId);
     if (p.language) {
       setLang(p.language);
-      localStorage.setItem('app_language', p.language);   // update "last used"
+      storeLocal('app_language', p.language);   // update "last used"
     }
     displaySettings  = { ...defaultDisplaySettings(), ...asObject(p.displaySettings) };
     // Three fields whose TYPE is load-bearing, so the merge above is not enough: a stored object
@@ -489,13 +489,13 @@
   function previewScreensaver() {
     setTimeout(() => {
       if (appPhase !== 'app') return;
-      screensaverPointerQuietUntil = Date.now() + 1500;
+      screensaverPointerQuietUntil = performance.now() + 1500;
       showScreensaver = true;
       screensaverShownAt = Date.now();
     }, 0);
   }
   function pointerActivity() {
-    if (showScreensaver && Date.now() < screensaverPointerQuietUntil) return;
+    if (showScreensaver && performance.now() < screensaverPointerQuietUntil) return;
     wakeCheck();
     resetActivity();
   }
@@ -939,13 +939,13 @@
     try { return asArray(JSON.parse(localStorage.getItem('jellyfin_servers') || '[]')); } catch { return []; }
   }
   function persistSavedServers() {
-    localStorage.setItem('jellyfin_servers', JSON.stringify(savedServers));
+    storeLocal('jellyfin_servers', JSON.stringify(savedServers));
   }
   function loadSavedTokens() {
     try { return asObject(JSON.parse(localStorage.getItem('jellyfin_tokens_v2') || '{}')); } catch { return {}; }
   }
   function persistSavedTokens() {
-    localStorage.setItem('jellyfin_tokens_v2', JSON.stringify(savedTokens));
+    storeLocal('jellyfin_tokens_v2', JSON.stringify(savedTokens));
   }
   // Own store for watch together — deliberately separate from the quick switch (savedTokens),
   // so that setup NEVER affects a profile's quick-switch toggle.
@@ -977,7 +977,7 @@
   }
 
   function persistSharedTokens() {
-    localStorage.setItem('jellyfin_shared_tokens_v1', JSON.stringify(sharedTokens));
+    storeLocal('jellyfin_shared_tokens_v1', JSON.stringify(sharedTokens));
   }
   // The version before multi-server support kept full-access tokens in plaintext under these keys. Nothing reads them
   // any more. Removed on every start, a no-op once they are gone — kept as a safety net: four calls cost nothing, a
@@ -988,7 +988,7 @@
 
   function saveCurrentSession() {
     if (selectedServer && selectedUser && session.token) {
-      localStorage.setItem('current_session', JSON.stringify({
+      storeLocal('current_session', JSON.stringify({
         serverId: selectedServer.id,
         userId:   selectedUser.Id,
         token:    session.token
@@ -1140,9 +1140,9 @@
             // seconds under the splash. Bounded by elapsed time rather than by tries, so a host that
             // swallows packets — each attempt hanging until the connect timeout — is not waited out
             // several times over.
-            const tValidate = Date.now();
+            const tValidate = performance.now();
             let valid = await validateToken(saved.token, server.url);
-            while (valid === null && Date.now() - tValidate < 6000) {
+            while (valid === null && performance.now() - tValidate < 6000) {
               await new Promise(r => setTimeout(r, 1500));
               valid = await validateToken(saved.token, server.url);
             }
@@ -1461,12 +1461,12 @@
     partnersPlayedIds = null;
     if (!librarySharedOn || !sharedReady || !libraryId) return;
     const hit = partnersPlayedCache[libraryId];
-    if (hit && Date.now() - hit.at < PARTNERS_CACHE_TTL) { partnersPlayedIds = hit.ids; return; }
+    if (hit && ageOf(hit.at) < PARTNERS_CACHE_TTL) { partnersPlayedIds = hit.ids; return; }
     // Free if the dashboard already ran the suggestion scan. Item IDs are unique server-wide, so
     // the entries belonging to other libraries can never match anything in this one — the wider set
     // filters exactly like the narrow one would.
     const all = partnersPlayedCache[PARTNERS_ALL_KEY];
-    if (all && Date.now() - all.at < PARTNERS_CACHE_TTL) {
+    if (all && ageOf(all.at) < PARTNERS_CACHE_TTL) {
       partnersPlayedIds = all.ids;
       dlog('[Shared] library filter reused the suggestion scan — no request');
       return;
@@ -1506,7 +1506,7 @@
       } catch (e) { console.warn('[Shared] error for', m.name, e); }
     }));
     dlog('[Shared] library filter scanned in', Date.now() - tAll, 'ms (members in parallel)');
-    myCache[libraryId] = { ids, at: Date.now() };   // cache stays valid for ITS library
+    myCache[libraryId] = { ids, at: clockMark() };   // cache stays valid for ITS library
     if (seq !== _partnersSeq) return;   // library switched while fetching → don't publish stale IDs
     partnersPlayedIds = ids;
   }
@@ -1586,7 +1586,7 @@
     // Exactly what the library filter needs — see PARTNERS_ALL_KEY. Handing it over here spares it
     // a request per member and per library. Only when EVERY member answered: a union missing one of
     // them would let the library show what that member watched, for the cache's ten minutes.
-    if (memberData.length === asked.length) myCache[PARTNERS_ALL_KEY] = { ids: exclude, at: Date.now() };
+    if (memberData.length === asked.length) myCache[PARTNERS_ALL_KEY] = { ids: exclude, at: clockMark() };
 
     sharedSuggestions = pool
       .filter(it => !exclude.has(it.Id))
@@ -1683,22 +1683,22 @@
   const PAUSE_LOCK_MS = 10 * 60 * 1000;
   const CONTENT_OLD_MS = 60 * 60 * 1000;
   let viewerUnknown = $state(true);     // until a profile is entered, or the restored one turns out to be a child's
-  let quietSince = Date.now();
-  let hiddenSince = 0;
+  let quietSince = clockMark();         // marks, not Date.now(): a clock set back made a pause look short (§245)
+  let hiddenSince = null;
   let lockReturn = null;                // what had focus when the lock came up
-  $effect(() => { void playerPlaying; quietSince = Date.now(); });
+  $effect(() => { void playerPlaying; quietSince = clockMark(); });
 
   // The first input after a long quiet. True = the lock came up, and the press is used for nothing else (like the one
   // that wakes the screensaver) — or OK would run on into whatever was focused under it.
   function wakeCheck() {
-    const long = !playerPlaying && Date.now() - quietSince >= PAUSE_LOCK_MS;
-    quietSince = Date.now();
+    const long = !playerPlaying && ageOf(quietSince) >= PAUSE_LOCK_MS;
+    quietSince = clockMark();
     return long && lockProfile('no input for 10 min');
   }
   function onVisibility() {
     suppressTheme('background', document.hidden);   // another app in front: the title page's theme pauses (§195)
-    if (document.hidden) { hiddenSince = Date.now(); return; }
-    const away = hiddenSince ? Date.now() - hiddenSince : 0;
+    if (document.hidden) { hiddenSince = clockMark(); return; }
+    const away = hiddenSince ? ageOf(hiddenSince) : 0;
     if (away >= PAUSE_LOCK_MS) lockProfile('back from the background');
     // An hour or more behind another app: the home screen and the library still stood as they were left, without what was
     // added or watched elsewhere since — for days, as long as the TV kept the app (§207). On the home screen both load
@@ -1708,8 +1708,10 @@
       sharedSuggestions = []; _loadedSugKey = null; sharedSugDoneKey = '';   // "For you both" too
       if (viewState === 'dashboard') { clearCache(); refocusView(); } else apiCache.dashboard = null;
     }
-    hiddenSince = 0;
-    quietSince = Date.now();
+    hiddenSince = null;
+    quietSince = clockMark();
+    // In a group: the server's clock afresh — syncNow()'s clock may have stood still while the TV slept (§245)
+    if (syncJoined && session.serverUrl) measureClockOffset(session.serverUrl, session.token);
   }
 
   // Over everything, opaque — what the profile shows stays hidden. Back does nothing: "Switch user" ends this profile's

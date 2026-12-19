@@ -8,7 +8,7 @@
   import { i18n, setLang, plural, LANGUAGES, UI_LANGUAGES } from '../i18n.svelte.js';
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
-  import { isBackKey, focusOnMount, hint, tvKeyboard, DIALOG, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
+  import { storeLocal, isBackKey, focusOnMount, hint, tvKeyboard, DIALOG, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
            AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, soundForced, setSoundForced, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
@@ -364,7 +364,7 @@
 
   function setLanguage(lang) {
     setLang(lang);
-    try { localStorage.setItem('app_language', lang); } catch {}   // the choice survives a restart
+    storeLocal('app_language', lang);   // the choice survives a restart
     closeModal();
   }
   let currentLangName = $derived((UI_LANGUAGES.find(l => l.key === i18n.lang) || {}).name || 'English');
@@ -415,7 +415,7 @@
   let debugLogging = $state(localStorage.getItem('ocenfin_debug') === '1');
   function toggleDebugLogging() {
     debugLogging = !debugLogging;
-    localStorage.setItem('ocenfin_debug', debugLogging ? '1' : '0');
+    storeLocal('ocenfin_debug', debugLogging ? '1' : '0');
     setDebug(debugLogging);
     if (debugLogging) startPlatformDiagnostics();   // switched on now: start the [diag] watchers too (§71)
   }
@@ -535,7 +535,7 @@
   let navEntries = $derived(applyNavConfig(buildNavEntries(libraries, i18n.t, displaySettings.navIcons || {}), displaySettings.navOrder || [], displaySettings.navHidden || []));
   let grabbedId = $state(null);   // lifted entry (grab mode) – null = none
   let navListEl = $state();          // bind: to refocus after moving
-  let lastGrabToggle = 0; // against auto-repeat: a held OK key = one toggle
+  let lastGrabToggle = -Infinity; // against auto-repeat: a held OK key = one toggle
   let iconPickerFor = $state(null);   // entry ID for which an icon is being chosen (null = closed)
   let iconGridEl = $state();             // bind: auto-focus in the icon picker
 
@@ -545,7 +545,7 @@
     onReorderingChange?.(id !== null);
   }
   function toggleGrab(entry) {
-    const now = Date.now();
+    const now = performance.now();
     if (now - lastGrabToggle < 350) return;   // don't trigger a held OK key 100×
     lastGrabToggle = now;
     setGrabbed(grabbedId === entry.id ? null : entry.id);   // OK lifts / drops
@@ -724,7 +724,7 @@
     onReorderingChange?.(id !== null);   // the same focus-manager lock as the sidebar editor
   }
   function toggleHomeGrab(entry) {
-    const now = Date.now();
+    const now = performance.now();
     if (now - lastGrabToggle < 350) return;   // a held OK key = one toggle
     lastGrabToggle = now;
     setHomeGrabbed(homeGrabbed === entry.id ? null : entry.id);

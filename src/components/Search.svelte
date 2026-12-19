@@ -1,6 +1,6 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint, matchRank, rankRows } from '../utils.js';
+  import { storeLocal, authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint, matchRank, rankRows } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import PersonCard from './PersonCard.svelte';
   import PageNote from './PageNote.svelte';
@@ -80,7 +80,7 @@
     searchHistory.unshift(trimmed);
     if (searchHistory.length > MAX_HISTORY) searchHistory.pop();
     searchHistory = [...searchHistory];
-    localStorage.setItem(`search_history_${selectedUser.Id}`, JSON.stringify(searchHistory));
+    storeLocal(`search_history_${selectedUser.Id}`, JSON.stringify(searchHistory));
   }
 
   function clearHistory() {

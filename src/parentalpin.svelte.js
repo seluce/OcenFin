@@ -13,6 +13,7 @@
 // and whoever can read this storage can just as well delete it — which is the last way out of a forgotten PIN anyway
 // (FAQ). Set, changed and removed in Settings → Profile & Account of a profile without an age limit.
 
+import { storeLocal } from './utils.js';
 const KEY = 'ocenfin_parental_pin';
 export const PIN_LENGTH = 4;
 const FREE_TRIES = 2;                  // wrong tries before the first wait
@@ -28,8 +29,7 @@ function read() {
   } catch { return null; }
 }
 function write(r) {
-  try { if (r) localStorage.setItem(KEY, JSON.stringify(r)); else localStorage.removeItem(KEY); }
-  catch { /* storage unavailable — the state below still reflects the attempt for this run */ }
+  storeLocal(KEY, r ? JSON.stringify(r) : null);   // failed: the state below still reflects the attempt for this run
   Object.assign(parental, view(r));
 }
 const view = (r) => ({ hasPin: !!r, last: r?.last ?? null, upTo: r?.upTo ?? null, atStart: r ? r.atStart : true });

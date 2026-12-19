@@ -16,20 +16,27 @@ import { authHeaders, dlog } from './utils.js';
 // behaviour before this existed. The feature can improve sync or do nothing — it cannot break it.
 let _clockOffset = 0;        // serverNow - localNow, in ms
 
+// The local side is the page's start plus performance.now(), not Date.now() (§245): the TV's clock can jump while a
+// group plays (it sets its time from the network or the broadcast), and every command then fired that much early or
+// late until the next join. performance.now() never jumps, but may stand still while the TV sleeps — App measures
+// again when the app comes back from the background while in a group. Unmeasured, the offset is 0 and this is the TV's
+// clock as it was at the start.
+const localNow = () => performance.timeOrigin + performance.now();
+
 /** Server time as best we know it. Use instead of Date.now() for anything SyncPlay compares. */
-export function syncNow() { return Date.now() + _clockOffset; }
+export function syncNow() { return localNow() + _clockOffset; }
 
 export async function measureClockOffset(serverUrl, token, samples = 4) {
   let best = null;
   for (let i = 0; i < samples; i++) {
-    const t0 = Date.now();
+    const t0 = localNow();
     let data;
     try {
       const res = await fetch(`${serverUrl}/GetUtcTime`, { headers: authHeaders(token) });
       if (!res.ok) return _clockOffset;                 // endpoint absent → keep whatever we have
       data = await res.json();
     } catch { return _clockOffset; }
-    const t3 = Date.now();
+    const t3 = localNow();
     const t1 = Date.parse(data?.RequestReceptionTime);
     const t2 = Date.parse(data?.ResponseTransmissionTime);
     if (!Number.isFinite(t1) || !Number.isFinite(t2)) return _clockOffset;

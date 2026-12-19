@@ -6,7 +6,7 @@
 // — which ones those are is computed below from the prefs and server capabilities).
 // ============================================================
 
-import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS, tvDecodes, soundForced } from './utils.js';
+import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS, tvDecodes, soundForced, clockMark, ageOf } from './utils.js';
 
 // ---- When OcenFin itself asks for a transcode ------------------------------------------------
 // ONE rule for the Player's start and Details' media info (which shows the outcome before Play). The server
@@ -347,18 +347,18 @@ export function prefetchPlaybackInfo(params) {
   if (!params?.itemId) return;
   const key = _pfKey(params);
   const existing = _pfCache.get(params.itemId);
-  if (existing && existing.key === key && Date.now() - existing.ts < _PF_TTL && !existing.error) return;  // already freshly loaded (or on its way)
+  if (existing && existing.key === key && ageOf(existing.ts) < _PF_TTL && !existing.error) return;  // already freshly loaded (or on its way)
   // Entries only leave when a start takes them; a prefetch nobody used (the countdown cancelled, the
   // player left) stayed for good — days of a running TV. Expired ones go here.
-  for (const [id, e] of _pfCache) if (Date.now() - e.ts >= _PF_TTL) _pfCache.delete(id);
-  const entry = { ts: Date.now(), key, promise: null, error: null };
+  for (const [id, e] of _pfCache) if (ageOf(e.ts) >= _PF_TTL) _pfCache.delete(id);
+  const entry = { ts: clockMark(), key, promise: null, error: null };   // a mark: the TV's clock may jump (§245)
   entry.promise = getPlaybackInfo(params).catch((e) => { entry.error = e; return null; });
   _pfCache.set(params.itemId, entry);
 }
 
 export async function getPlaybackInfoFast(params) {
   const entry = _pfCache.get(params.itemId);
-  if (entry && entry.key === _pfKey(params) && Date.now() - entry.ts < _PF_TTL) {
+  if (entry && entry.key === _pfKey(params) && ageOf(entry.ts) < _PF_TTL) {
     _pfCache.delete(params.itemId);
     const info = await entry.promise;
     if (info) { dlog('[OcenFin] PlaybackInfo taken from prefetch'); return info; }

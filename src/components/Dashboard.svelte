@@ -1,6 +1,6 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, lateFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, isNewEpisode, dlog } from '../utils.js';
+  import { storeLocal, minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, lateFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, isNewEpisode, dlog } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import TitleMeta from './TitleMeta.svelte';
   import PageNote from './PageNote.svelte';
@@ -574,10 +574,8 @@
     } catch { return []; }
   }
   function keepHeroGenres(uId, genres) {
-    try {
-      if (genres.length) localStorage.setItem(heroGenresKey(uId), JSON.stringify(genres));
-      else localStorage.removeItem(heroGenresKey(uId));   // history emptied: no taste to start from next time
-    } catch { /* storage full or off — the next load takes the old chain */ }
+    // history emptied: no taste to start from next time; storage full — the next load takes the old chain
+    storeLocal(heroGenresKey(uId), genres.length ? JSON.stringify(genres) : null);
   }
 
   // What a load asks for, by the settings (§186): a row switched off asks nothing — its request used to go out anyway.

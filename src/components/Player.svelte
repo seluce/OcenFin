@@ -256,13 +256,13 @@
   });
   let _expectSeekEcho  = false;   // the next 'seeked' comes from a received command → don't send it back (robust even on a slow seek)
   let _groupWantsPaused = false;  // the group last commanded pause → undo unwanted auto-play (transcode restart)
-  let _userPlayIntent  = 0;       // timestamp of a real user play action (backstop)
+  let _userPlayIntent  = -Infinity;   // performance.now() of a real user play action (backstop)
   function posTicks() { return Math.round((videoElement?.currentTime || 0) * 10000000); }
 
   // Send a local control event to the group (unless it currently originates from a received command).
   function syncEmit(action) {
     if (!inSyncGroup || !syncReady) return;
-    if (Date.now() < syncSuppressUntil) return;
+    if (performance.now() < syncSuppressUntil) return;
     dlog('[SyncPlay] →', action, posTicks());
     sendSyncCommand(session.serverUrl, session.token, action, posTicks());
   }
@@ -271,9 +271,9 @@
     if (!inSyncGroup) return;
     // Transcode streams start automatically (and unwanted) after (re)loading. If the group is paused
     // and there's no real user play → pause again, don't report to the group.
-    if (_groupWantsPaused && (Date.now() - _userPlayIntent) > 1500) {
+    if (_groupWantsPaused && (performance.now() - _userPlayIntent) > 1500) {
       dlog('[SyncPlay] auto-play suppressed (group paused)');
-      syncSuppressUntil = Date.now() + 600;
+      syncSuppressUntil = performance.now() + 600;
       videoElement?.pause();
       return;
     }
@@ -324,18 +324,18 @@
     const command = cmd.Command;
     const pos   = (cmd.PositionTicks || 0) / 10000000;
     // A malformed/absent When from the server yields NaN, which would poison delay AND
-    // syncSuppressUntil (Date.now() < NaN is always false → the echo-suppression window silently
+    // syncSuppressUntil (performance.now() < NaN is always false → the echo-suppression window silently
     // turns off, and the group can enter a play/pause echo loop). Fall back to "now".
     //
     // syncNow() rather than Date.now(): When is a SERVER timestamp, so it has to be compared
     // against the server's clock. Measuring against the TV's own clock meant a set running a few
     // seconds fast or slow acted that much early or late on every command — the group drifting by
-    // exactly the offset. syncNow() is Date.now() plus the measured offset, and that offset stays
-    // 0 when it could not be measured, so this reduces to the previous behaviour.
+    // exactly the offset. syncNow() is the TV's clock (one that never jumps, §245) plus the measured offset, and that
+    // offset stays 0 when it could not be measured, so this reduces to the previous behaviour.
     const whenRaw = cmd.When ? new Date(cmd.When).getTime() : syncNow();
     const when  = Number.isFinite(whenRaw) ? whenRaw : syncNow();
     const delay = Math.max(0, when - syncNow());
-    syncSuppressUntil = Date.now() + delay + 600;   // local clock: only ever compared to Date.now()
+    syncSuppressUntil = performance.now() + delay + 600;   // a local window: performance.now(), which no clock change moves (§245)
     dlog('[SyncPlay] ← apply', command, 'pos', Math.round(pos), 'in', delay, 'ms');
     if (command === 'Seek') {
       groupSeekedTo(pos);
@@ -2117,7 +2117,7 @@
 
   function togglePlay() {
     if (isPlaying) { _groupWantsPaused = inSyncGroup; videoElement.pause(); }
-    else           { _groupWantsPaused = false; _userPlayIntent = Date.now(); videoElement.play().catch(() => {}); }
+    else           { _groupWantsPaused = false; _userPlayIntent = performance.now(); videoElement.play().catch(() => {}); }
     resetControlsTimeout();
   }
 

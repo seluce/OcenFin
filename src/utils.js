@@ -279,7 +279,7 @@ let _enterDownAt = 0, _enterRepeat = false;
 export function installEnterRepeatGuard() {
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.keyCode !== 13) return;
-    const now = Date.now();
+    const now = performance.now();   // a clock set back made every OK a repeat until it caught up (§245)
     _enterRepeat = e.repeat || (_enterDownAt > 0 && now - _enterDownAt < 1000);
     _enterDownAt = now;
   }, true);
@@ -1103,6 +1103,35 @@ if (typeof window !== 'undefined' && !window.__ocenfinErrorHook) {
   window.addEventListener('unhandledrejection', (e) => _pushLog('error', ['[unhandled rejection] ' + describeError(e.reason)]));
 }
 
+// --- Writing persisted state ------------------------------------------------------------------
+// A write can fail: the quota is per app, and Chromium throws QuotaExceededError at the first character over it. An
+// uncaught throw took the rest of its function along — a switch in Settings flipped on screen and its handler ended
+// there, a start stopped half-way through applying the profile, a search reported itself failed (§245). So every write
+// goes through here: a failed one keeps the value for this run, says so once per key, and the caller goes on.
+// null/undefined removes the key; anything but a string is stored as JSON.
+const _storeFailed = new Set();
+export function storeLocal(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+    _storeFailed.delete(key);
+    return true;
+  } catch (e) {
+    if (!_storeFailed.has(key)) { _storeFailed.add(key); console.error('[storage] not saved:', key, e?.name || e); }
+    return false;
+  }
+}
+
+// --- Durations on a television's clock -------------------------------------------------------
+// Date.now() jumps when the TV sets its time — from the network or the broadcast after switching on, or by hand;
+// performance.now() never jumps, but may stand still while the TV sleeps with the app kept. A mark holds both, and an
+// age is the LARGER of the two (§245): a clock set back cannot make a pause shorter or a cache younger, a night in
+// standby cannot either. A clock set forward makes things old early — the safe side for the PIN after a pause, the
+// refresh after an hour away and the caches. A short window inside one run (a held key, an echo) takes performance.now()
+// alone; a time that is SHOWN (a clock, "ends at") stays Date.now().
+export const clockMark = () => ({ wall: Date.now(), mono: performance.now() });
+export const ageOf = (m) => Math.max(Date.now() - m.wall, performance.now() - m.mono);
+
 // --- Shape guards for persisted state ---------------------------------------------------------
 // Every JSON.parse of localStorage is already wrapped in try/catch, so MALFORMED data is handled.
 // What was not: VALID json of the wrong shape. `|| '[]'` only rescues a missing key — a stored
@@ -1349,7 +1378,7 @@ export function soundForced(key) { return !!readForced()[key]; }
 export function setSoundForced(key, on) {
   const all = readForced();
   if (on) all[key] = true; else delete all[key];
-  try { if (Object.keys(all).length) localStorage.setItem(SOUND_FORCED, JSON.stringify(all)); else localStorage.removeItem(SOUND_FORCED); } catch { /* private mode: off */ }
+  storeLocal(SOUND_FORCED, Object.keys(all).length ? JSON.stringify(all) : null);
 }
 
 // Codec probe via the browser pipeline (canPlayType / MediaSource). NOTE: reflects the

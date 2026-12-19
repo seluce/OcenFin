@@ -42,6 +42,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   key is held.
 - **Back after "Surprise me".** Holding OK on "Surprise me" in a library, or opening a title while it was still
   choosing, could leave a title page that Back no longer left; it now opens one title, and only while the library is shown.
+- **When the TV corrects its clock.** A clock set back, as a TV does when it takes its time from the network or the
+  broadcast, no longer keeps the parental PIN from asking after a pause, holds back the fresh home screen after an hour
+  away, delays SyncPlay commands, or stops a lifted row under Settings → Navigation from being put down.
+- **When there is no room to save.** If the TV's storage for the app is full, a changed setting stays for as long as the
+  app runs and everything goes on, instead of stopping half-way through a sign-in or a change in Settings.
 
 ## 2026.12.16
 
