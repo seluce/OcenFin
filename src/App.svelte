@@ -2587,6 +2587,11 @@
   // (old_values in runtime.js) — the same thing the next-episode handoff has always relied on.
   let playReturnDetails = null;
   function returnFromPlayer() {
+    // The player fades out (150 ms) and still holds focus meanwhile: the title page's restoreSpot() takes that for "focus
+    // moved on" and stands down — nothing focused, the next key opened the sidebar (§249). Let go first, as
+    // restoreContextFocus() does for a dialog; only the player's own focus (SyncPlay's panel over it keeps its).
+    const held = document.activeElement;
+    if (held?.closest('[data-player-layer]')) held.blur();
     const d = playReturnDetails;
     playReturnDetails = null;
     const played = currentDetailItem;
@@ -3092,7 +3097,7 @@
     <!-- Fade OUT only: leaving the player reveals the details underneath (softens the hard cut at
          the end of a video / on back). Entering stays instant so playback isn't delayed.
          uiFade honours "reduce animations" (duration 0). -->
-    <div out:uiFade={{ duration: 150 }} class="absolute inset-0 z-[100] bg-black w-full h-full">
+    <div out:uiFade={{ duration: 150 }} class="absolute inset-0 z-[100] bg-black w-full h-full" data-player-layer>
       {#key `${currentDetailItem.Id}:${playerRun}`}
         <ViewBoundary name="player" onBack={returnFromPlayer} trap>
         {#await lazyPlayer() then Player}
