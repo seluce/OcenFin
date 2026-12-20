@@ -70,6 +70,12 @@ function channels(s) {
 // A sound as the track names write it — "Dolby TrueHD Atmos 7.1", "Dolby Digital 5.1": a stream, or what a transcode
 // turns it into ({ Codec, Channels }, transcodeTargets() in playback.js) — Details' media info, the Player's info (§192)
 export const soundLabel = (s) => [audioCodec(s), channels(s)].filter(Boolean).join(' ');
+// A picture codec as the title page writes it — "HEVC", "H.264", "AV1": its badges, version list and media info, and the
+// Player's info overlay, a transcode's target included (§243: "HEVC → H264" there)
+export function videoCodecLabel(v) {
+  const c = (v?.Codec || '').toLowerCase();
+  return c === 'hevc' || c === 'h265' ? 'HEVC' : c === 'av1' ? 'AV1' : c === 'h264' || c === 'avc' ? 'H.264' : c.toUpperCase();
+}
 const SUB_FORMATS = { subrip: 'SRT', srt: 'SRT', ass: 'ASS', ssa: 'SSA', webvtt: 'VTT', vtt: 'VTT', dvbsub: 'DVB', mov_text: 'TX3G', ttml: 'TTML' };
 function subFormat(s) {
   const c = (s.Codec || '').toLowerCase();

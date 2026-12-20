@@ -6,7 +6,7 @@
 // — which ones those are is computed below from the prefs and server capabilities).
 // ============================================================
 
-import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS, tvDecodes } from './utils.js';
+import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS, tvDecodes, soundForced, clockMark, ageOf } from './utils.js';
 
 // ---- When OcenFin itself asks for a transcode ------------------------------------------------
 // ONE rule for the Player's start and Details' media info (which shows the outcome before Play). The server
@@ -140,7 +140,8 @@ const onWebOS = () => (typeof window !== 'undefined' && !!window.webOSSystem)
 //    (Practically no hardware can decode 10-bit H.264, not even high-end TVs.)
 //  • DTS / MP2 in Direct Play only on real webOS: a desktop browser would play the
 //    video without sound, so there the server transcodes the audio (light, audio only). DTS only where the TV says
-//    it decodes it (§232). TrueHD and ALAC nowhere: the B4 plays both without sound (§233).
+//    it decodes it (§232), or where the DTS switch says so; TrueHD only by its switch, ALAC nowhere: the B4 plays
+//    both without sound (§233, §241).
 //  • Transcode target: HLS (TS/H.264) — the B4 plays it with its own HLS player, a PC through hls.js. Sound: on the
 //    TV Dolby Digital up to 5.1 (DD/DD+ copied), on a PC AAC stereo. On the TV an HEVC picture is copied when only
 //    the sound needs converting.
@@ -158,17 +159,19 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
   // (jellyfin#18168), which is why 12.2 is the minimum.
   const graphicSub = clientGraphicSubs ? 'External' : 'Encode';
 
-  // Is the app running on the real TV (webOS)? There the media pipeline also decodes DTS and
-  // MP2 (European DVB/TS content) → allow them in Direct Play so the server
-  // does NOT transcode unnecessarily. In a desktop browser (dev) it stays with safely decodable
-  // codecs (otherwise picture without sound). All additions are purely additive → they can only widen Direct Play.
+  // Is the app running on the real TV (webOS)? There MP2 (European DVB/TS content) and — where the TV decodes it, below —
+  // DTS go in Direct Play, so the server does NOT transcode them. In a desktop browser (dev) it stays with safely
+  // decodable codecs (otherwise picture without sound).
   const isWebOS = onWebOS();
   // DTS only where the TV itself says it decodes it (§232, issue #46): LG left DTS out of its 2020–2022 sets and again
   // out of the 2025 ones — a G5 played such a track without sound. Measured: the G5 says no, the B4 (2024) yes. A set
   // that plays DTS but answers no gets the sound converted (it plays, the server works); claimed blindly, the failure
   // was silence. No TrueHD and no ALAC: the B4 plays both in Matroska without sound, over its speakers and over a
   // soundbar, TrueHD from a real Blu-ray track too (§233, a test file per format) — the server converts them.
-  const tvAudio  = isWebOS ? `${tvDecodes('dts') ? ',dts' : ''},mp2` : '';
+  // A wrong "no" is not the end of it (§241, issue #49): Settings → Playback → Audio claims DTS without asking and TrueHD
+  // at all, for a rooted set with a decoder the browser engine cannot see. Off = the rule above.
+  const dts = soundForced('dts') || tvDecodes('dts');
+  const tvAudio  = isWebOS ? `${dts ? ',dts' : ''}${soundForced('truehd') ? ',truehd' : ''},mp2` : '';
   const baseAudio = `aac,mp3,ac3,eac3,flac,opus,vorbis,pcm${tvAudio}`;
   const tsAudio   = `aac,mp3,ac3,eac3${tvAudio}`;
 
@@ -179,7 +182,7 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
 
     DirectPlayProfiles: [
       // Video — the B4 decodes H.264, HEVC (incl. HDR10/HLG/HDR10+/Dolby Vision),
-      // VP9 and AV1 in hardware. AC3/EAC3/FLAC/PCM everywhere; DTS/MP2 only on the TV.
+      // VP9 and AV1 in hardware. AC3/EAC3/FLAC/PCM everywhere; MP2 only on the TV, DTS and TrueHD as decided above.
       { Container: 'mp4,m4v,mov',     Type: 'Video', VideoCodec: 'h264,hevc,vp9,av1', AudioCodec: baseAudio },
       { Container: 'mkv',             Type: 'Video', VideoCodec: 'h264,hevc,vp9,av1', AudioCodec: baseAudio },
       { Container: 'ts,m2ts,mpegts',  Type: 'Video', VideoCodec: 'h264,hevc',        AudioCodec: tsAudio },
@@ -254,27 +257,11 @@ export async function getPlaybackInfo({
   // server once ignored the body's AudioStreamIndex — the chosen audio track played as the default
   // one. Drop it when a server release removes the deprecated parameters, and check with
   // urlAudioStreamIndex in the log below that an audio switch still arrives (CODE-HEALTH §39).
-  const qs = new URLSearchParams({
+  // Written once, sent twice (§243 — it was two lists kept in step by hand).
+  const fields = {
     UserId: userId,
-    StartTimeTicks: String(startTicks),
-    MaxStreamingBitrate: String(maxBitrate),
-    EnableDirectPlay: String(enableDirectPlay),
-    EnableDirectStream: String(enableDirectStream),
-    EnableTranscoding: 'true',
-    AllowVideoStreamCopy: 'true',
-    AllowAudioStreamCopy: String(allowAudioStreamCopy),
-    AutoOpenLiveStream: 'true',
-  });
-  if (audioStreamIndex !== null && audioStreamIndex !== -1)       qs.set('AudioStreamIndex', String(audioStreamIndex));
-  if (subtitleStreamIndex !== null && subtitleStreamIndex !== -1) qs.set('SubtitleStreamIndex', String(subtitleStreamIndex));
-  if (mediaSourceId) qs.set('MediaSourceId', mediaSourceId);   // force the chosen version
-
-  // Body: DeviceProfile (required) + the same fields — the form Jellyfin 12 documents.
-  const body = {
-    UserId: userId,
-    DeviceProfile: buildDeviceProfile(maxBitrate, burnSubtitles, clientGraphicSubs),
-    MaxStreamingBitrate: maxBitrate,
     StartTimeTicks: startTicks,
+    MaxStreamingBitrate: maxBitrate,
     EnableDirectPlay: enableDirectPlay,
     EnableDirectStream: enableDirectStream,
     EnableTranscoding: true,
@@ -282,9 +269,12 @@ export async function getPlaybackInfo({
     AllowAudioStreamCopy: allowAudioStreamCopy,
     AutoOpenLiveStream: true,
   };
-  if (audioStreamIndex !== null && audioStreamIndex !== -1)       body.AudioStreamIndex = audioStreamIndex;
-  if (subtitleStreamIndex !== null && subtitleStreamIndex !== -1) body.SubtitleStreamIndex = subtitleStreamIndex;
-  if (mediaSourceId) body.MediaSourceId = mediaSourceId;
+  if (audioStreamIndex !== null && audioStreamIndex !== -1)       fields.AudioStreamIndex = audioStreamIndex;
+  if (subtitleStreamIndex !== null && subtitleStreamIndex !== -1) fields.SubtitleStreamIndex = subtitleStreamIndex;
+  if (mediaSourceId) fields.MediaSourceId = mediaSourceId;   // force the chosen version
+  const qs = new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)]));
+  // Body: DeviceProfile (required) + the same fields — the form Jellyfin 12 documents.
+  const body = { ...fields, DeviceProfile: buildDeviceProfile(maxBitrate, burnSubtitles, clientGraphicSubs) };
   dlog('[OcenFin] PlaybackInfo request:', { audioStreamIndex, subtitleStreamIndex, enableDirectPlay, enableDirectStream, allowAudioStreamCopy });
 
   const res = await fetch(`${serverUrl}/Items/${itemId}/PlaybackInfo?${qs.toString()}`, {
@@ -350,25 +340,25 @@ function _pfKey(p) {
   return [p.itemId, p.userId || '', p.audioStreamIndex ?? -1, p.subtitleStreamIndex ?? -1, !!p.burnSubtitles,
           p.mediaSourceId || '', !!p.clientGraphicSubs,
           p.enableDirectPlay ?? true, p.enableDirectStream ?? true, p.allowAudioStreamCopy ?? true,
-          p.maxBitrate ?? DIRECT_MAX_BITRATE].join('|');
+          p.maxBitrate ?? DIRECT_MAX_BITRATE, soundForced('dts'), soundForced('truehd')].join('|');   // the profile's sound (§241)
 }
 
 export function prefetchPlaybackInfo(params) {
   if (!params?.itemId) return;
   const key = _pfKey(params);
   const existing = _pfCache.get(params.itemId);
-  if (existing && existing.key === key && Date.now() - existing.ts < _PF_TTL && !existing.error) return;  // already freshly loaded (or on its way)
+  if (existing && existing.key === key && ageOf(existing.ts) < _PF_TTL && !existing.error) return;  // already freshly loaded (or on its way)
   // Entries only leave when a start takes them; a prefetch nobody used (the countdown cancelled, the
   // player left) stayed for good — days of a running TV. Expired ones go here.
-  for (const [id, e] of _pfCache) if (Date.now() - e.ts >= _PF_TTL) _pfCache.delete(id);
-  const entry = { ts: Date.now(), key, promise: null, error: null };
+  for (const [id, e] of _pfCache) if (ageOf(e.ts) >= _PF_TTL) _pfCache.delete(id);
+  const entry = { ts: clockMark(), key, promise: null, error: null };   // a mark: the TV's clock may jump (§245)
   entry.promise = getPlaybackInfo(params).catch((e) => { entry.error = e; return null; });
   _pfCache.set(params.itemId, entry);
 }
 
 export async function getPlaybackInfoFast(params) {
   const entry = _pfCache.get(params.itemId);
-  if (entry && entry.key === _pfKey(params) && Date.now() - entry.ts < _PF_TTL) {
+  if (entry && entry.key === _pfKey(params) && ageOf(entry.ts) < _PF_TTL) {
     _pfCache.delete(params.itemId);
     const info = await entry.promise;
     if (info) { dlog('[OcenFin] PlaybackInfo taken from prefetch'); return info; }

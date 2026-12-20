@@ -709,6 +709,7 @@
           <input
             type="password"
             bind:value={password}
+            aria-label={i18n.t.password}
             class="{FIELD} p-5 text-2xl text-center mb-6"
             onkeydown={(e) => e.key === 'Enter' && authenticateUser(pendingUser.Name, password)}
             {@attach focusOnMount()}

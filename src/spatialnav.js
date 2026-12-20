@@ -303,7 +303,9 @@ function entryOf(group, dir, from) {
   }
   // Prefer the element marked as active (e.g. the current sidebar entry): switching into
   // the group thus always lands focus on the active element, not on the last focused one.
-  const current = group.querySelector('[data-group-current]');
+  // Only the group's OWN mark: a title page's season chips (§239) carry one in their group, inside the content area —
+  // entering the content area from the sidebar must not land on it.
+  const current = [...group.querySelectorAll('[data-group-current]')].find(c => groupOf(c) === group);
   if (current && isVisible(current)) return current;
   const remembered = lastFocus.get(group);
   if (remembered && group.contains(remembered) && isVisible(remembered)
@@ -318,6 +320,10 @@ function entryOf(group, dir, from) {
   // still loading), but it is exactly the jump that made the start focus get parked in the sidebar
   // in the first place. See CLAUDE.md → D-pad navigation.
   if (group.hasAttribute('data-enter-first-fresh')) {
+    // …or on the child marked as the place to start (a title page's episode row: the next episode, §239). Only a
+    // DIRECT child: the content area carries the attribute too, and must not find a row's mark deep inside it.
+    const marked = group.querySelector(':scope > [data-enter-here]');
+    if (marked && isVisible(marked)) return marked;
     const first = firstFocusable(group);
     if (first) return first;
   }

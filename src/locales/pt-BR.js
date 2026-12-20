@@ -77,8 +77,11 @@ export default {
     subtitleApplying: "Baixado — adicionando ao título…",
     subtitleAddedLater: "Salvo. Vai aparecer aqui assim que o servidor ler o arquivo.",
     directedBy: "Direção: {names}",
+    director: "Direção",
+    castCrew: "Elenco e equipe",
 
     // Player
+    nowPlaying: "Reproduzindo",
     nextEpisode: "Próximo episódio",
     nextFilm: "Próximo filme",
     playbackErrorHint: "Não foi possível reproduzir este título. Pode ser um formato não suportado ou um problema de conexão.",
@@ -93,6 +96,8 @@ export default {
     seekBack: "Voltar",
     nextUpRewatch: "Séries que você assiste de novo",
     nextUpRewatchDesc: "“A seguir” mostra o próximo episódio também quando você assiste de novo a uma série que já terminou.",
+    homePlayDirect: "Reproduzir na hora",
+    homePlayDirectDesc: "OK em um cartão de “Continuar assistindo” ou “A seguir” inicia a reprodução. Mantenha OK pressionado para abrir o menu, onde também estão os detalhes.",
     resumeRewind: "Voltar ao retomar",
     resumeRewindDesc: "Começa 10 segundos antes do ponto em que você parou.",
     navEditHint: "OK para pegar uma entrada, ▲▼ para movê-la, OK para soltá-la. As entradas ocultas não aparecem na barra lateral.",
@@ -242,6 +247,8 @@ export default {
     statusTv: "TV",
     statusCodecsBrowser: "Codecs (decodificador do navegador)",
     statusCodecsAudio: "Som (decodificador do navegador)",
+    forceDtsDesc: "Reproduz o som DTS sem alterações mesmo que a TV indique que não o suporta, por exemplo em uma TV modificada. Vale para todos os perfis desta TV. Sem decodificador DTS, esses filmes ficam sem som.",
+    allowTrueHdDesc: "Reproduz o som TrueHD sem alterações em vez de convertê-lo, apenas para uma TV que o decodifique. Vale para todos os perfis desta TV. Sem decodificador TrueHD, esses filmes ficam sem som.",
     statusOnlyOnTv: "Disponível apenas na TV",
 
     statusAtmosHint: "Com uma soundbar via (e)ARC pode aparecer Não mesmo que o Atmos funcione — a TV encaminha o som para a soundbar.",

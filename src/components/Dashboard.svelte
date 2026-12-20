@@ -1,6 +1,6 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, lateFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, dlog } from '../utils.js';
+  import { storeLocal, minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, lateFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, isNewEpisode, dlog } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import TitleMeta from './TitleMeta.svelte';
   import PageNote from './PageNote.svelte';
@@ -20,6 +20,7 @@
     showHistory      = true,    // show the "Recently Watched" row
     showNextUp       = true,    // show the "Up Next" row
     nextUpRewatch    = false,   // …with the next episode of a finished series being watched again (§206)
+    playDirect       = true,    // OK on a card of Continue watching / Next up plays it (§237); off: the title page
     showWatchlist    = true,    // show the watchlist row (unwatched titles only)
     showRecommendations = true, // show the "Because you watched …" row
     recommendationRows   = 1,   // 1 or 2 recommendation rows
@@ -33,6 +34,7 @@
     onResumeRefreshed,          // () => void — App resets the flag
     onLibrariesLoaded, onOpenCollection, onOpenContext, onOpenDetails, onOpenLibrary,   // callback props
     onPlay,                     // (item, el) => void — the banner's Play: App plays it straight away
+    onWarmPlayer,               // () => void — a direct-start card took focus: App may fetch the Player chunk ahead
     navIcons = {},              // the profile's sidebar icon picks — a library tile without a picture shows the same
     onRetry,                    // () => void — the note's Retry: App builds the home screen anew, as its boundary's does (§173)
     shown            = true,    // false: hidden under another view — App keeps the home screen mounted (§227)
@@ -377,7 +379,8 @@
   const HERO_MIN = 3;     // use the "For You" pool only from this many usable titles on, otherwise new-additions fallback
                           // (exceptions deliberate: hero = 5-item rotation, collections = curated, their own cap)
 
-  const askNextUp = (uId, opts) => fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${FIELDS}` +
+  // DateCreated: the row's "New" label (isNewEpisode, §237) — an ItemField, and only this row reads it
+  const askNextUp = (uId, opts) => fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${FIELDS},DateCreated` +
     `&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false${nextUpRewatch ? '&enableRewatching=true' : ''}`, opts);
 
   // Clean NextUp of titles already in "Continue Watching" (by episode or series ID), and to one entry per series: with
@@ -571,10 +574,8 @@
     } catch { return []; }
   }
   function keepHeroGenres(uId, genres) {
-    try {
-      if (genres.length) localStorage.setItem(heroGenresKey(uId), JSON.stringify(genres));
-      else localStorage.removeItem(heroGenresKey(uId));   // history emptied: no taste to start from next time
-    } catch { /* storage full or off — the next load takes the old chain */ }
+    // history emptied: no taste to start from next time; storage full — the next load takes the old chain
+    storeLocal(heroGenresKey(uId), genres.length ? JSON.stringify(genres) : null);
   }
 
   // What a load asks for, by the settings (§186): a row switched off asks nothing — its request used to go out anyway.
@@ -840,12 +841,15 @@
   <div class="relative z-10 px-10 pt-16 pb-20 flex flex-col gap-12">
 
   <!-- Reusable card snippets (instead of 8 nearly identical blocks) -->
+  <!-- Continue watching and Next up: OK plays (§237, the banner's playFromCard and its way back), the title page is in
+       the card menu; switched off, OK opens the title page as before. "New" only comes with Next up's DateCreated. -->
   {#snippet landscapeCard(item)}
-    {@const img = getItemImageUrl(item, 'landscape', true)}
-    {@const rem = minutesLeft(item)}
-    {@const sub = getItemSubtitle(item)}
-    <button onclick={() => onOpenDetails?.(item)} data-item-id={item.Id} {@attach longPress()} onlongpress={() => onOpenContext?.(item)}
-      onfocus={() => previewItem(item)} onblur={cancelPreview}
+    {const img = $derived(getItemImageUrl(item, 'landscape', true))}
+    {const rem = $derived(minutesLeft(item))}
+    {const sub = $derived(getItemSubtitle(item))}
+    <button onclick={(e) => playDirect ? onPlay?.(item, e.currentTarget) : onOpenDetails?.(item)} data-item-id={item.Id}
+      {@attach longPress()} onlongpress={() => onOpenContext?.(item)}
+      onfocus={() => { previewItem(item); if (playDirect) onWarmPlayer?.(); }} onblur={cancelPreview}
       class="shrink-0 w-80 group isolate flex flex-col focus:outline-none text-left scroll-mt-24 scroll-mx-4">
       <div class="aspect-video w-full bg-gray-800 rounded-lg overflow-hidden
                   border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow
@@ -853,6 +857,9 @@
         {#if img}
           <img src={img} {@attach blurUp(itemBlurHash(item, 'Backdrop'))} alt={item.Name}
             class="w-full h-full object-cover" loading="lazy" />
+        {/if}
+        {#if isNewEpisode(item)}
+          <div class="absolute top-2 left-2 bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-md shadow-md">{i18n.t.newEpisode}</div>
         {/if}
         <CardStatus {item} remaining={rem} />
       </div>
@@ -867,8 +874,8 @@
 
   <!-- `_imgUrl`: a watchlist episode shows its series' poster (watchlistDisplay) -->
   {#snippet portraitCard(item)}
-    {@const img = item._imgUrl || getItemImageUrl(item)}
-    {@const sub = getItemSubtitle(item)}
+    {const img = $derived(item._imgUrl || getItemImageUrl(item))}
+    {const sub = $derived(getItemSubtitle(item))}
     <button onclick={() => onOpenDetails?.(item)} data-item-id={item.Id} {@attach longPress()} onlongpress={() => onOpenContext?.(item)}
       onfocus={() => previewItem(item)} onblur={cancelPreview}
       class="shrink-0 w-48 group isolate flex flex-col focus:outline-none text-left scroll-mt-24 scroll-mx-4">
@@ -891,7 +898,7 @@
   {/snippet}
 
   {#snippet collectionCard(col)}
-    {@const img = getItemImageUrl(col)}
+    {const img = $derived(getItemImageUrl(col))}
     <!-- data-item-id: Back from the collection returns to this card (focusCardAgain). The row comes
          from the cache on the way back, so it is there in time. -->
     <button onclick={() => onOpenCollection?.(col)} onfocus={() => previewItem(col)} onblur={cancelPreview} data-item-id={col.Id}

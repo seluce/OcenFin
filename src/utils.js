@@ -180,6 +180,52 @@ export const DIALOG = {
   still:   'focus:outline-none',
 };
 
+// A chip — the sort and filter pills of the person page and the favourites (SortChips) and the season chips (SeasonChips):
+// ONE shape, the chosen one filled with the accent, focus the white ring and a small zoom (transform only, §212).
+export const CHIP = {
+  base: 'shrink-0 flex items-center px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105',
+  on:   'bg-blue-600 text-white',
+  off:  'bg-gray-800 text-gray-300 hover:bg-gray-700',
+};
+
+// Spoiler protection (Settings → Content → Details): an episode not yet started is blurred — its still and its plot.
+// Started, watched and favourite episodes are not; seasons never (their posters give nothing away). The title page's
+// rows and the Player's episode list ask the same.
+export function isSpoiler(ep, on) {
+  return !!on && ep?.Type === 'Episode' && !ep.UserData?.Played
+    && !(ep.UserData?.PlaybackPositionTicks > 0) && !ep.UserData?.IsFavorite;
+}
+
+// "New" on a card of Next Up (§237): the episode came into the LIBRARY in the last seven days and is not started. By
+// DateCreated, not PremiereDate — an episode added months after it aired is new to this library. Only that row asks
+// the server for the field (askNextUp); without it there is no label.
+const NEW_FOR = 7 * 864e5;
+export function isNewEpisode(ep, now = Date.now()) {
+  if (ep?.Type !== 'Episode' || !ep.DateCreated || ep.UserData?.Played || ep.UserData?.PlaybackPositionTicks > 0) return false;
+  const t = Date.parse(ep.DateCreated);
+  return t > 0 && now - t < NEW_FOR;
+}
+
+// How well a name matches a search term (§237): 0 the same, 1 it starts with it, 2 a word in it does, 3 it holds it
+// somewhere, 4 not at all (the server found the title by another field). Without accents and case: "uber" finds "Über".
+const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+export function matchRank(name, term) {
+  const n = fold(name), t = fold(term);
+  if (!t || !n) return 4;
+  if (n === t) return 0;
+  if (n.startsWith(t)) return 1;
+  const at = n.indexOf(t);
+  if (at < 0) return 4;
+  for (let i = at; i >= 0; i = n.indexOf(t, i + 1)) if (!/[\p{L}\p{N}]/u.test(n[i - 1])) return 2;
+  return 3;
+}
+// The search's rows in order of their best hit (§237), ties in the order given — `rows` = [{ key, names }], the
+// default order first to last. A row without names keeps its place among the ties of rank 4 (it is not shown anyway).
+export function rankRows(rows, term) {
+  const best = rows.map((r, i) => ({ key: r.key, i, rank: Math.min(4, ...r.names.map(n => matchRank(n, term))) }));
+  return best.sort((a, b) => a.rank - b.rank || a.i - b.i).map(r => r.key);
+}
+
 // Svelte attachment (factory): focuses the element on mount (for webOS D-pad navigation)
 export function focusOnMount(enabled = true) {
   return (node) => { if (enabled) node.focus(); };
@@ -228,18 +274,25 @@ export function tvKeyboard(node) {
 // behind it is the first of its press. Tracked on window in the capture phase: before any handler,
 // and before the click a button synthesises from the keydown. The 1 s cut-off is only a safety net
 // should a keyup ever go missing (on-screen keyboard); a repeat arrives far faster than that.
+// A held OK also acts only on what it was PRESSED on (§247): once the press has moved focus on — a page,
+// a dialog, a menu — its repeats reach nothing until release. They opened the first card's menu of a library
+// entered by OK and started the film "Surprise me" had opened. Holding on the same element is untouched (a
+// card's long press, the guards above).
 // App-lifetime, installed once from the root's onMount.
-let _enterDownAt = 0, _enterRepeat = false;
+let _enterDownAt = 0, _enterRepeat = false, _enterOn = null;
 export function installEnterRepeatGuard() {
+  const release = () => { _enterDownAt = 0; _enterRepeat = false; _enterOn = null; };
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.keyCode !== 13) return;
-    const now = Date.now();
+    const now = performance.now();   // a clock set back made every OK a repeat until it caught up (§245)
     _enterRepeat = e.repeat || (_enterDownAt > 0 && now - _enterDownAt < 1000);
     _enterDownAt = now;
+    if (!_enterRepeat) _enterOn = document.activeElement;
+    else if (document.activeElement !== _enterOn) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
-  window.addEventListener('keyup', (e) => {
-    if (e.key === 'Enter' || e.keyCode === 13) { _enterDownAt = 0; _enterRepeat = false; }
-  }, true);
+  window.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.keyCode === 13) release(); }, true);
+  window.addEventListener('blur', release);                 // another app in front: its keyup never reaches us
+  document.addEventListener('visibilitychange', release);
 }
 export function isRepeatedEnter() { return _enterRepeat; }
 
@@ -480,16 +533,33 @@ export function runtimeLabel(ticks) {
   return m ? `${m} ${i18n.t.mins}` : '';
 }
 
-// A video stream's frame rate, "23.976 fps" in the app language's digits — not rounded to 24: 23.976, 29.97 and 59.94
-// are what tell a film, a TV recording and a sports broadcast apart (§148). The media info and the player's info
-// overlay (read once a second there, hence the formatter kept per language); '' without one.
-const fpsFormats = new Map();
+// A number in the app language's digits, with a unit Intl names in that language ("GB", French "Go") or none. The
+// formatter is kept per language and form: the player's info overlay is read once a second.
+const numFormats = new Map();
+function numberIn(n, digits, unit = '') {
+  const lang = i18n.lang || 'en', key = `${lang}|${digits}|${unit}`;
+  let fmt = numFormats.get(key);
+  if (!fmt) numFormats.set(key, fmt = new Intl.NumberFormat(lang, unit ? { style: 'unit', unit, maximumFractionDigits: digits } : { maximumFractionDigits: digits }));
+  return fmt.format(n);
+}
+// A video stream's frame rate, "23.976 fps" — not rounded to 24: 23.976, 29.97 and 59.94 are what tell a film, a TV
+// recording and a sports broadcast apart (§148). The media info and the player's info overlay; '' without one.
 export function frameRateLabel(v) {
-  const r = v?.AverageFrameRate || v?.RealFrameRate, lang = i18n.lang || 'en';
-  if (!r) return '';
-  let fmt = fpsFormats.get(lang);
-  if (!fmt) fpsFormats.set(lang, fmt = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 }));
-  return `${fmt.format(r)} fps`;
+  const r = v?.AverageFrameRate || v?.RealFrameRate;
+  return r ? `${numberIn(r, 3)} fps` : '';
+}
+// A file's size and a bitrate in decimal units, "54,2 GB", "640 kbit/s" — a small audio bitrate in kbit/s, not
+// "0.6 Mbit/s". The media info, the version list (§148: the same file read "54.20 GB" in one and "58,2 GB" in the
+// other) and the player's info overlay (§243: "12.0 Mbit/s" there in every language); '' without one.
+export function sizeLabel(bytes) {
+  if (!bytes) return '';
+  const gb = bytes >= 1e9;
+  return numberIn(bytes / (gb ? 1e9 : 1e6), gb ? 1 : 0, gb ? 'gigabyte' : 'megabyte');
+}
+export function bitrateLabel(bps) {
+  if (!bps) return '';
+  const mb = bps >= 1e6;
+  return `${numberIn(bps / (mb ? 1e6 : 1e3), mb ? 1 : 0)} ${mb ? 'Mbit/s' : 'kbit/s'}`;
 }
 
 // The time of day as the app writes it everywhere — the clock, the screensaver, the player, "ends at" (§142; it was
@@ -1040,6 +1110,35 @@ if (typeof window !== 'undefined' && !window.__ocenfinErrorHook) {
   window.addEventListener('unhandledrejection', (e) => _pushLog('error', ['[unhandled rejection] ' + describeError(e.reason)]));
 }
 
+// --- Writing persisted state ------------------------------------------------------------------
+// A write can fail: the quota is per app, and Chromium throws QuotaExceededError at the first character over it. An
+// uncaught throw took the rest of its function along — a switch in Settings flipped on screen and its handler ended
+// there, a start stopped half-way through applying the profile, a search reported itself failed (§245). So every write
+// goes through here: a failed one keeps the value for this run, says so once per key, and the caller goes on.
+// null/undefined removes the key; anything but a string is stored as JSON.
+const _storeFailed = new Set();
+export function storeLocal(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+    _storeFailed.delete(key);
+    return true;
+  } catch (e) {
+    if (!_storeFailed.has(key)) { _storeFailed.add(key); console.error('[storage] not saved:', key, e?.name || e); }
+    return false;
+  }
+}
+
+// --- Durations on a television's clock -------------------------------------------------------
+// Date.now() jumps when the TV sets its time — from the network or the broadcast after switching on, or by hand;
+// performance.now() never jumps, but may stand still while the TV sleeps with the app kept. A mark holds both, and an
+// age is the LARGER of the two (§245): a clock set back cannot make a pause shorter or a cache younger, a night in
+// standby cannot either. A clock set forward makes things old early — the safe side for the PIN after a pause, the
+// refresh after an hour away and the caches. A short window inside one run (a held key, an echo) takes performance.now()
+// alone; a time that is SHOWN (a clock, "ends at") stays Date.now().
+export const clockMark = () => ({ wall: Date.now(), mono: performance.now() });
+export const ageOf = (m) => Math.max(Date.now() - m.wall, performance.now() - m.mono);
+
 // --- Shape guards for persisted state ---------------------------------------------------------
 // Every JSON.parse of localStorage is already wrapped in try/catch, so MALFORMED data is handled.
 // What was not: VALID json of the wrong shape. `|| '[]'` only rescues a missing key — a stored
@@ -1252,15 +1351,14 @@ export function getTvDeviceInfo() {
   });
 }
 
-// Sound codecs, asked of the device itself (2026-12-14, issue #46: an LG G5 from 2025 no longer
-// decodes DTS while the B4 from 2024 does — buildDeviceProfile() claims it for EVERY webOS device,
-// so the server sends such a track untouched and the TV plays picture without sound).
+// Sound codecs, asked of the device itself (2026-12-14, issue #46: an LG G5 from 2025 does not decode DTS while the B4
+// from 2024 does — claimed for every webOS set, the G5 played picture without sound).
 // Several spellings per codec, because a device answers only some of them. AC3 and E-AC3 are the
 // control: every LG TV plays them, so a No on those two means the probe itself is worthless on this
 // firmware and the DTS answers say nothing either. The two `video/mp4` DTS spellings are the ones Jellyfin's own web
 // app asks on a TV (`canPlayDts()` in its browserDeviceProfile.js). Measured (§232): the G5 says no to every DTS
 // spelling, the B4 yes to `dtsc` and `dtse` (no to Jellyfin's two). TrueHD is not asked: the B4 answered no to both its
-// spellings and plays it without sound (§233) — buildDeviceProfile() claims it nowhere.
+// spellings and plays it without sound (§233) — buildDeviceProfile() claims it only by its switch (soundForced(), §241).
 const AUDIO_MIMES = {
   ac3:    ['audio/mp4; codecs="ac-3"', 'audio/ac3'],
   eac3:   ['audio/mp4; codecs="ec-3"', 'audio/eac3'],
@@ -1276,6 +1374,19 @@ export function tvDecodes(key) {
   if (typeof document === 'undefined') return false;
   return (AUDIO_MIMES[key] || []).some(m => /^(probably|maybe)$/.test(canPlay(m)));
 }
+// Sound the profile claims whatever the TV answers (§241, issue #49): a rooted set with a decoder added to its GStreamer
+// pipeline (dts_restore_plus) answers canPlayType "no" and plays DTS and TrueHD all the same — the browser engine never
+// sees the patch. 'dts' = claimed without asking, 'truehd' = claimed at all (the B4 plays it silent, §233). Device-wide,
+// a property of the set, not of a profile; Jellyfin's own app has the same pair ("Enable DTS", "Enable TrueHD", off by
+// default). Read at every profile build, so a switch counts from the next start on.
+const SOUND_FORCED = 'ocenfin_sound_forced';
+const readForced = () => { try { return JSON.parse(localStorage.getItem(SOUND_FORCED) || '{}') || {}; } catch { return {}; } };
+export function soundForced(key) { return !!readForced()[key]; }
+export function setSoundForced(key, on) {
+  const all = readForced();
+  if (on) all[key] = true; else delete all[key];
+  storeLocal(SOUND_FORCED, Object.keys(all).length ? JSON.stringify(all) : null);
+}
 
 // Codec probe via the browser pipeline (canPlayType / MediaSource). NOTE: reflects the
 // browser decoder, NOT necessarily the TV hardware. Hence
@@ -1285,10 +1396,9 @@ export function tvDecodes(key) {
 // decoder. The raw answers go into the log, so a report can show what the TV really said.
 export function probeBrowserCodecs() {
   if (typeof document === 'undefined') return {};
-  const v = document.createElement('video');
   const ok = (mime) => {
     try {
-      const c = v.canPlayType(mime);
+      const c = canPlay(mime);
       const m = (typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported) ? MediaSource.isTypeSupported(mime) : false;
       return c === 'probably' || c === 'maybe' || m;
     } catch { return false; }

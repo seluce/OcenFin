@@ -205,7 +205,7 @@
       {:else if items.length}
         <div bind:this={listEl} class="flex flex-col gap-1">
           {#each items as target (target.Id)}
-            {@const has = alreadyIn.has(target.Id)}
+            {const has = $derived(alreadyIn.has(target.Id))}
             <button onclick={() => addTo(target)} aria-disabled={has || null}
               class="text-left px-4 py-3 rounded-xl hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white flex items-start gap-3
                      {has ? 'text-gray-400' : 'text-gray-200'}">

@@ -1,19 +1,21 @@
 <script>
   import { i18n, LANGUAGES, plural, baseLang } from '../i18n.svelte.js';
   import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
-  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, scrollByKey, clampWatch, DIALOG, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
+  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, sizeLabel, bitrateLabel, endsAtLabel, authHeaders, setPlayed, setFavorite, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, hint, longPress, scrollByKey, clampWatch, DIALOG, isSpoiler, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import TextDialog from './TextDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
-  import { trackLabels, soundLabel } from '../tracklabel.js';
+  import { trackLabels, soundLabel, videoCodecLabel } from '../tracklabel.js';
   import { playThemeFor, stopTheme, suppressTheme } from '../thememusic.js';
   import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, peekPlaybackInfo, playMethodOf, transcodeTargets, defaultAudioIndex, audioTranscodes, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
   import SubtitleSearch from './SubtitleSearch.svelte';
-  import CardStatus from './CardStatus.svelte';
+  import EpisodeCard from './EpisodeCard.svelte';
+  import SeasonChips from './SeasonChips.svelte';
+  import { cardSteps } from '../cardsteps.svelte.js';
   import TitleMeta from './TitleMeta.svelte';
   import PersonCard from './PersonCard.svelte';
 
@@ -29,6 +31,7 @@
     takeResume = null,          // App: hands back, ONCE, what was on screen when we were left for a collection, a person page or the player
     onClose, onLibChanged, onOpenPerson, onOpenCollection, onPlayVideo,   // callback props
     onProgressChanged,          // something was marked (un)watched → App refreshes Continue watching and Up next on the dashboard
+    onContextMenu,              // (item) => void — long OK on a card of the episode/season row or "more like this" (§238)
   } = $props();
 
   let fullItem     = $state(null);
@@ -38,6 +41,17 @@
   // (measured, CODE-HEALTH §47). Solid colours and the existing shadow: no layer, blur or animation.
   let tint = $derived(blurHashTint(itemBlurHash(fullItem) || itemBlurHash(fullItem, 'Backdrop')));
   let relatedItems = $state([]);
+  // A series page (§239): its seasons as chips and ONE season's episodes in the row (relatedItems) — no season posters.
+  // The season lists already asked for are kept while the page stands ($state, so a mark in the row reaches the kept
+  // list: Svelte writes through the proxy, not into the object it wraps), and ◄► over the chips ask nothing twice.
+  let seasons  = $state([]);       // the series' seasons, as the server lists them (no pictures) — none: no chips
+  let seasonId = $state(null);     // the season the row shows
+  let seasonEps = $state({});      // season id → its episodes
+  let seasonsIn = false, nextIn = false, flat = false;   // answers in; `flat`: episodes without seasons — a row, no chips
+  let rowAsked = $state(false);    // the first season asked for has answered — failed counts too: the chips ask again (§240)
+  let rowEl = $state();
+  const rowSteps = cardSteps();    // a season of 150 episodes goes up in steps (a return to the 60th reaches it first)
+  function putRow(items) { rowSteps.reset(); relatedItems = items; rowSteps.grow(() => relatedItems.length); }
   // Series/season pages: what Play starts (playableFor — Next Up, else the first episode), fetched
   // with the page so the button can SAY it ("Play · S2:E2") and the episode row can mark it. Play
   // then starts exactly that one.
@@ -77,7 +91,7 @@
     if (r) out.push({ label: r, premium: r === '4K' });
     const range = rangeLabel(v);
     if (range) out.push({ label: range, premium: true });
-    const codec = codecLabel(v);
+    const codec = videoCodecLabel(v);
     if (codec) out.push({ label: codec, premium: false });
     // Premium audio of the SELECTED track (fallback: source default, then first audio)
     const audio = streams.find(s => s.Type === 'Audio' && s.Index === selectedAudioIndex)
@@ -105,7 +119,7 @@
          : (h ? h + 'p' : '');
   }
 
-  // Dynamic range and codec as the badges and the version list name them; '' for SDR / no codec.
+  // Dynamic range as the badges and the version list name it; '' for SDR (the codec: videoCodecLabel(), tracklabel.js).
   function rangeLabel(v) {
     const range = (v?.VideoRangeType || v?.VideoRange || '').toUpperCase();
     return range.includes('DOVI') || range.includes('DOLBY') ? 'Dolby Vision'
@@ -113,10 +127,6 @@
          : range.includes('HDR10') ? 'HDR10'
          : range.includes('HLG') ? 'HLG'
          : range === 'HDR' ? 'HDR' : '';
-  }
-  function codecLabel(v) {
-    const c = (v?.Codec || '').toLowerCase();
-    return c === 'hevc' || c === 'h265' ? 'HEVC' : c === 'av1' ? 'AV1' : c === 'h264' || c === 'avc' ? 'H.264' : c.toUpperCase();
   }
 
   // The media info's finer picture details (§148). Dynamic range by VideoRangeType, Dolby Vision with its profile in
@@ -151,18 +161,17 @@
   // the list used to show "4K HEVC" twice for a Dolby Vision remux and an HDR10 director's cut.
   let sourceLabels = $derived.by(() => {
     const srcs = fullItem?.MediaSources || [];
-    const gb = new Intl.NumberFormat(i18n.lang, { style: 'unit', unit: 'gigabyte', maximumFractionDigits: 1 });
     const labels = new Map(srcs.map(src => {
       const v = (src.MediaStreams || []).find(s => s.Type === 'Video');
       const res = resLabel(v);
-      const tech = [res, rangeLabel(v), codecLabel(v)].filter(Boolean).join(' ');
+      const tech = [res, rangeLabel(v), videoCodecLabel(v)].filter(Boolean).join(' ');
       const name = versionName(src, res);
       return [src.Id, { name: name || (tech ? '' : src.Name || i18n.t.source), tech, extra: '' }];
     }));
     const alike = (key) => srcs.reduce((m, src) => { const k = key(labels.get(src.Id)); m.set(k, (m.get(k) || 0) + 1); return m; }, new Map());
     const base = (l) => `${l.name}|${l.tech}`;
     let counts = alike(base);
-    for (const src of srcs) { const l = labels.get(src.Id); if (counts.get(base(l)) > 1 && src.Size > 0) l.extra = gb.format(src.Size / 1e9); }
+    for (const src of srcs) { const l = labels.get(src.Id); if (counts.get(base(l)) > 1 && src.Size > 0) l.extra = sizeLabel(src.Size); }
     const full = (l) => `${base(l)}|${l.extra}`;
     counts = alike(full);
     const nth = new Map();
@@ -459,19 +468,6 @@
     dlog('[share]', fullItem.Type, '→', shareTarget);
   }
 
-  // The media info's size and bitrates in the app language's digits and in decimal units, like the version list
-  // (§148: the same file read "54.20 GB" here and "58,2 GB" there); a small audio bitrate in kbit/s, not "0.6 Mbit/s".
-  function formatBytes(bytes) {
-    if (!bytes) return null;
-    const gb = bytes >= 1e9;
-    return new Intl.NumberFormat(i18n.lang, { style: 'unit', unit: gb ? 'gigabyte' : 'megabyte', maximumFractionDigits: gb ? 1 : 0 }).format(bytes / (gb ? 1e9 : 1e6));
-  }
-  function formatBitrate(bps) {
-    if (!bps) return null;
-    const mb = bps >= 1e6;
-    return `${new Intl.NumberFormat(i18n.lang, { maximumFractionDigits: mb ? 1 : 0 }).format(bps / (mb ? 1e6 : 1e3))} ${mb ? 'Mbit/s' : 'kbit/s'}`;
-  }
-
   // The media info's groups (§220): each a card of its own, named in a bar under the title that marks the group in
   // view and takes ◄► (and a click) to the next one — eight audio tracks and twenty subtitles ran into each other, and
   // the sound was a long way down. ▲▼ still scroll. A group shows only where the file has something for it.
@@ -486,7 +482,7 @@
     const src = selectedSource;
     if (!src) return [];
     const count = (type) => (src.MediaStreams || []).filter(s => s.Type === type).length;
-    const file = src.Container || formatBytes(src.Size) || formatBitrate(src.Bitrate) || fileName(src.Path);
+    const file = src.Container || sizeLabel(src.Size) || bitrateLabel(src.Bitrate) || fileName(src.Path);
     return [
       { key: 'play', label: i18n.t.miPlayback },
       ...(file ? [{ key: 'file', label: i18n.t.miFile }] : []),
@@ -589,6 +585,8 @@
   // Cast: actors (max. 20) from the People data, ONE card per person. Jellyfin lists a person once per role — a voice
   // actor with three characters, as anime metadata names each one — and the row is keyed by Id: the repeated Id threw
   // each_key_duplicate and the page never finished loading (CODE-HEALTH §131). The roles go onto the one card.
+  // The directors go in front (§237), three at most, captioned "Director" — the line above the plot names them, but only
+  // a card leads to their other work. One who also acts keeps ONE card (the row is keyed by Id), with both captions.
   let castMembers = $derived.by(() => {
     const byId = new Map();
     for (const p of fullItem?.People || []) {
@@ -597,7 +595,14 @@
       if (!seen) byId.set(p.Id, { ...p });
       else if (p.Role && !(seen.Role || '').split(' / ').includes(p.Role)) seen.Role = seen.Role ? `${seen.Role} / ${p.Role}` : p.Role;
     }
-    return [...byId.values()].slice(0, 20);
+    const directed = new Map();
+    for (const p of fullItem?.People || []) {
+      if (p.Type !== 'Director' || !p.Id || directed.has(p.Id) || directed.size >= 3) continue;
+      const acts = byId.get(p.Id);
+      byId.delete(p.Id);
+      directed.set(p.Id, { ...p, Role: [i18n.t.director, acts?.Role].filter(Boolean).join(' · ') });
+    }
+    return [...directed.values(), ...[...byId.values()].slice(0, 20)];
   });
 
   // An episode's place and air date, in place of the year at the start of the meta line (TitleMeta, CODE-HEALTH §136):
@@ -713,18 +718,23 @@
   // series and season. All of that comes with every LIST item too, so the card a title was opened
   // from already knows it — and the rows can be asked for together with the title instead of a round
   // trip after it (§132). `cardOf` keeps only those fields, for the way back as well.
-  const cardOf = (it) => (it?.Id && it.Type) ? { Id: it.Id, Type: it.Type, SeriesId: it.SeriesId, SeasonId: it.SeasonId } : null;
+  // A series' card on the way back carries the season its page showed (`season`, §239): its episodes go out with the
+  // title, and the card Back looks for is there in time.
+  const cardOf = (it) => (it?.Id && it.Type) ? { Id: it.Id, Type: it.Type, SeriesId: it.SeriesId, SeasonId: it.SeasonId, season: it.season } : null;
+  const shownCard = () => fullItem?.Type === 'Series' && seasonId ? { ...cardOf(fullItem), season: seasonId } : cardOf(fullItem);
   function rowsFor(it) {
     const t = it.Type;
     return {
       similar: (t === 'Season' || t === 'Episode') ? (it.SeriesId || it.Id) : it.Id,
-      related: t === 'Episode' ? (it.SeasonId || null) : (t === 'Series' || t === 'Season') ? it.Id : null,
+      // a series: the season the way back names — the title itself names none, and must not drop the row the card asked for
+      related: t === 'Episode' ? (it.SeasonId || null) : t === 'Season' ? it.Id : t === 'Series' ? (it.season ?? asked.related) : null,
+      seasons: t === 'Series' ? it.Id : null,
       next:    (t === 'Series' || t === 'Season') ? it.Id : null,
     };
   }
   // What is in flight for the title being loaded. An answer for anything else is dropped — that is
   // how a row asked for on the card's word is corrected once the title says otherwise.
-  let asked = { similar: null, related: null, next: null };
+  let asked = { similar: null, related: null, next: null, seasons: null };
   // A row that comes in with the title waits for the frame AFTER the one that first draws it: drawn in
   // the same frame, the rows cost the title 9 ms on a throttled CPU (§132), and the title is what a
   // page is judged by. One frame later is still a whole round trip earlier than they used to come.
@@ -735,9 +745,89 @@
   function askRows(it, myToken) {
     const want = rowsFor(it);
     if (want.similar !== asked.similar) { asked.similar = want.similar; similarItems = []; loadSimilarItems(want.similar, myToken); }
-    if (want.related !== asked.related) { asked.related = want.related; relatedItems = []; if (want.related) loadRelatedItems(want.related, myToken); }
-    if (want.next !== asked.next)       { asked.next = want.next; nextToPlay = null; if (want.next) loadNextToPlay(it, myToken); }
+    if (want.seasons !== asked.seasons) {
+      asked.seasons = want.seasons; seasons = []; seasonsIn = false; flat = false;
+      if (!want.seasons) seasonId = null; else loadSeasons(want.seasons, myToken);
+    }
+    if (want.related !== asked.related) {
+      asked.related = want.related; relatedItems = [];
+      if (want.seasons) seasonId = want.related;
+      if (want.related) loadRelatedItems(want.related, myToken);
+    }
+    if (want.next !== asked.next)       { asked.next = want.next; nextToPlay = null; nextIn = false; if (want.next) loadNextToPlay(it, myToken); }
   }
+
+  // The series' seasons — the request the season posters came from, without pictures and plot. Episodes instead of
+  // seasons (a series kept without season folders): those are the row, with pictures, and there are no chips.
+  async function loadSeasons(seriesId, myToken) {
+    let items = [];
+    try {
+      const res = await fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${seriesId}&EnableImages=false&SortBy=SortName&IsMissing=false&EnableTotalRecordCount=false`,
+        { headers: authHeaders() });
+      if (res.ok) items = (await res.json()).Items || [];
+      else console.warn('[details] seasons → HTTP', res.status);
+    } catch (e) { console.error(e); }
+    await titleDrawn;
+    if (myToken !== detailToken || asked.seasons !== seriesId) return;
+    seasonsIn = true;
+    const found = items.filter(i => i.Type === 'Season');
+    if (!found.length && items.length) {
+      flat = true;
+      if (!seasonId) { asked.related = seriesId; loadRelatedItems(seriesId, myToken); }
+      return;
+    }
+    seasons = found;
+    for (const s of found) syncSeason(s.Id);
+    decideSeason(myToken);
+  }
+
+  // Which season the page opens on (§239): the way back's (askRows) → the next episode's → the first regular season
+  // with something unwatched → the first. The next episode's as soon as it is known — the seasons may still be on
+  // their way; the rule once both are in. The row then comes one round after the title. Seasons that could not be
+  // listed: the next episode's season anyway, without chips.
+  function decideSeason(myToken) {
+    if (myToken !== detailToken || seasonId || flat) return;
+    const next = nextToPlay?.SeasonId;
+    let id = next && (!seasonsIn || !seasons.length || seasons.some(s => s.Id === next)) ? next : null;
+    if (!id && seasonsIn && nextIn) id = (seasons.find(s => s.IndexNumber > 0 && !s.UserData?.Played) ?? seasons[0])?.Id ?? null;
+    if (id) showSeason(id, myToken);
+  }
+
+  // A chip was picked: a page restored by Back is the user's again — its row starts anew like any other (§240).
+  function pickSeason(id) { restorePending = false; showSeason(id); }
+  // Another season into the row: a kept one at once, else the row on screen stays until the new one is in.
+  function showSeason(id, myToken = detailToken) {
+    if (!id || (id === seasonId && relatedItems.length && seasonEps[id] === relatedItems)) return;
+    seasonId = id; asked.related = id; focusedEpisode = null;
+    if (seasonEps[id]) seasonRow(id);
+    else loadRelatedItems(id, myToken);
+  }
+  // A season's episodes into the row; on a fresh page or a switch it starts at its first episode, or — when the next one
+  // would stand beyond the screen — with the one before the next at the edge (a page restored by Back lands on its card
+  // instead — restoreSpot). ▼ can be quicker than the answer: focus then stands on a card that goes now, and is handed to
+  // the new row's (the next episode, else the first; a season without any: its chip) instead of falling to <body> (§240).
+  async function seasonRow(id) {
+    const held = rowEl?.contains(document.activeElement);
+    putRow(seasonEps[id]);
+    syncSeason(id);
+    if (restorePending) return;
+    const at = relatedItems.findIndex(e => e.Id === nextToPlay?.Id);
+    if (at > 0) rowSteps.reach(at);
+    await tick();
+    if (!rowEl || seasonId !== id) return;
+    const card = at > 0 ? rowEl.querySelector(`[data-item-id="${nextToPlay.Id}"]`) : null, first = rowEl.firstElementChild;
+    const beyond = card && card.offsetLeft - first.offsetLeft + card.offsetWidth > rowEl.clientWidth;
+    rowEl.scrollLeft = beyond ? (card.previousElementSibling ?? card).offsetLeft - first.offsetLeft : 0;
+    if (held) (card ?? first ?? rootEl.querySelector('[data-focus-group="details-seasons"] [data-group-current]'))?.focus({ preventScroll: true });
+  }
+  // A season's tick follows its episodes once they are known: a mark in the row, "mark earlier", the server's own count
+  function syncSeason(id) {
+    const s = seasons.find(x => x.Id === id), eps = seasonEps[id];
+    if (!s || !eps?.length) return;
+    const all = eps.every(e => e.UserData?.Played);
+    if (!!s.UserData?.Played !== all) s.UserData = { ...s.UserData, Played: all };
+  }
+  let chipSeasons = $derived(seasons.map(s => ({ Id: s.Id, Name: s.Name, watched: !!s.UserData?.Played })));
 
   async function loadFullDetails(itemId, card = null) {
     const myToken = ++detailToken;
@@ -746,6 +836,7 @@
     loadError    = false;
     fullItem     = null;
     relatedItems = [];
+    seasons = []; seasonId = null; seasonEps = {}; seasonsIn = false; nextIn = false; flat = false; rowAsked = false;
     nextToPlay = null;
     focusedEpisode = null;
     similarItems = [];
@@ -755,7 +846,7 @@
     selectedAudioIndex    = -1;
     selectedSubtitleIndex = -1;
     selectedMediaSourceId = null;
-    asked = { similar: null, related: null, next: null };
+    asked = { similar: null, related: null, next: null, seasons: null };
     let drawn;
     titleDrawn = new Promise(r => { drawn = r; });
 
@@ -856,16 +947,30 @@
       const ep = await playableFor(it, { serverUrl: session.serverUrl, userId: selectedUser.Id, headers: authHeaders() });
       if (myToken === detailToken && asked.next === it.Id) nextToPlay = ep;
     } catch { /* the button just says "Play"; handlePlay resolves it again */ }
+    if (myToken === detailToken && asked.next === it.Id) { nextIn = true; decideSeason(myToken); }   // a series' row (§239)
   }
 
   async function loadRelatedItems(parentId, myToken) {
+    let items = null;
     try {
       const res = await fetch(
         `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${parentId}&Fields=Overview&ImageTypeLimit=1&SortBy=SortName&IsMissing=false&EnableTotalRecordCount=false`,
         { headers: authHeaders() }
       );
-      if (res.ok) { const d = await res.json(); await titleDrawn; if (myToken !== detailToken || asked.related !== parentId) return; relatedItems = d.Items || []; }
+      if (res.ok) items = (await res.json()).Items || [];
+      else console.warn('[details] episodes → HTTP', res.status);
     } catch (e) { console.error(e); }
+    await titleDrawn;
+    if (myToken !== detailToken) return;
+    const bySeason = asked.seasons && !flat;
+    // a series' season is kept even when another was picked meanwhile — ◄► back over its chip asks nothing
+    if (bySeason && items) seasonEps[parentId] = items;
+    if (asked.related !== parentId) return;
+    if (!bySeason) { if (items) putRow(items); return; }
+    rowAsked = true;
+    if (items) seasonRow(parentId);
+    // It did not come: the chip goes back to the season the row shows (none at first), and OK on it asks again (§240)
+    else seasonId = asked.related = Object.keys(seasonEps).find(id => seasonEps[id] === relatedItems) ?? null;
   }
 
   // The series/season starts and the random episode wait on the server. Gone or on another title by
@@ -959,6 +1064,11 @@
       if (fullItem === shown) {
         for (const it of relatedItems) if (shown.Type !== 'Episode' || it.Id === shown.Id)
           it.UserData = { ...it.UserData, Played: willBePlayed, PlaybackPositionTicks: 0 };
+        // a series' mark reaches its chips and every season kept on the page (§239)
+        if (shown.Type === 'Series') {
+          for (const se of seasons) se.UserData = { ...se.UserData, Played: willBePlayed };
+          for (const list of Object.values(seasonEps)) for (const it of list) it.UserData = { ...it.UserData, Played: willBePlayed, PlaybackPositionTicks: 0 };
+        }
         if (asked.next) loadNextToPlay(shown, detailToken);
       }
     } else {
@@ -996,9 +1106,13 @@
     if (willBeFav) popIcon(e?.currentTarget);
     shown.UserData = { ...shown.UserData, IsFavorite: willBeFav };
     if (carry) item.UserData = { ...item.UserData, IsFavorite: willBeFav };
+    // An episode's own card in the row below, which its card menu reads (§238) — togglePlayed writes it too
+    const own = relatedItems.find(it => it.Id === shown.Id);
+    if (own) own.UserData = { ...own.UserData, IsFavorite: willBeFav };
     if (!(await setFavorite(shown.Id, selectedUser.Id, willBeFav))) {   // rolled back, see togglePlayed
       shown.UserData = { ...shown.UserData, IsFavorite: !willBeFav };
       if (carry) item.UserData = { ...item.UserData, IsFavorite: !willBeFav };
+      if (own) own.UserData = { ...own.UserData, IsFavorite: !willBeFav };
     }
   }
 
@@ -1042,13 +1156,14 @@
   // That row used to be the one exception (§19/§28): /Items/{id}/Similar came too late for
   // restoreSpot on Jellyfin 10.x. On 12.1 it was measured on the B4 at 215–296 ms after the page
   // started (CODE-HEALTH §40), well inside the window, so it is restored like every other row.
-  function navigateTo(id, card = null) {
+  // `from`: the card left from — the focused one, unless the card menu holds focus by then (openFromMenu).
+  function navigateTo(id, card = null, from = document.activeElement) {
     restorePending = false;   // going forward: the play button is the right landing spot again
     if (fullItem?.Id) {
       navStack.push({
         id: fullItem.Id,
-        card: cardOf(fullItem),
-        focusId: document.activeElement?.getAttribute?.('data-item-id') ?? null,
+        card: shownCard(),
+        focusId: from?.getAttribute?.('data-item-id') ?? null,
         scrollTop: scrollEl?.scrollTop || 0,
       });
       if (navStack.length > NAV_STACK_MAX) navStack.shift();
@@ -1059,9 +1174,65 @@
   }
 
   // For App, before it leaves for a view that unmounts us: the title on screen and the chain behind
-  // it, since both live only in this component. Handed back through takeResume.
-  export function snapshot() {
-    return fullItem?.Id ? { id: fullItem.Id, card: cardOf(fullItem), stack: navStack.map(s => ({ ...s })) } : null;
+  // it, since both live only in this component. Handed back through takeResume. `spot`: the card left from — App
+  // passes the card a menu's Play came from (focus is in the menu then); the way back from the player lands on it (§238).
+  export function snapshot(spot = document.activeElement) {
+    if (!fullItem?.Id) return null;
+    const focusId = rootEl?.contains(spot) ? spot.getAttribute?.('data-item-id') ?? null : null;
+    return { id: fullItem.Id, card: shownCard(), stack: navStack.map(s => ({ ...s })), focusId, scrollTop: scrollEl?.scrollTop || 0 };
+  }
+
+  // The card menu's "Details" and "Go to the show" on a card of this page (§238): a step of this page's chain like a
+  // click on the card. App's showItemDetails() would have made the page its own origin — Back went round in a circle.
+  // The menu holds focus by then, so App names the card for the way back. False when the title is on screen already.
+  export function openFromMenu(target, card) {
+    if (!target?.Id || target.Id === fullItem?.Id) return false;
+    navigateTo(target.Id, target, card);
+    return true;
+  }
+
+  // The card menu changed a card of this page (§238). One truth: the title on screen and the entry take its marks
+  // when it is the same title — an episode page holds its own card in the row, a second object; the earlier episodes
+  // "mark earlier" took get their tick; a series' or season's Play names its next episode afresh.
+  const MARKS = ['Played', 'IsFavorite', 'PlaybackPositionTicks'];
+  export function cardChanged(card, marked = []) {
+    const shown = fullItem;
+    if (!shown || !card?.Id) return;
+    const marks = Object.fromEntries(MARKS.filter(k => card.UserData?.[k] !== undefined).map(k => [k, card.UserData[k]]));
+    if (card.Id === shown.Id && card !== shown) shown.UserData = { ...shown.UserData, ...marks };
+    if (item?.Id === card.Id && item !== card) item.UserData = { ...item.UserData, ...marks };
+    const done = new Set(marked || []);
+    const lists = [relatedItems, ...Object.values(seasonEps)];
+    for (const list of lists) for (const ep of list) if (done.has(ep.Id)) ep.UserData = { ...ep.UserData, Played: true, PlaybackPositionTicks: 0 };
+    // A season chip's menu marked the season (§239): its kept episodes follow — only when its mark now differs from
+    // theirs (syncSeason keeps the two in step, so a heart on the chip leaves them alone)
+    const eps = card.Type === 'Season' ? seasonEps[card.Id] : null;
+    if (eps?.length && !!card.UserData?.Played !== eps.every(e => e.UserData?.Played))
+      for (const ep of eps) ep.UserData = { ...ep.UserData, Played: !!card.UserData.Played, PlaybackPositionTicks: 0 };
+    for (const id of Object.keys(seasonEps)) syncSeason(id);
+    if (asked.next && (done.size || card.Type === 'Season' || relatedItems.some(r => r.Id === card.Id))) {
+      loadNextToPlay(shown, detailToken);
+      refreshMarks(shown, detailToken);
+    }
+  }
+  // What a mark in the row makes of the title and its seasons is the server's count (§240): "mark earlier" reaches seasons
+  // not opened here, the last episode finishes the series, one taken back opens it again — its own button and the card
+  // behind the page (the entry) said otherwise. One request, no pictures. Dropped when the page's own marks moved on.
+  let marksAsked = 0;
+  async function refreshMarks(shown, myToken) {
+    const mine = ++marksAsked, was = shown.UserData;
+    try {
+      const res = await fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&Ids=${[shown.Id, ...seasons.map(s => s.Id)].join(',')}&EnableImages=false&EnableTotalRecordCount=false`,
+        { headers: authHeaders() });
+      if (!res.ok) return;
+      const now = new Map(((await res.json()).Items || []).map(i => [i.Id, i.UserData]));
+      if (mine !== marksAsked || myToken !== detailToken || shown.UserData !== was) return;
+      for (const s of seasons) if (now.get(s.Id)) s.UserData = now.get(s.Id);
+      const own = now.get(shown.Id);
+      if (!own) return;
+      shown.UserData = own;
+      if (item?.Id === shown.Id && item !== shown) item.UserData = { ...own };
+    } catch { /* the marks made here stand; the next visit asks anyway */ }
   }
 
   // Back: one level up inside the page first. Returns false once the chain is empty, which is the
@@ -1092,6 +1263,7 @@
     // the card slides down. So it re-applies until the card's position and the offset hold still.
     const attempt = () => {
       if (myToken !== detailToken) return sighting?.disconnect();   // a newer navigation took over
+      rowSteps.reach(relatedItems.findIndex(r => r.Id === focusId));   // the 60th episode is not built yet (§239)
       const card = scrollEl?.querySelector(`[data-item-id="${focusId}"]`);
       const active = document.activeElement;
       if (active && active !== document.body && active !== card) return sighting?.disconnect();   // focus moved on
@@ -1141,16 +1313,6 @@
   const getItemBackdropUrl = (targetItem) => backdropUrl(targetItem, 1920, 80);
   const getItemLogoUrl = (targetItem) => logoUrl(targetItem, 200);
 
-  // Spoiler protection: slightly obscure unwatched episodes. Excluded are seasons (posters),
-  // already started, watched and favorite-marked episodes.
-  function epSpoiler(ep) {
-    return spoilerProtection
-      && ep?.Type === 'Episode'
-      && !ep.UserData?.Played
-      && !(ep.UserData?.PlaybackPositionTicks > 0)
-      && !ep.UserData?.IsFavorite;
-  }
-
   function getMediaStreams(type) {
     return (selectedSource?.MediaStreams || []).filter(s => s.Type === type);
   }
@@ -1177,13 +1339,13 @@
 {/snippet}
 
 {#snippet trackName(s)}
-  {@const l = trackNames.get(s?.Index)}
+  {const l = $derived(trackNames.get(s?.Index))}
   {#if l}{l.main}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{/if}
 {/snippet}
 
 <!-- A version as the list and its field name it: its own name, then resolution, range and codec dimmer (sourceLabels) -->
 {#snippet versionLabel(src)}
-  {@const l = sourceLabels.get(src?.Id)}
+  {const l = $derived(sourceLabels.get(src?.Id))}
   {#if l}{#if l.name}{l.name}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{:else}{l.tech}{/if}{#if l.extra}<span class="opacity-70">{' · ' + l.extra}</span>{/if}{/if}
 {/snippet}
 
@@ -1592,48 +1754,49 @@
            so D-pad LEFT at the start of a row jumps directly to the sidebar. -->
       <div class="relative z-10 px-10 pb-16 bg-gray-900 flex flex-col" style:background-color={tint?.bg}>
 
-      <!-- SEASONS / EPISODES -->
-      {#if relatedItems.length > 0}
-        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-episodes">
-          <h2 class="text-3xl font-bold text-white mb-6">
-            {#if fullItem.Type === 'Series'}{i18n.t.seasons}
-            {:else if fullItem.Type === 'Season'}{i18n.t.episodes}
-            {:else}{i18n.t.moreFromSeason} {fullItem.SeasonName || ''}
+      <!-- EPISODES — a series: "Episodes" with its seasons as chips (their own focus group, the shown one entered first)
+           and that season's episodes (§239); a season its episodes, an episode the rest of its season. The row is a
+           group of its own that is entered on the next episode the first time (data-enter-here, spatialnav's entryOf),
+           after that where it was left. Long OK on a chip or a card: the card menu (§238). The chips come with the
+           first season's answer (no chips over an empty row meanwhile), and stay over a season that has none or failed. -->
+      {#if relatedItems.length > 0 || (chipSeasons.length > 1 && rowAsked)}
+        <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8">
+          <div class="flex items-center gap-6 mb-6 min-w-0">
+            <h2 class="text-3xl font-bold text-white shrink-0">
+              {#if fullItem.Type === 'Series' || fullItem.Type === 'Season'}{i18n.t.episodes}
+              {:else}{i18n.t.moreFromSeason} {fullItem.SeasonName || ''}
+              {/if}
+            </h2>
+            {#if fullItem.Type === 'Series' && chipSeasons.length > 1}
+              <!-- as wide as the row below (flex-1): ▲ from any episode reaches the chips — spatialnav takes only a group
+                   that overlaps the card sideways, and chips as narrow as two left ▲ from the third card to Play -->
+              <div data-focus-group="details-seasons" class="flex-1 min-w-0">
+                <SeasonChips seasons={chipSeasons} current={seasonId} onPick={pickSeason} markCurrent
+                  onmenu={(id) => onContextMenu?.(seasons.find(x => x.Id === id))} chipClass="scroll-mb-[22rem]" />
+              </div>
             {/if}
-          </h2>
-          <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
-            {#each relatedItems as ep (ep.Id)}
-              <button onclick={() => navigateTo(ep.Id, ep)} data-item-id={ep.Id}
+          </div>
+          <div bind:this={rowEl} data-focus-group="details-episodes" data-focus-grid="row" data-enter-first-fresh
+            class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
+            {#each rowSteps.slice([{ items: relatedItems }])[0]?.items ?? [] as ep (ep.Id)}
+              <EpisodeCard item={ep} onclick={() => navigateTo(ep.Id, ep)} spoiler={isSpoiler(ep, spoilerProtection)}
+                onmenu={() => onContextMenu?.(ep)} enter={ep.Id === (fullItem.Type === 'Episode' ? fullItem.Id : nextToPlay?.Id)}
                 onfocus={() => { if (ep.Type === 'Episode') focusedEpisode = ep; }}
-                class="shrink-0 scroll-m-4 group isolate flex flex-col focus:outline-none text-left relative {ep.Type === 'Season' ? 'w-48' : 'w-80'}">
-                <div class="{ep.Type === 'Season' ? 'aspect-[2/3]' : 'aspect-video'} w-full bg-gray-800 rounded-xl overflow-hidden border-4 border-transparent group-focus:border-white group-hover:border-gray-500 scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">
-                  {#if getItemImageUrl(ep, ep.Type === 'Season' ? 'portrait' : 'landscape')}
-                    <img src={getItemImageUrl(ep, ep.Type === 'Season' ? 'portrait' : 'landscape')} {@attach blurUp(itemBlurHash(ep))} alt={ep.Name} loading="lazy"
-                      class="w-full h-full object-cover transition-all duration-200 {epSpoiler(ep) ? 'blur-md scale-110' : ''}" />
-                  {/if}
-                  {#if ep.Id === nextToPlay?.Id && ep.Type === 'Episode'}
-                    <div class="absolute top-2 left-2 bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-md shadow-md">{i18n.t.nextUp}</div>
-                  {/if}
-                  <CardStatus item={ep} />
-                </div>
-                <span class="mt-3 text-sm font-bold text-gray-300 group-focus:text-white truncate w-full">
-                  {#if ep.IndexNumber && ep.Type !== 'Season'}{ep.IndexNumber}{#if ep.IndexNumberEnd > ep.IndexNumber}–{ep.IndexNumberEnd}{/if}.&nbsp;{/if}{ep.Name}
-                </span>
-              </button>
+                label={ep.Id === nextToPlay?.Id && ep.Type === 'Episode' ? i18n.t.nextUp : ''} />
             {/each}
           </div>
           <!-- The row showed a number and a title only. Underneath now: the episode under the focus —
                or, until the row is entered, the next one — with its length and description. Fixed
                height, so the page below does not jump while moving along the row. The description
                stays hidden for an episode the spoiler protection blurs. -->
-          {#if fullItem.Type !== 'Series'}
-            {@const shown = focusedEpisode || relatedItems.find(e => e.Id === nextToPlay?.Id) || null}
+          {#if relatedItems[0]?.Type === 'Episode'}
+            {const shown = $derived(focusedEpisode || relatedItems.find(e => e.Id === nextToPlay?.Id) || null)}
             <div class="px-2 -mt-2 min-h-[7.5rem] max-w-5xl">
               {#if shown}
                 <p class="text-xl font-bold text-white">
                   {epTitle(shown)}{#if runtimeLabel(shown.RunTimeTicks)}<span class="text-gray-400 font-medium">{' · '}{runtimeLabel(shown.RunTimeTicks)}</span>{/if}
                 </p>
-                {#if shown.Overview && !epSpoiler(shown)}
+                {#if shown.Overview && !isSpoiler(shown, spoilerProtection)}
                   <p class="text-lg text-gray-300 mt-2 line-clamp-3 leading-relaxed">{shown.Overview}</p>
                 {/if}
               {/if}
@@ -1670,7 +1833,8 @@
       <!-- CAST (tappable → the person's filmography) — belongs to the title, so above Similar -->
       {#if castMembers.length > 0}
         <div class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-cast">
-          <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.cast}</h2>
+          <!-- With a director in it the row is Jellyfin's "Cast & Crew" (§237) — over one director alone "Cast" read wrong -->
+          <h2 class="text-3xl font-bold text-white mb-6">{castMembers[0].Type === 'Director' ? i18n.t.castCrew : i18n.t.cast}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each castMembers as person (person.Id)}
               <PersonCard {person} onclick={() => onOpenPerson?.(person)} caption={person.Role} class="shrink-0 w-36 scroll-m-4" />
@@ -1704,7 +1868,8 @@
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.similar}</h2>
           <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
             {#each similarItems as si (si.Id)}
-              <button onclick={() => navigateTo(si.Id, si)} data-item-id={si.Id} class="shrink-0 w-48 scroll-m-4 group isolate flex flex-col focus:outline-none text-left">
+              <button onclick={() => navigateTo(si.Id, si)} data-item-id={si.Id}
+                {@attach longPress()} onlongpress={() => onContextMenu?.(si)} class="shrink-0 w-48 scroll-m-4 group isolate flex flex-col focus:outline-none text-left">
                 <div class="aspect-[2/3] w-full bg-gray-800 rounded-xl overflow-hidden border-4 border-transparent group-focus:border-white shadow-xl scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200">
                   {#if getItemImageUrl(si, 'portrait')}
                     <img src={getItemImageUrl(si, 'portrait')} {@attach blurUp(itemBlurHash(si))} alt={si.Name} class="w-full h-full object-cover" loading="lazy" />
@@ -1755,7 +1920,8 @@
         title={i18n.t.trailer}
       ></iframe>
     {:else}
-      <!-- svelte-ignore a11y_media_has_caption -->
+      <!-- Plays at once with its sound: this window opens only on the Trailer button, so starting is what was asked for. -->
+      <!-- svelte-ignore a11y_media_has_caption, a11y_autoplay -->
       <video
         src={trailerEmbedUrl}
         class="w-full h-full object-contain"
@@ -1793,7 +1959,7 @@
       </div>
       <!-- Shows the currently CHOSEN version (not stubbornly the first) — follows the resolution selection -->
       {#each (selectedSource ? [selectedSource] : []) as src (src.Id)}
-        {@const group = (key) => miGroups.find(g => g.key === key)}
+        {const group = $derived((key) => miGroups.find(g => g.key === key))}
         <div class="px-8 pt-6 pb-8 flex flex-col gap-4">
           <!-- How the current choice plays — the Player's names and colours; why, and what it does to picture and sound -->
           <section data-mi="play" class="bg-gray-900/50 rounded-xl px-6 py-5">
@@ -1817,11 +1983,11 @@
                 {#if src.Container}
                   <div lang="en"><div class="text-base text-gray-400">Container</div><div class="text-lg text-white font-semibold uppercase">{src.Container}</div></div>
                 {/if}
-                {#if formatBytes(src.Size)}
-                  <div><div class="text-base text-gray-400">{i18n.t.miSize}</div><div class="text-lg text-white font-semibold">{formatBytes(src.Size)}</div></div>
+                {#if sizeLabel(src.Size)}
+                  <div><div class="text-base text-gray-400">{i18n.t.miSize}</div><div class="text-lg text-white font-semibold">{sizeLabel(src.Size)}</div></div>
                 {/if}
-                {#if formatBitrate(src.Bitrate)}
-                  <div><div lang="en" class="text-base text-gray-400">Bitrate</div><div class="text-lg text-white font-semibold">{formatBitrate(src.Bitrate)}</div></div>
+                {#if bitrateLabel(src.Bitrate)}
+                  <div><div lang="en" class="text-base text-gray-400">Bitrate</div><div class="text-lg text-white font-semibold">{bitrateLabel(src.Bitrate)}</div></div>
                 {/if}
                 <!-- the card's heading already says "File": the name stands on its own -->
                 {#if fileName(src.Path)}
@@ -1835,13 +2001,13 @@
                (sourceLabels), audio and subtitles by trackLabels (language in the app's language, flags, format), never
                the server's DisplayTitle. Cover pictures, fonts and data streams are left out. -->
           {#each ['Video', 'Audio', 'Subtitle'] as type (type)}
-            {@const streams = (src.MediaStreams || []).filter(s => s.Type === type)}
+            {const streams = $derived((src.MediaStreams || []).filter(s => s.Type === type))}
             {#if streams.length && group(type)}
               <section data-mi={type} class="bg-gray-900/50 rounded-xl px-6 pt-5 pb-2">
                 {@render miHeading(group(type))}
                 <div class="flex flex-col divide-y divide-gray-700/60">
                   {#each streams as s (s.Index)}
-                    {@const name = s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), codecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index)}
+                    {const name = $derived(s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), videoCodecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index))}
                     <div class="py-3">
                       <div class="flex items-baseline gap-3">
                         <span class="text-xl text-white font-semibold truncate">{name?.main || s.Codec?.toUpperCase() || '—'}</span>
@@ -1849,18 +2015,18 @@
                       </div>
                       {#if s.Type === 'Video'}
                         <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
-                          {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[codecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
+                          {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[videoCodecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
                           {#if s.Width}<div><span class="text-gray-500">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
                           {#if rangeDetail(s)}<div><span class="text-gray-500">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
                           {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
                           {#if frameRateLabel(s)}<div><span class="text-gray-500">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
-                          {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
                         </div>
                       {:else if s.Type === 'Audio' && (s.SampleRate || s.BitDepth || s.BitRate)}
                         <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
                           {#if s.SampleRate}<div><span class="text-gray-500">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
                           {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                          {#if formatBitrate(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{formatBitrate(s.BitRate)}</div>{/if}
+                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-500">Bitrate:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
                         </div>
                       {/if}
                     </div>

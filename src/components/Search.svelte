@@ -1,6 +1,6 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint } from '../utils.js';
+  import { storeLocal, authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint, matchRank, rankRows } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import PersonCard from './PersonCard.svelte';
   import PageNote from './PageNote.svelte';
@@ -39,8 +39,8 @@
   // the query from two days ago reads as stale, so this is where everything is dropped — including
   // a debounce that may still be pending, which would otherwise fire into a discarded state.
   export function reset() {
-    clearTimeout(searchTimeout);
-    query = ''; askedTerm = ''; results = []; people = []; isLoading = false; searchFailed = false;
+    clearTimeout(searchTimeout); clearTimeout(revealTimer);
+    query = ''; askedTerm = ''; results = []; people = []; isLoading = false; searchFailed = false; rowOrder = ROWS;
     savedScroll = 0; lastFocusedId = null; focusResults = false;
     personHasTitles.clear();
     searchToken++;                 // any response still in flight is discarded
@@ -80,7 +80,7 @@
     searchHistory.unshift(trimmed);
     if (searchHistory.length > MAX_HISTORY) searchHistory.pop();
     searchHistory = [...searchHistory];
-    localStorage.setItem(`search_history_${selectedUser.Id}`, JSON.stringify(searchHistory));
+    storeLocal(`search_history_${selectedUser.Id}`, JSON.stringify(searchHistory));
   }
 
   function clearHistory() {
@@ -109,6 +109,14 @@
   let boxSets  = $derived(results.filter(r => r.Type === 'BoxSet'));
   let people   = $state([]);
 
+  // The rows in order of their best hit (§237): "Matrix" puts the film called Matrix above a series named "The Matrix
+  // Files", "tom hanks" the person above the titles that merely hold the words. Fixed when the results are SHOWN —
+  // the people come a request round later and must never push a row that is already on screen down (rankRows).
+  const ROWS = ['series', 'movies', 'collections', 'episodes', 'people'];
+  let rowOrder = $state(ROWS);
+  let revealTimer;
+  const PEOPLE_WAIT = 1500;   // titles that only hold the term somewhere wait this long for the people, at most
+
 
   // Stale guard (pattern like subtitleFetchToken in the Player): only the MOST RECENT search may accept
   // results. Without it an earlier, slow response can overwrite a later one —
@@ -127,7 +135,7 @@
     focusResults = false;          // typing: focus stays in the field, whatever came before
     const term = query.trim();
     if (term === askedTerm) return;   // only spaces changed: the search for this term is pending, running or shown
-    clearTimeout(searchTimeout);
+    clearTimeout(searchTimeout); clearTimeout(revealTimer);
     if (term.length < 2) { askedTerm = ''; searchToken++; results = []; people = []; isLoading = false; searchFailed = false; return; }
     askedTerm = term;
     isLoading = true;
@@ -146,9 +154,18 @@
     // they are ready (§132). Without titles the spinner stays until the people are known, so a
     // people-only hit never flashes "nothing found" first.
     let shown = false, titlesOk = false, peopleOk = false;
-    const show = () => {
+    clearTimeout(revealTimer);
+    // `withPeople`: the people are in and take their place by their best hit; otherwise they will come below the rest.
+    const show = (withPeople = peopleOk) => {
       if (shown || stale()) return;
       shown = true;
+      clearTimeout(revealTimer);
+      const names = (list) => list.map(r => r.Name);
+      rowOrder = rankRows([
+        { key: 'series', names: names(series) }, { key: 'movies', names: names(movies) },
+        { key: 'collections', names: names(boxSets) }, { key: 'episodes', names: names(episodes) },
+        { key: 'people', names: withPeople ? names(people) : [] },
+      ], term).filter(k => withPeople || k !== 'people').concat(withPeople ? [] : ['people']);
       isLoading = false;
       // Started from the history or Retry: nothing on screen holds focus, so the results take it over. Retry again
       // when it failed once more; the field for a term that finds nothing.
@@ -180,7 +197,14 @@
         const items = lists.flatMap((d, i) => (d.Items || []).filter(r => kinds[i].includes(r.Type) && r.ChildCount !== 0));
         results = items;
         titlesOk = true;
-        if (items.length) { people = []; show(); }   // the previous term's people must not linger below
+        // A title that is the term, starts with it or has a word starting with it shows at once, the people follow at the
+        // bottom as before. Titles that only hold it somewhere ("es" in "Messe") wait a moment for the people: a person
+        // of that name is then the likelier aim, and goes on top — never later, above rows already shown.
+        if (items.length) {
+          people = [];   // the previous term's people must not linger below
+          if (Math.min(...items.map(r => matchRank(r.Name, term))) < 3) show(false);
+          else revealTimer = setTimeout(() => show(false), PEOPLE_WAIT);
+        }
       }
 
       // People: keep only those that actually appear in the library.
@@ -311,8 +335,8 @@
         <h2 class="text-3xl font-bold text-white mb-6 px-2">{heading}</h2>
         <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-4 px-2">
           {#each list as it (it.Id)}
-            {@const img = getItemImageUrl(it, wide ? 'landscape' : 'portrait')}
-            {@const sub = wide ? [it.SeriesName, episodeCode(it)].filter(Boolean).join(' · ') : getItemSubtitle(it)}
+            {const img = $derived(getItemImageUrl(it, wide ? 'landscape' : 'portrait'))}
+            {const sub = $derived(wide ? [it.SeriesName, episodeCode(it)].filter(Boolean).join(' · ') : getItemSubtitle(it))}
             <button onclick={() => leaveTo(onOpenDetails, it)} data-item-id={it.Id}
               {@attach longPress()} onlongpress={() => onContextMenu?.(it)} class="shrink-0 {wide ? 'w-80' : 'w-48'} scroll-m-4 group isolate focus:outline-none text-left">
               <div class="{wide ? 'aspect-video' : 'aspect-[2/3]'} w-full bg-gray-800 rounded-lg overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">
@@ -342,22 +366,23 @@
   {:else if results.length > 0 || people.length > 0}
     <div bind:this={scrollEl} class="flex flex-col gap-12 overflow-y-auto hide-scrollbar pb-32">
 
-      {@render resultRow(i18n.t.series, series)}
-      {@render resultRow(i18n.t.movies, movies)}
-      {@render resultRow(i18n.t.collections, boxSets)}
-      {@render resultRow(i18n.t.episodes, episodes, true)}
-
-      <!-- PEOPLE (at the very bottom) -->
-      {#if people.length > 0}
-        <div>
-          <h2 class="text-3xl font-bold text-white mb-6 px-2">{i18n.t.people}</h2>
-          <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-4 px-2">
-            {#each people as p (p.Id)}
-              <PersonCard person={p} onclick={() => leaveTo(onOpenPerson, p)} class="shrink-0 w-40 scroll-m-4" />
-            {/each}
+      <!-- In the order of their best hit (rowOrder, §237); the people at the bottom unless they were in when it was set -->
+      {#each rowOrder as row (row)}
+        {#if row === 'series'}{@render resultRow(i18n.t.series, series)}
+        {:else if row === 'movies'}{@render resultRow(i18n.t.movies, movies)}
+        {:else if row === 'collections'}{@render resultRow(i18n.t.collections, boxSets)}
+        {:else if row === 'episodes'}{@render resultRow(i18n.t.episodes, episodes, true)}
+        {:else if people.length > 0}
+          <div>
+            <h2 class="text-3xl font-bold text-white mb-6 px-2">{i18n.t.people}</h2>
+            <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-4 px-2">
+              {#each people as p (p.Id)}
+                <PersonCard person={p} onclick={() => leaveTo(onOpenPerson, p)} class="shrink-0 w-40 scroll-m-4" />
+              {/each}
+            </div>
           </div>
-        </div>
-      {/if}
+        {/if}
+      {/each}
 
     </div>
 

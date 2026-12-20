@@ -20,7 +20,7 @@
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
   import SortChips from './SortChips.svelte';
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, onDestroy } from 'svelte';
 
   // focusItemId: the title to land on after the parent brought us back from a detail page. Passed
   // in rather than resolved here, because this view unmounts — the memory lives in App.svelte.
@@ -259,16 +259,19 @@
       p = await personReq;   // no filmography — the person's own data may still have come (personReq never rejects)
     }
     if (myId !== loadedId) return;   // superseded by a newer person
+    // Left meanwhile (§250): the memory still takes the answer, for the next visit — the page itself is gone, so nothing
+    // of it is read again (its deriveds are dead; Svelte hands back their last value) and nothing more is asked for it.
     if (p) { info = p; if (favEdits === edits) fav = !!p.UserData?.IsFavorite; }
     // Both lists or nothing: half of them would read as the whole filmography. A kept page stays as it was; a fresh one
     // says so and offers another try (§166) — it used to show the library's "no items" line.
     if (main && eps) {
       const fresh = [...(main.Items || []), ...(eps.Items || [])];
-      if (hit) { holdCardFocus(scrollEl, backBtn, () => { items = fresh; }); steps.grow(() => ordered.length); }
+      if (hit && alive) { holdCardFocus(scrollEl, backBtn, () => { items = fresh; }); steps.grow(() => ordered.length); }
       else items = fresh;
       kept.put({ key, info, items, seriesOf, fav, sort, hidden });
     } else if (!hit) failed = true;
     isLoading = false;
+    if (!alive) return;
     loadGuestSeries(myId, [...guest.keys()], key);
     if (!hit) land();
   }
@@ -279,22 +282,13 @@
     loadPerson();
   }
 
-  // Same landing as favourites and collections: the title we came back from, failing that the
-  // first one, and only for a person with no titles the Back button — which holds focus while the
-  // skeletons are up, since nothing else there can. The remembered offset applies only on a
-  // return; on a fresh open it belongs to some earlier view and would jump this one. The card returned to is built
-  // first if it lies beyond the first screenful (§165), the rest after the landing.
-  async function land() {
+  // Same landing as favourites and collections (cardSteps' land(), §243): the title we came back from, failing that the
+  // first one, and only for a person with no titles Retry or the Back button — which holds focus while the skeletons
+  // are up, since nothing else there can.
+  function land() {
     const myId = loadedId;
-    const target = cardFor(focusItemId);
-    if (target) steps.reach(ordered.indexOf(target));
-    await tick();
-    if (myId !== loadedId) return;
-    const card = (target && scrollEl?.querySelector(`[data-item-id="${target.Id}"]`))
-              || scrollEl?.querySelector('[data-item-id]');
-    if (scrollEl && focusItemId) scrollEl.scrollTop = focusScrollTop;
-    (card || retryBtn || backBtn)?.focus();
-    steps.grow(() => ordered.length);
+    steps.land(() => scrollEl, { target: cardFor(focusItemId), list: () => ordered, top: focusItemId ? focusScrollTop : null,
+      still: () => myId === loadedId, fallback: () => (retryBtn || backBtn)?.focus() });
   }
 
   // The guest series as the server has them (§163). Their tile is put together from episodes, which name the series
@@ -341,6 +335,8 @@
 
   // Loads on mount and when a different person is opened.
   let loadedId = null;
+  let alive = true;
+  onDestroy(() => { alive = false; });
   $effect(() => {
     if (person && person.Id !== loadedId) { loadedId = person.Id; loadPerson(); }
   });
@@ -359,8 +355,8 @@
   <!-- Label under the poster; the card itself is shared (PosterCard). A guest tile names its one episode, or counts
        them. -->
   {#snippet cardCaption(item)}
-    {@const sub = item._episodes?.length === 1 ? getItemSubtitle(item._episodes[0])
-                : item._episodes ? plural('episodeCount', item._episodes.length) : getItemSubtitle(item)}
+    {const sub = $derived(item._episodes?.length === 1 ? getItemSubtitle(item._episodes[0])
+                : item._episodes ? plural('episodeCount', item._episodes.length) : getItemSubtitle(item))}
     <span class="text-sm font-bold text-gray-300 group-focus:text-white block truncate w-full mt-2">{item.Name}</span>
     {#if sub}<span class="text-xs text-gray-400 block truncate w-full">{sub}</span>{/if}
   {/snippet}

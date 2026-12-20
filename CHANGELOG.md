@@ -3,6 +3,64 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## Unreleased
+
+### Added
+
+- **Episode list in the player.** A new button beside the heart, or a colour button if you set one, shows the series'
+  seasons and episodes during an episode; choose one and it plays, while the episode on screen keeps running until then.
+- **The plot when you pause.** After a few seconds of pause the picture dims a little and the episode's or film's plot
+  appears under its title, until playback goes on.
+- **"New" in Next Up.** An episode that reached your library in the last seven days and is not started yet says so on
+  its card.
+- **Directors on the title page.** Up to three directors now stand at the front of the cast row, so their other work is
+  one press away.
+- **DTS and TrueHD for TVs that play them anyway.** Since 2026.12.16 a TV that says it cannot play DTS gets the sound
+  converted, and TrueHD is converted on every TV; two switches under Settings → Playback → Audio send them as they are,
+  for example to a modified TV whose added decoders the app cannot see.
+- **Hold OK on the title page.** The episodes, seasons and "More like this" on a title page now open the same menu as
+  everywhere else, so an episode can be marked as watched or played without opening it first.
+- **Audio Guidance.** The app now tells the TV that it supports Audio Guidance, so with it switched on the TV can read
+  out what is selected; the player's play button and time bar, the password field and every dialog now carry a name.
+
+### Changed
+
+- **Continue Watching and Next Up play straight away.** OK on one of their cards now starts playback; holding OK opens
+  the menu with the details. This is on for every profile and can be switched off under Settings → Content → Home screen.
+- **Search shows the best match first.** The row whose title matches what you typed most closely now comes first, for
+  example a person whose name you typed before films that only contain it.
+- **A series page shows its episodes.** The seasons are now buttons above the episodes, and the page opens on the
+  season with the next episode, so a few presses take you to it; hold OK on a season for its own page.
+- **The player's info names things like the title page.** Codecs read the same in both places ("H.264"), and bitrates
+  are written in your language's digits; a version under a gigabyte shows its size in megabytes.
+
+### Fixed
+
+- **Accent colour names after a language change.** The names shown on the colour choices under Settings → Appearance
+  now switch to the new language at once, not only after Settings is opened again.
+- **Play right after leaving the player.** Pressing Play on the title page a moment after leaving the player now starts
+  afresh; before, the film came back in a player that no longer answered the remote.
+- **Holding OK in the player.** Holding OK pauses or resumes once, instead of switching back and forth for as long as the
+  key is held.
+- **Holding OK on something that opens.** Holding OK on a library, on "Surprise me" or on your profile picture now
+  stops at what opened; before, the held key carried on and opened a card's menu, started the film or switched profiles.
+- **Back after "Surprise me".** Holding OK on "Surprise me" in a library, or opening a title while it was still
+  choosing, could leave a title page that Back no longer left; it now opens one title, and only while the library is shown.
+- **When the TV corrects its clock.** A clock set back, as a TV does when it takes its time from the network or the
+  broadcast, no longer keeps the parental PIN from asking after a pause, holds back the fresh home screen after an hour
+  away, delays SyncPlay commands, or stops a lifted row under Settings → Navigation from being put down.
+- **When there is no room to save.** If the TV's storage for the app is full, a changed setting stays for as long as the
+  app runs and everything goes on, instead of stopping half-way through a sign-in or a change in Settings.
+- **An empty audio list in the player.** For a file whose audio track the server does not know yet, the player's audio
+  list now takes the selection, so the remote stays inside it and Back closes it.
+
+### Internal
+
+- **Updated libraries.** Svelte 5.63.0 brings bug fixes; the app now writes its screens in Svelte's newer spellings,
+  and nothing changes on screen.
+- **Leaving a page while it updates.** A person's page, a collection or the favourites left before their update came
+  in now stop there; before, they went on working in the background, and the person page sent one more request.
+
 ## 2026.12.16
 
 ### Added

@@ -8,8 +8,8 @@
   import { i18n, setLang, plural, LANGUAGES, UI_LANGUAGES } from '../i18n.svelte.js';
   import { startQuickConnect as startQC } from '../quickconnect.js';
   import QuickConnectPanel from './QuickConnectPanel.svelte';
-  import { isBackKey, focusOnMount, hint, tvKeyboard, DIALOG, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
-           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
+  import { storeLocal, isBackKey, focusOnMount, hint, tvKeyboard, DIALOG, buildNavEntries, applyNavConfig, NAV_ICON_PALETTE, NAV_ICON_KEYS,
+           AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, soundForced, setSoundForced, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
   import { parental, ageLimit, isKidProfile, setPinOptions } from '../parentalpin.svelte.js';
@@ -73,6 +73,7 @@
     { key: 'subtitleMenu',   name: i18n.t.remoteActionSubtitleMenu },
     { key: 'audioNext',      name: i18n.t.remoteActionAudioNext },
     { key: 'audioMenu',      name: i18n.t.remoteActionAudioMenu },
+    { key: 'episodeList',    name: i18n.t.remoteActionEpisodeList },
     { key: 'episodeNext',    name: i18n.t.nextEpisode },
     { key: 'episodePrev',    name: i18n.t.prevEpisode },
     { key: 'playPause',      name: i18n.t.remoteActionPlayPause },
@@ -363,7 +364,7 @@
 
   function setLanguage(lang) {
     setLang(lang);
-    try { localStorage.setItem('app_language', lang); } catch {}   // the choice survives a restart
+    storeLocal('app_language', lang);   // the choice survives a restart
     closeModal();
   }
   let currentLangName = $derived((UI_LANGUAGES.find(l => l.key === i18n.lang) || {}).name || 'English');
@@ -414,9 +415,17 @@
   let debugLogging = $state(localStorage.getItem('ocenfin_debug') === '1');
   function toggleDebugLogging() {
     debugLogging = !debugLogging;
-    localStorage.setItem('ocenfin_debug', debugLogging ? '1' : '0');
+    storeLocal('ocenfin_debug', debugLogging ? '1' : '0');
     setDebug(debugLogging);
     if (debugLogging) startPlatformDiagnostics();   // switched on now: start the [diag] watchers too (§71)
+  }
+
+  // Sound claimed whatever the TV answers (§241, issue #49): device-wide like the log switch — a property of the set.
+  // playback.js reads it at every profile build.
+  let forced = $state({ dts: soundForced('dts'), truehd: soundForced('truehd') });
+  function toggleForced(key) {
+    forced[key] = !forced[key];
+    setSoundForced(key, forced[key]);
   }
 
   // In-app log viewer: show the buffer, clear it, share it as a QR (last lines) or send all of it to
@@ -526,7 +535,7 @@
   let navEntries = $derived(applyNavConfig(buildNavEntries(libraries, i18n.t, displaySettings.navIcons || {}), displaySettings.navOrder || [], displaySettings.navHidden || []));
   let grabbedId = $state(null);   // lifted entry (grab mode) – null = none
   let navListEl = $state();          // bind: to refocus after moving
-  let lastGrabToggle = 0; // against auto-repeat: a held OK key = one toggle
+  let lastGrabToggle = -Infinity; // against auto-repeat: a held OK key = one toggle
   let iconPickerFor = $state(null);   // entry ID for which an icon is being chosen (null = closed)
   let iconGridEl = $state();             // bind: auto-focus in the icon picker
 
@@ -536,7 +545,7 @@
     onReorderingChange?.(id !== null);
   }
   function toggleGrab(entry) {
-    const now = Date.now();
+    const now = performance.now();
     if (now - lastGrabToggle < 350) return;   // don't trigger a held OK key 100×
     lastGrabToggle = now;
     setGrabbed(grabbedId === entry.id ? null : entry.id);   // OK lifts / drops
@@ -715,7 +724,7 @@
     onReorderingChange?.(id !== null);   // the same focus-manager lock as the sidebar editor
   }
   function toggleHomeGrab(entry) {
-    const now = Date.now();
+    const now = performance.now();
     if (now - lastGrabToggle < 350) return;   // a held OK key = one toggle
     lastGrabToggle = now;
     setHomeGrabbed(homeGrabbed === entry.id ? null : entry.id);
@@ -739,8 +748,9 @@
     else if (!entry.toggle && e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); }
   }
 
-  // Accent colors (preview color = the 500 tone). OLED-friendly, vivid tones.
-  const themeSwatches = [
+  // Accent colors (preview color = the 500 tone). OLED-friendly, vivid tones. Derived: the names are the swatches'
+  // aria-labels and hints, and a plain list kept the language Settings opened in after the app language changed (§244).
+  let themeSwatches = $derived([
     { id: 'blue',    color: '#3b82f6', label: i18n.t.themeBlue },
     { id: 'sky',     color: '#0ea5e9', label: i18n.t.themeSky },
     { id: 'teal',    color: '#14b8a6', label: i18n.t.themeTeal },
@@ -752,7 +762,7 @@
     { id: 'orange',  color: '#f97316', label: i18n.t.themeOrange },
     { id: 'amber',   color: '#f59e0b', label: i18n.t.themeAmber },
     { id: 'graphite', color: 'var(--color-gray-500)', label: i18n.t.themeGraphite },
-  ];
+  ]);
 
   // Display elements grouped: home rows vs. general interface
   let sharedSetUp = $derived(sharedProfile.enabled && sharedProfile.members.filter(m => m && m.id).length >= 1);
@@ -1195,6 +1205,9 @@
             {/each}
           </div>
 
+          <!-- OK on Continue watching / Next up plays (§237) — Continue watching is always there, so always shown -->
+          {@render switchRow(i18n.t.homePlayDirect, i18n.t.homePlayDirectDesc, displaySettings.homePlayDirect, () => toggleDisplay('homePlayDirect'), 'border-t border-gray-700/50')}
+
           <!-- Next Up with finished series watched again (§206) — only with that row, like the number below -->
           {#if displaySettings.nextUp}
             {@render switchRow(i18n.t.nextUpRewatch, i18n.t.nextUpRewatchDesc, displaySettings.nextUpRewatch, () => toggleDisplay('nextUpRewatch'), 'border-t border-gray-700/50')}
@@ -1278,7 +1291,7 @@
               <span class="text-gray-400 text-sm">{i18n.t.sharedWatchingPick}</span>
               <div class="grid grid-cols-2 gap-4">
                 {#each [0, 1] as slot}
-                  {@const m = sharedMembers[slot]}
+                  {const m = $derived(sharedMembers[slot])}
                   <div class="bg-gray-900/60 border border-gray-700 rounded-xl p-4 flex flex-col items-center justify-center gap-2 min-h-[8rem]">
                     {#if m}
                       <span class="text-white font-bold text-lg text-center break-words">{m.name}</span>
@@ -1560,6 +1573,15 @@
         <!-- Remember audio track per series -->
         {@render switchRow(i18n.t.rememberAudioTrack, i18n.t.rememberAudioTrackDesc, playbackPrefs.rememberAudioTrack, () => togglePlaybackPref('rememberAudioTrack'))}
 
+        <div class="h-px bg-gray-700"></div>
+
+        <!-- Sound formats for a TV whose decoders the probe cannot see (a rooted set, §241) — this device, every profile -->
+        {@render switchRow(i18n.t.forceDts, i18n.t.forceDtsDesc, forced.dts, () => toggleForced('dts'))}
+
+        <div class="h-px bg-gray-700"></div>
+
+        {@render switchRow(i18n.t.allowTrueHd, i18n.t.allowTrueHdDesc, forced.truehd, () => toggleForced('truehd'))}
+
       </div>
 
       <!-- Group: series — skipping and moving on -->
@@ -1748,8 +1770,8 @@
              closes the card). Caption "before → after". -->
         {#if subPreview}
           <div bind:this={subPreviewEl} aria-hidden="true" out:uiFade
-            class="absolute z-20 pointer-events-none p-4 rounded-2xl bg-gray-900 border border-gray-600 shadow-2xl"
-            class:invisible={subPreview.top == null} style="top:{subPreview.top ?? 0}px;left:{subPreview.left}px">
+            class={['absolute z-20 pointer-events-none p-4 rounded-2xl bg-gray-900 border border-gray-600 shadow-2xl',
+              { invisible: subPreview.top == null }]} style="top:{subPreview.top ?? 0}px;left:{subPreview.left}px">
             <div class="mb-2 text-sm font-semibold whitespace-nowrap text-gray-100">
               {#if subPreview.fromLabel}<span class="text-gray-400">{subPreview.fromLabel}</span><span class="mx-2 text-gray-400">→</span>{/if}{subPreview.label}
             </div>
@@ -2082,13 +2104,13 @@
           <div class="flex flex-wrap gap-2">
             {#each list as c}
               <span class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gray-700/60 text-lg font-semibold {codecs[c.k] ? 'text-white' : 'text-gray-500'}"
-                aria-label="{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}">
+                aria-label="{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}{c.f ? `, ${i18n.t.statusForced}` : ''}">
                 {#if codecs[c.k]}
                   <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                 {:else}
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
                 {/if}
-                {c.l}
+                {c.l}{#if c.f}<span class="font-normal text-gray-400">· {i18n.t.statusForced}</span>{/if}
               </span>
             {/each}
           </div>
@@ -2120,7 +2142,9 @@
           </div>
         {/if}
         {@render codecRow(i18n.t.statusCodecsBrowser, [{ l: 'H.264', k: 'h264' }, { l: 'HEVC', k: 'hevc' }, { l: 'VP9', k: 'vp9' }, { l: 'AV1', k: 'av1' }])}
-        {@render codecRow(i18n.t.statusCodecsAudio, [{ l: 'AC3', k: 'ac3' }, { l: 'E-AC3', k: 'eac3' }, { l: 'DTS', k: 'dts' }])}
+        <!-- the TV's answer; a format switched on under Playback → Audio says "forced" beside it (TrueHD only then — not asked, §233) -->
+        {@render codecRow(i18n.t.statusCodecsAudio, [{ l: 'AC3', k: 'ac3' }, { l: 'E-AC3', k: 'eac3' }, { l: 'DTS', k: 'dts', f: forced.dts },
+          ...(forced.truehd ? [{ l: 'TrueHD', k: 'truehd', f: true }] : [])])}
       {/snippet}
       {@render infoCard(i18n.t.statusTv, tvInfo?.available ? `${tvInfo.modelName || ''}${tvInfo.oled === true ? ' · OLED' : ''}` : i18n.t.statusOnlyOnTv, tvBody)}
 
@@ -2260,7 +2284,7 @@
         </div>
 
       {:else if pickerModals[activeModal]}
-        {@const picker = pickerModals[activeModal]}
+        {const picker = $derived(pickerModals[activeModal])}
         {#snippet pickerOption(opt)}
           <!-- Blue = the value in force, ring = focus (same rule as the language modal above). -->
           <button onclick={() => { picker.set(opt.key); closeModal(); }}

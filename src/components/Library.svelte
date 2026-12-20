@@ -868,9 +868,14 @@
     } catch { } finally { isFetchingPrev = false; }
   }
 
-  async function playRandomItem() {
-    if (!currentLibraryId) return;
-    const libId = currentLibraryId, from = document.activeElement;
+  // One draw at a time, and its title opens only while the library is still on screen (§244): a held OK repeats the
+  // click, and an answer that came after a title page was up — the library stays mounted, hidden, beneath it — opened
+  // the title FROM that page, which became its own origin: Back did nothing any more.
+  let drawing = false;
+  async function playRandomItem(e) {
+    if (!currentLibraryId || drawing) return;
+    drawing = true;
+    const libId = currentLibraryId, from = document.activeElement, btn = e?.currentTarget;
     try {
       const res = await fetch(
         `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${currentLibraryId}` +
@@ -881,9 +886,9 @@
         const data = await res.json();
         // Still this library (the draw is a request away)? Then back from the title comes back to
         // the "Surprise me" button — it used to restore whatever card had been opened LAST, or nothing.
-        if (data.Items?.length && currentLibraryId === libId) { rememberSpot(null, from); onOpenDetails?.(data.Items[0]); }
+        if (data.Items?.length && currentLibraryId === libId && btn?.getClientRects().length) { rememberSpot(null, from); onOpenDetails?.(data.Items[0]); }
       }
-    } catch { }
+    } catch { } finally { drawing = false; }
   }
 
   // Posters near the screen and nearest first, at most what the browser sends at once (§182): with loading="lazy" a
@@ -1259,7 +1264,7 @@
        tinted glass, not a card on top), a crisp edge and a 1 px light line on top — no blur, no accent glow beside the
        focused card's. Both ignore the pointer; z-20 over the grid and the A–Z bar. -->
   {#if info}
-    <div class="absolute inset-0 z-20 overflow-hidden pointer-events-none" class:info-fade={!info.follow} data-info-layer>
+    <div class={['absolute inset-0 z-20 overflow-hidden pointer-events-none', { 'info-fade': !info.follow }]} data-info-layer>
       <div class="absolute rounded-xl"
         style="left:{info.hole.x}px;top:{info.hole.y}px;width:{info.hole.w}px;height:{info.hole.h}px;box-shadow:0 0 0 200vmax color-mix(in oklab, var(--color-gray-950) 50%, transparent)"></div>
       <div {@attach placeInfo} class="absolute bg-gray-900 border border-white/20 rounded-2xl p-7 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
@@ -1397,7 +1402,7 @@
             {/each}
           </div>
         {:else if shownKind === 'audio' || shownKind === 'subtitle'}
-          {@const kind = shownKind}
+          {const kind = $derived(shownKind)}
           <div class="flex flex-wrap gap-3">
             {#each kind === 'audio' ? audioLangGroups : subtitleLangGroups as group (group.label)}
               {@render option(langSelected(kind === 'audio' ? selectedAudioLangs : selectedSubtitleLangs, group), group.label, () => toggleLanguage(kind, group))}

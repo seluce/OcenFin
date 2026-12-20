@@ -8,6 +8,7 @@
 </script>
 
 <script>
+  import { onDestroy } from 'svelte';
   import { i18n } from '../i18n.svelte.js';
   import { getItemSubtitle, itemBlurHash, blurUp, longPress, authHeaders, dlog, getItemImageUrl, holdCardFocus, orderTitles, nextSort, favoriteSeq, favoriteMarksSince } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
@@ -17,7 +18,6 @@
   import PersonCard from './PersonCard.svelte';
   import SortChips from './SortChips.svelte';
   import PageNote from './PageNote.svelte';
-  import { tick } from 'svelte';
 
   // focusItemId: the card to land on after the parent brought us back (from Details, say). Passed in
   // rather than resolved here, because this view unmounts — the memory has to live in App.svelte.
@@ -87,6 +87,8 @@
 
   // `again`: Retry — the message and its button stay (and keep the focus) until the answer is there
   let loads = 0;
+  let alive = true;
+  onDestroy(() => { alive = false; });
   async function loadFavorites(again = false) {
     const me = ++loads, key = keyOf(), seq = favoriteSeq();
     // The page as it was left, if there is one: on screen and focused at once, the requests below only bring it up to
@@ -124,18 +126,19 @@
       persons = personRes.ok ? ((await personRes.json()).Items || []).map(p => ({ ...p, Type: 'Person' })) : null;
     } catch (e) { dlog('[OcenFin] favorites error:', e?.message); }
     if (me !== loads) return;   // superseded by a newer load
+    // Left meanwhile (§250): the memory still takes the answer, for the next visit; the page itself is gone
     dlog('[OcenFin] favorites:', content?.length ?? 'failed', 'titles,', persons?.length ?? 'failed', 'persons');
     // Both lists or nothing (§169): the people alone read as "no favourite titles", nothing at all as "no favourites
     // yet". A kept page stays as it was; a fresh one says it could not be loaded.
     if (content && persons) {
       const fresh = [...content, ...persons];
       // Should the answer take the focused card away, focus goes to its neighbour, else to the menu
-      if (hit) { holdCardFocus(scrollEl, { focus: () => onFocusFallback?.() }, () => { items = fresh; }); steps.grow(() => ordered.length); }
+      if (hit && alive) { holdCardFocus(scrollEl, { focus: () => onFocusFallback?.() }, () => { items = fresh; }); steps.grow(() => ordered.length); }
       else { items = fresh; failed = false; }
       kept.put({ key, items, sort, hidden, seq });
     } else if (!hit) failed = true;
     isLoading = false;
-    if (!hit) land();
+    if (!hit && alive) land();
   }
 
   // Whether the page shows every favourite mark since it was asked for: its own cards — their menu, Details or a person
@@ -171,22 +174,11 @@
     return list[at + 1] || list[at - 1] || null;
   }
   // Back from a title → that card (cardFor); opened fresh from the menu → the first one; nothing to land on → Retry,
-  // else the menu (App's fallback). The card returned to is built first if it lies beyond the first screenful (§165).
-  async function land() {
+  // else the menu (App's fallback). cardSteps' land() (§243).
+  function land() {
     const me = loads;
-    const target = cardFor(focusItemId);
-    if (target) steps.reach(ordered.indexOf(target));
-    await tick();
-    if (me !== loads) return;
-    const card = (target && scrollEl?.querySelector(`[data-item-id="${target.Id}"]`))
-              || scrollEl?.querySelector('[data-item-id]');
-    // Put the view back where it was BEFORE focusing. Without this the container starts at 0 and
-    // focus() only drags the card barely into view, landing on a different part of the page than
-    // the one that was left. Focusing afterwards then moves nothing, because it is already visible.
-    if (scrollEl && focusItemId) scrollEl.scrollTop = focusScrollTop;
-    const to = card || retryBtn;
-    if (to) to.focus(); else onFocusFallback?.();
-    steps.grow(() => ordered.length);
+    steps.land(() => scrollEl, { target: cardFor(focusItemId), list: () => ordered, top: focusItemId ? focusScrollTop : null,
+      still: () => me === loads, fallback: () => retryBtn ? retryBtn.focus() : onFocusFallback?.() });
   }
 
   // Loads on mount and whenever the parent reload key changes (e.g. after a favorite change in the details).

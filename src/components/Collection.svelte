@@ -240,13 +240,14 @@
       loaded = res.ok ? ((await res.json()).Items || []) : null;
     } catch { /* below: a kept list stays as it was, a fresh one says so */ }
     if (myId !== loadedId) return;   // superseded by a newer collection
+    // Left meanwhile (§250): the memory still takes the answer, for the next visit; the page itself is gone
     if (loaded && listEdits === edits) {
-      if (hit) { holdCardFocus(scrollEl, backBtn, () => { items = loaded; known = mirror; }); steps.grow(() => ordered.length); }
+      if (hit && alive) { holdCardFocus(scrollEl, backBtn, () => { items = loaded; known = mirror; }); steps.grow(() => ordered.length); }
       else { items = loaded; known = mirror; }
       kept.put({ key, items, known, hidden, adds });
     } else if (!loaded && !hit) failed = true;   // it used to show the library's "no items" line (§166)
     isLoading = false;
-    if (!hit) land();
+    if (!hit && alive) land();
   }
   // Another try: focus waits on Back meanwhile — the button goes with the message, and focus would fall to <body>
   function retry() {
@@ -270,24 +271,14 @@
     return after || group.items.findLast(i => items.indexOf(i) < at) || null;
   }
 
-  async function land() {
+  // Land on the card we came back from; failing that the first one, and only if the list is empty Retry or the Back
+  // button. Opened FRESH there is no card to return to, but the first one is still the right place to stand — the Back
+  // button holds focus while the skeletons are up (nothing else there can) and hands it on here. cardSteps' land()
+  // (§243), the same landing favourites and the person page give.
+  function land() {
     const myId = loadedId;
-    const target = cardFor(focusItemId);
-    if (target) steps.reach(ordered.indexOf(target));   // built first if further down (§165)
-    await tick();
-    if (myId !== loadedId) return;
-    // Land on the card we came back from; failing that the first one, and only if the list is empty
-    // the Back button. Opened FRESH there is no card to return to, but the first one is still the
-    // right place to stand — the Back button holds focus while the skeletons are up (nothing else
-    // there can) and hands it on here, the same landing favourites gives. The remembered offset is
-    // applied only on a return: on a fresh open it belongs to some earlier view and would scroll
-    // this one to a stale position. Scoped to our own container: Search and Library stay mounted
-    // while hidden, so a document-wide query would also match their cards, which cannot take focus.
-    const back = (target && scrollEl?.querySelector(`[data-item-id="${target.Id}"]`))
-              || scrollEl?.querySelector('[data-item-id]');
-    if (scrollEl && focusItemId) scrollEl.scrollTop = focusScrollTop;   // the view first, then the focus
-    (back || retryBtn || backBtn)?.focus();
-    steps.grow(() => ordered.length);
+    steps.land(() => scrollEl, { target: cardFor(focusItemId), list: () => ordered, top: focusItemId ? focusScrollTop : null,
+      still: () => myId === loadedId, fallback: () => (retryBtn || backBtn)?.focus() });
   }
 
   // Reorder: optimistically local, then confirm server-side. On `present`, as the edit list shows it: a title already

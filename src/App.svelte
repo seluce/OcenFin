@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, DIALOG } from './utils.js';
+  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -261,7 +261,7 @@
   // existing profiles (their stored prefs are spread over the OTHER copy) — that paste-twice trap
   // fired once already (theme music). Functions, not shared literals: navOrder/navHidden/navIcons
   // must be fresh references on every call.
-  const defaultDisplaySettings = () => ({ clock: true, hero: true, episodeCount: true, letterBar: true, libraries: true, history: true, nextUp: true, nextUpRewatch: false, watchlist: true, recommendations: true, latest: true, collections: true, sharedSuggestions: true, backdropPreview: true, infoPreview: true, dashboardBackdrop: true, spoilerProtection: true, detailsBackdrop: true, detailsLogo: false, showChapters: true, clockFormat: 'auto', uiSize: 100, theme: 'blue', uiFont: 'system', showLogo: true, recommendationRows: 1, homeOrder: [], seekBack: 10, seekForward: 30, navOrder: [], navHidden: [], navIcons: {} });
+  const defaultDisplaySettings = () => ({ clock: true, hero: true, episodeCount: true, letterBar: true, libraries: true, history: true, nextUp: true, nextUpRewatch: false, homePlayDirect: true, watchlist: true, recommendations: true, latest: true, collections: true, sharedSuggestions: true, backdropPreview: true, infoPreview: true, dashboardBackdrop: true, spoilerProtection: true, detailsBackdrop: true, detailsLogo: false, showChapters: true, clockFormat: 'auto', uiSize: 100, theme: 'blue', uiFont: 'system', showLogo: true, recommendationRows: 1, homeOrder: [], seekBack: 10, seekForward: 30, navOrder: [], navHidden: [], navIcons: {} });
   const defaultPlaybackPrefs   = () => ({ audioLanguage: 'default', subtitleLanguage: 'default', subtitleSmart: false, rememberAudioTrack: true, rememberSubtitleTrack: true, autoSkipIntro: false, autoSkipRecap: false, autoSkipCredits: false, subtitleSize: 0, subtitlePosition: 7, subtitleColor: 'white', subtitleEdge: 'shadow', subtitleBackground: 'none', subtitleFont: 'system', subtitleHdrDim: 100, autoPlayNext: true, resumeRewind: true, burnSubtitles: false, pgsRendering: true, assRendering: true, stillWatching: true, stillWatchingEpisodes: 3, showPlaybackInfo: false, sleepButton: false, trickplay: true, themeMusic: false, themeMusicScope: 'both', themeMusicVolume: 40, remoteDigitSeek: true, remoteChannelZap: true, remoteColorRed: 'off', remoteColorGreen: 'off', remoteColorYellow: 'off', remoteColorBlue: 'off' });
   let displaySettings = $state(defaultDisplaySettings());
 
@@ -285,7 +285,7 @@
   $effect(() => {
     const v = i18n.lang;
     if (!prefsReady || applyingPrefs) return;
-    localStorage.setItem('app_language', v);   // device language for pre-login screens
+    storeLocal('app_language', v);   // device language for pre-login screens
     saveUserPrefs();                            // + save in the active profile
   });
 
@@ -306,7 +306,7 @@
 
   function saveUserPrefs() {
     if (!activeUserId || applyingPrefs) return;
-    localStorage.setItem(userPrefsKey(activeUserId), JSON.stringify({
+    storeLocal(userPrefsKey(activeUserId), JSON.stringify({
       serverId: selectedServer?.id,   // which saved server entry wrote this — see forgetServerProfiles
       language: i18n.lang,
       displaySettings,
@@ -327,7 +327,7 @@
     const p = loadUserPrefs(userId);
     if (p.language) {
       setLang(p.language);
-      localStorage.setItem('app_language', p.language);   // update "last used"
+      storeLocal('app_language', p.language);   // update "last used"
     }
     displaySettings  = { ...defaultDisplaySettings(), ...asObject(p.displaySettings) };
     // Three fields whose TYPE is load-bearing, so the merge above is not enough: a stored object
@@ -489,13 +489,13 @@
   function previewScreensaver() {
     setTimeout(() => {
       if (appPhase !== 'app') return;
-      screensaverPointerQuietUntil = Date.now() + 1500;
+      screensaverPointerQuietUntil = performance.now() + 1500;
       showScreensaver = true;
       screensaverShownAt = Date.now();
     }, 0);
   }
   function pointerActivity() {
-    if (showScreensaver && Date.now() < screensaverPointerQuietUntil) return;
+    if (showScreensaver && performance.now() < screensaverPointerQuietUntil) return;
     wakeCheck();
     resetActivity();
   }
@@ -939,13 +939,13 @@
     try { return asArray(JSON.parse(localStorage.getItem('jellyfin_servers') || '[]')); } catch { return []; }
   }
   function persistSavedServers() {
-    localStorage.setItem('jellyfin_servers', JSON.stringify(savedServers));
+    storeLocal('jellyfin_servers', JSON.stringify(savedServers));
   }
   function loadSavedTokens() {
     try { return asObject(JSON.parse(localStorage.getItem('jellyfin_tokens_v2') || '{}')); } catch { return {}; }
   }
   function persistSavedTokens() {
-    localStorage.setItem('jellyfin_tokens_v2', JSON.stringify(savedTokens));
+    storeLocal('jellyfin_tokens_v2', JSON.stringify(savedTokens));
   }
   // Own store for watch together — deliberately separate from the quick switch (savedTokens),
   // so that setup NEVER affects a profile's quick-switch toggle.
@@ -977,7 +977,7 @@
   }
 
   function persistSharedTokens() {
-    localStorage.setItem('jellyfin_shared_tokens_v1', JSON.stringify(sharedTokens));
+    storeLocal('jellyfin_shared_tokens_v1', JSON.stringify(sharedTokens));
   }
   // The version before multi-server support kept full-access tokens in plaintext under these keys. Nothing reads them
   // any more. Removed on every start, a no-op once they are gone — kept as a safety net: four calls cost nothing, a
@@ -988,7 +988,7 @@
 
   function saveCurrentSession() {
     if (selectedServer && selectedUser && session.token) {
-      localStorage.setItem('current_session', JSON.stringify({
+      storeLocal('current_session', JSON.stringify({
         serverId: selectedServer.id,
         userId:   selectedUser.Id,
         token:    session.token
@@ -1140,9 +1140,9 @@
             // seconds under the splash. Bounded by elapsed time rather than by tries, so a host that
             // swallows packets — each attempt hanging until the connect timeout — is not waited out
             // several times over.
-            const tValidate = Date.now();
+            const tValidate = performance.now();
             let valid = await validateToken(saved.token, server.url);
-            while (valid === null && Date.now() - tValidate < 6000) {
+            while (valid === null && performance.now() - tValidate < 6000) {
               await new Promise(r => setTimeout(r, 1500));
               valid = await validateToken(saved.token, server.url);
             }
@@ -1369,12 +1369,16 @@
     const members = [sharedProfile.members[0] || null, sharedProfile.members[1] || null];
     members[slot] = { id: user.Id, name: user.Name };
     sharedProfile = { ...sharedProfile, members };
+    membersChanged();
+    return 'ok';
+  }
+  // A member added or taken out: what was worked out from the old pair goes (§243 — written out in both places).
+  function membersChanged() {
     _loadedSugKey = null;   // recompute suggestions
     saveUserPrefs();
     partnersPlayedCache = {};   // members changed → all cached unions invalid
     _sharedWarned = new Set();  // a re-added profile must be able to warn again if it breaks later
     if (librarySharedOn) loadPartnersPlayedIds(currentLibrary?.Id);
-    return 'ok';
   }
   function toggleSharedMark() {
     sharedProfile = { ...sharedProfile, markWatched: !sharedProfile.markWatched };
@@ -1417,11 +1421,7 @@
       // break that profile's password-free login. Only revoke once nothing holds it any more.
       if (!tokenStillKept(sid, tok)) revokeToken(session.serverUrl, tok);
     }
-    _loadedSugKey = null;   // recompute suggestions
-    saveUserPrefs();
-    partnersPlayedCache = {};   // members changed → all cached unions invalid
-    _sharedWarned = new Set();  // a re-added profile must be able to warn again if it breaks later
-    if (librarySharedOn) loadPartnersPlayedIds(currentLibrary?.Id);
+    membersChanged();
   }
 
   // Union of the top-level titles fully watched by the members in the library.
@@ -1461,12 +1461,12 @@
     partnersPlayedIds = null;
     if (!librarySharedOn || !sharedReady || !libraryId) return;
     const hit = partnersPlayedCache[libraryId];
-    if (hit && Date.now() - hit.at < PARTNERS_CACHE_TTL) { partnersPlayedIds = hit.ids; return; }
+    if (hit && ageOf(hit.at) < PARTNERS_CACHE_TTL) { partnersPlayedIds = hit.ids; return; }
     // Free if the dashboard already ran the suggestion scan. Item IDs are unique server-wide, so
     // the entries belonging to other libraries can never match anything in this one — the wider set
     // filters exactly like the narrow one would.
     const all = partnersPlayedCache[PARTNERS_ALL_KEY];
-    if (all && Date.now() - all.at < PARTNERS_CACHE_TTL) {
+    if (all && ageOf(all.at) < PARTNERS_CACHE_TTL) {
       partnersPlayedIds = all.ids;
       dlog('[Shared] library filter reused the suggestion scan — no request');
       return;
@@ -1506,7 +1506,7 @@
       } catch (e) { console.warn('[Shared] error for', m.name, e); }
     }));
     dlog('[Shared] library filter scanned in', Date.now() - tAll, 'ms (members in parallel)');
-    myCache[libraryId] = { ids, at: Date.now() };   // cache stays valid for ITS library
+    myCache[libraryId] = { ids, at: clockMark() };   // cache stays valid for ITS library
     if (seq !== _partnersSeq) return;   // library switched while fetching → don't publish stale IDs
     partnersPlayedIds = ids;
   }
@@ -1586,7 +1586,7 @@
     // Exactly what the library filter needs — see PARTNERS_ALL_KEY. Handing it over here spares it
     // a request per member and per library. Only when EVERY member answered: a union missing one of
     // them would let the library show what that member watched, for the cache's ten minutes.
-    if (memberData.length === asked.length) myCache[PARTNERS_ALL_KEY] = { ids: exclude, at: Date.now() };
+    if (memberData.length === asked.length) myCache[PARTNERS_ALL_KEY] = { ids: exclude, at: clockMark() };
 
     sharedSuggestions = pool
       .filter(it => !exclude.has(it.Id))
@@ -1683,22 +1683,22 @@
   const PAUSE_LOCK_MS = 10 * 60 * 1000;
   const CONTENT_OLD_MS = 60 * 60 * 1000;
   let viewerUnknown = $state(true);     // until a profile is entered, or the restored one turns out to be a child's
-  let quietSince = Date.now();
-  let hiddenSince = 0;
+  let quietSince = clockMark();         // marks, not Date.now(): a clock set back made a pause look short (§245)
+  let hiddenSince = null;
   let lockReturn = null;                // what had focus when the lock came up
-  $effect(() => { void playerPlaying; quietSince = Date.now(); });
+  $effect(() => { void playerPlaying; quietSince = clockMark(); });
 
   // The first input after a long quiet. True = the lock came up, and the press is used for nothing else (like the one
   // that wakes the screensaver) — or OK would run on into whatever was focused under it.
   function wakeCheck() {
-    const long = !playerPlaying && Date.now() - quietSince >= PAUSE_LOCK_MS;
-    quietSince = Date.now();
+    const long = !playerPlaying && ageOf(quietSince) >= PAUSE_LOCK_MS;
+    quietSince = clockMark();
     return long && lockProfile('no input for 10 min');
   }
   function onVisibility() {
     suppressTheme('background', document.hidden);   // another app in front: the title page's theme pauses (§195)
-    if (document.hidden) { hiddenSince = Date.now(); return; }
-    const away = hiddenSince ? Date.now() - hiddenSince : 0;
+    if (document.hidden) { hiddenSince = clockMark(); return; }
+    const away = hiddenSince ? ageOf(hiddenSince) : 0;
     if (away >= PAUSE_LOCK_MS) lockProfile('back from the background');
     // An hour or more behind another app: the home screen and the library still stood as they were left, without what was
     // added or watched elsewhere since — for days, as long as the TV kept the app (§207). On the home screen both load
@@ -1708,8 +1708,10 @@
       sharedSuggestions = []; _loadedSugKey = null; sharedSugDoneKey = '';   // "For you both" too
       if (viewState === 'dashboard') { clearCache(); refocusView(); } else apiCache.dashboard = null;
     }
-    hiddenSince = 0;
-    quietSince = Date.now();
+    hiddenSince = null;
+    quietSince = clockMark();
+    // In a group: the server's clock afresh — syncNow()'s clock may have stood still while the TV slept (§245)
+    if (syncJoined && session.serverUrl) measureClockOffset(session.serverUrl, session.token);
   }
 
   // Over everything, opaque — what the profile shows stays hidden. Back does nothing: "Switch user" ends this profile's
@@ -2055,6 +2057,13 @@
   const takeDetailsResume = () => { const r = detailsResume; detailsResume = null; return r; };
   // The way back onto a title page, shared by the collection and the person page: both keep it in
   // the same shape.
+  // The title page as it stands, for a view that unmounts it (collection, person, player — §37); restoreDetailsFrom()
+  // puts it back. `card` = the card playback starts from, for the way back to land on (§238).
+  function detailsWay(card) {
+    return { item: currentDetailItem, origin: detailsOrigin,
+             id: detailsReturnId, el: detailsReturnEl, nth: detailsReturnNth, scroll: detailsReturnScroll,
+             resume: detailsRef?.snapshot?.(card) ?? null };
+  }
   function restoreDetailsFrom(d) {
     currentDetailItem = d.item;   detailsOrigin       = d.origin;
     detailsReturnId   = d.id;     detailsReturnEl     = d.el;
@@ -2081,11 +2090,7 @@
       }
       collectionStack = [];
       collectionReturnView = viewState;
-      collectionReturnDetails = viewState === 'details'
-        ? { item: currentDetailItem, origin: detailsOrigin,
-            id: detailsReturnId, el: detailsReturnEl, nth: detailsReturnNth, scroll: detailsReturnScroll,
-            resume: detailsRef?.snapshot?.() ?? null }
-        : null;
+      collectionReturnDetails = viewState === 'details' ? detailsWay() : null;
     }
     collectionReturnId  = boxSet?.Id ?? null;
     collectionReturnEl  = document.activeElement;
@@ -2206,11 +2211,7 @@
     // sidebar, because detailsOrigin still said 'person'.
     // `resume` is the page as it stood: the entry alone brought back the title the chain STARTED
     // at, so A → Similar → B → actor → Back landed on A with the chain gone (§37).
-    personReturnDetails = viewState === 'details'
-      ? { item: currentDetailItem, origin: detailsOrigin,
-          id: detailsReturnId, el: detailsReturnEl, nth: detailsReturnNth, scroll: detailsReturnScroll,
-          resume: detailsRef?.snapshot?.() ?? null }
-      : null;
+    personReturnDetails = viewState === 'details' ? detailsWay() : null;
     personReturnId     = document.activeElement?.getAttribute?.('data-item-id') ?? null;
     personReturnEl     = document.activeElement;
     personReturnNth    = cardOrdinal(personReturnEl, personReturnId);
@@ -2282,15 +2283,19 @@
     // Containers (collection/playlist) show their contents instead of a detail page
     if (item?.Type === 'BoxSet' || item?.Type === 'Playlist') { openCollection(item); return; }
     beginChainIfRoot();
-    // Remember the origin so "Back" leads there again (not always the dashboard), and the card
-    // itself so focus can return to it rather than to nothing.
-    detailsOrigin   = viewState;
     pendingCardFocusId = null;   // a new trip — the previous view's card is no longer the target
     detailsResume = null;        // and a fresh page, not one handed back
-    detailsReturnId  = item?.Id ?? null;
-    detailsReturnEl  = document.activeElement;
-    detailsReturnNth = cardOrdinal(detailsReturnEl, detailsReturnId);
-    detailsReturnScroll = scrollTopOf(detailsReturnEl);
+    // Remember the origin so "Back" leads there again (not always the dashboard), and the card
+    // itself so focus can return to it rather than to nothing. A title page is never its own origin: Back would set
+    // the view to itself and do nothing for ever (§244 — a late answer in a hidden view opened a title from one).
+    if (viewState === 'details') dlog('[details] opened from a title page — the way back stays', detailsOrigin);
+    else {
+      detailsOrigin   = viewState;
+      detailsReturnId  = item?.Id ?? null;
+      detailsReturnEl  = document.activeElement;
+      detailsReturnNth = cardOrdinal(detailsReturnEl, detailsReturnId);
+      detailsReturnScroll = scrollTopOf(detailsReturnEl);
+    }
     currentDetailItem = item;
     viewState = 'details';
     lazyPlayer();   // preload the Player chunk in the background — playback is very likely from here
@@ -2403,7 +2408,7 @@
   }
   $effect(() => { if (!contextItem && !contextPickerMode && (contextReturnId || contextReturnEl)) restoreContextFocus(); });
 
-  function onContextChanged() {
+  function onContextChanged(changed, marked) {
     // The ContextMenu already mutated item.UserData in place → deep reactivity updates
     // badges/progress immediately, without a full reload (no reshuffle, no focus loss).
     // Library: if the changed item no longer matches the active status filter, it's removed
@@ -2412,7 +2417,14 @@
     if (viewState === 'library' && contextItem && libraryRef && !libraryRef.matchesStatusFilters(contextItem)) {
       libraryRef.removeItem(contextItem.Id);
     }
+    // A card of a title page (§238): the page follows — its own title's marks, the next episode Play names, the
+    // earlier episodes "mark earlier" took
+    if (viewState === 'details' && changed) detailsRef?.cardChanged?.(changed, marked);
   }
+  // The home screen's direct start (§237) has no title page that fetches the Player chunk ahead (showItemDetails): the
+  // first such card focused by a key press does. Not the start focus — a cold start fetches no Player (§186), and
+  // before any key press `hasBeenActive` is false (the pointer's mere movement activates nothing either).
+  const warmPlayer = () => { if (navigator.userActivation?.hasBeenActive !== false) lazyPlayer(); };
   // Play a card's title straight away — the home screen banner's Play and a card menu's Play/Resume.
   // A series or season plays its next episode (playableFor, the details page's rule). The way back
   // is the card, set up like a trip into Details from it: after the player comes the title page of
@@ -2436,7 +2448,7 @@
       if (from === 'library') libraryRef?.rememberSpot(item, el);
       if (from === 'search')  searchRef?.rememberSpot(item);    // Search restores itself, as from Details (§174)
     }
-    startPlayback({ item: target, audioIndex: -1, subtitleIndex: -1 });
+    startPlayback({ item: target, audioIndex: -1, subtitleIndex: -1, card: el });
     return true;
   }
   // The card menu's Play and "Play all" keep the menu up while they look up what to play (§177) — a series' next
@@ -2459,6 +2471,13 @@
     // in Continue watching rather than the watchlist row it came from). The Library keeps its own
     // memory and has to be told as well, or it restored the card of an earlier visit.
     const el = contextReturnEl, nth = contextReturnNth;
+    // A card of a title page (§238): a step of the page's own chain. showItemDetails() from here made the page its own
+    // origin, and Back went round in a circle. The title already on screen: the menu just closes, focus back on the card.
+    if (viewState === 'details' && detailsRef && item?.Type !== 'BoxSet' && item?.Type !== 'Playlist') {
+      if (detailsRef.openFromMenu(item, el)) { contextReturnId = null; contextReturnEl = null; contextReturnSpot = null; }
+      contextItem = null;
+      return;
+    }
     contextReturnId = null; contextReturnEl = null; contextReturnSpot = null;   // Details takes over the focus
     contextItem = null;
     if (viewState === 'library') libraryRef?.rememberSpot(card, el);
@@ -2472,8 +2491,9 @@
   // loads the series from its id; with the Type its seasons go out together with it (Details' cardOf).
   function contextOpenShow(item) {
     if (!item?.SeriesId) return;
+    const inPage = viewState === 'details';   // a title page's card: a step inside it — App's way back stays (§238)
     contextOpenDetails({ Id: item.SeriesId, Type: 'Series', Name: item.SeriesName || '' }, item);
-    if (viewState === 'details') detailsReturnId = item.Id;
+    if (!inPage && viewState === 'details') detailsReturnId = item.Id;
   }
   // "Add to playlist" from the context menu → open AddToPicker (the focus-return ID stays
   // and only takes effect once the picker is also closed).
@@ -2542,16 +2562,16 @@
     pendingCardFocusId = null;
     // Started from a title page: keep that page whole for the way back, as openCollection and
     // openPerson do — the player unmounts it, and with it the chain A → Similar B → Play.
-    playReturnDetails = viewState === 'details'
-      ? { item: currentDetailItem, origin: detailsOrigin,
-          id: detailsReturnId, el: detailsReturnEl, nth: detailsReturnNth, scroll: detailsReturnScroll,
-          resume: detailsRef?.snapshot?.() ?? null, started: p.item ?? null }
-      : null;
+    playReturnDetails = viewState === 'details' ? { ...detailsWay(p.card), started: p.item ?? null } : null;
     if (p.item) currentDetailItem = p.item;
     activeAudioIndex    = p.audioIndex    ?? -1;
     activeSubtitleIndex = p.subtitleIndex ?? -1;
     activeMediaSourceId = p.mediaSourceId ?? null;
     activePickTracks    = !p.tracksChosen;   // only Details' play button hands over chosen tracks
+    // Every start is a new run: Back then OK within the player's 150 ms fade-out reversed the fade, and the
+    // same {#key} (same title) kept the OLD Player — still playing, focus on <body>, deaf to every key but
+    // Back (its keys come through its own container). A new key mounts a fresh one (§244).
+    playerRun++;
     viewState = 'player';
   }
 
@@ -2567,17 +2587,27 @@
   // (old_values in runtime.js) — the same thing the next-episode handoff has always relied on.
   let playReturnDetails = null;
   function returnFromPlayer() {
+    // The player fades out (150 ms) and still holds focus meanwhile: the title page's restoreSpot() takes that for "focus
+    // moved on" and stands down — nothing focused, the next key opened the sidebar (§249). Let go first, as
+    // restoreContextFocus() does for a dialog; only the player's own focus (SyncPlay's panel over it keeps its).
+    const held = document.activeElement;
+    if (held?.closest('[data-player-layer]')) held.blur();
     const d = playReturnDetails;
     playReturnDetails = null;
     const played = currentDetailItem;
     if (d?.resume) {
       restoreDetailsFrom(d);
-      if (played?.Id && played.Id !== d.resume.id) {
-        const playedOn = d.started?.Id === d.resume.id && d.started?.Type === 'Episode'
+      // The starting page's step remembers the card playback came from (a card menu's Play, the ► key on a card — §238),
+      // as a step inside the page does; started from the page's own buttons there is none, and Back lands on Play.
+      const { id, card, focusId = null, scrollTop = 0 } = d.resume;
+      if (played?.Id && played.Id !== id) {
+        const playedOn = d.started?.Id === id && d.started?.Type === 'Episode'
                       && !!played.SeriesId && played.SeriesId === d.started.SeriesId;
+        // A series page started from its own Play opens again where it goes on, not on the season it showed (§239)
+        const step = focusId || !card?.season ? card : { ...card, season: undefined };
         detailsResume = { id: played.Id, stack: playedOn ? [...d.resume.stack]
-                          : [...d.resume.stack, { id: d.resume.id, focusId: null, scrollTop: 0 }] };
-      }
+                          : [...d.resume.stack, { id, card: step, focusId, scrollTop }] };
+      } else if (focusId) { pendingCardFocusId = focusId; pendingCardScrollTop = scrollTop; }   // the page's own title, from its card
     }
     dlog('[player] → details', { played: played?.Id, startedOn: d?.resume?.id ?? '(no page)',
          shows: detailsResume?.id ?? currentDetailItem?.Id, backSteps: detailsResume?.stack?.length ?? 0 });
@@ -2897,7 +2927,7 @@
              standing instead of building it anew from the cache. It scrolls in main, so App keeps main's offset as it
              is left (homeTop) and the home screen puts it back. A cache that went old meanwhile builds it anew there. -->
         {#key dashboardReloadKey}
-          <div class:hidden={viewState !== 'dashboard'}>
+          <div class={{ hidden: viewState !== 'dashboard' }}>
           <ViewBoundary name="dashboard" onRetry={reloadHome} onRetried={refocusView} shown={viewState === 'dashboard'}>
           <Dashboard
             shown={viewState === 'dashboard'} keptTop={() => homeTop} onStale={reloadHome}
@@ -2917,6 +2947,8 @@
             showHistory={displaySettings.history}
             showNextUp={displaySettings.nextUp}
             nextUpRewatch={displaySettings.nextUpRewatch}
+            playDirect={displaySettings.homePlayDirect}
+            onWarmPlayer={warmPlayer}
             showWatchlist={displaySettings.watchlist}
             showRecommendations={displaySettings.recommendations}
             recommendationRows={displaySettings.recommendationRows}
@@ -2987,6 +3019,7 @@
             onLibChanged={refreshLibraries}
             onProgressChanged={() => resumeStale = true}
             onPlayVideo={startPlayback}
+            onContextMenu={openContextMenu}
           />
           </ViewBoundary>
 
@@ -3024,7 +3057,7 @@
              three requests plus a count probe per person again. Opened FRESH from the menu it is
              reset instead, because a search screen showing a two-day-old query reads as stale. -->
         {#if searchMounted}
-          <div class="h-full w-full" class:hidden={viewState !== 'search'}>
+          <div class={['h-full w-full', { hidden: viewState !== 'search' }]}>
             <ViewBoundary name="search" onBack={() => backToDashboard('search')} onRetried={refocusView} shown={viewState === 'search'}>
             <Search bind:this={searchRef} {selectedUser}
               onOpenDetails={(item) => showItemDetails(item)}
@@ -3037,7 +3070,7 @@
         <!-- LIBRARY stays permanently mounted (hidden when inactive) so scroll/items/the
              loaded window are preserved when opening Details — as before, when the state lived in App. -->
         {#if libraryMounted}
-          <div class="h-full w-full" class:hidden={viewState !== 'library'}>
+          <div class={['h-full w-full', { hidden: viewState !== 'library' }]}>
             <ViewBoundary name="library" onBack={() => backToDashboard('library')} onRetried={refocusView} shown={viewState === 'library'}>
             <Library bind:this={libraryRef}
               {selectedUser} library={currentLibrary} reloadKey={libraryReloadKey}
@@ -3064,7 +3097,7 @@
     <!-- Fade OUT only: leaving the player reveals the details underneath (softens the hard cut at
          the end of a video / on back). Entering stays instant so playback isn't delayed.
          uiFade honours "reduce animations" (duration 0). -->
-    <div out:uiFade={{ duration: 150 }} class="absolute inset-0 z-[100] bg-black w-full h-full">
+    <div out:uiFade={{ duration: 150 }} class="absolute inset-0 z-[100] bg-black w-full h-full" data-player-layer>
       {#key `${currentDetailItem.Id}:${playerRun}`}
         <ViewBoundary name="player" onBack={returnFromPlayer} trap>
         {#await lazyPlayer() then Player}
@@ -3095,6 +3128,7 @@
           onPrev={(episode) => handlePrevEpisode(episode)}
           onSyncplay={openSyncPlay}
           onFinished={onPlayerFinished}
+          spoilerProtection={displaySettings.spoilerProtection}
         />
         {/await}
         </ViewBoundary>

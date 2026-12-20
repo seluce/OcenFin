@@ -32,12 +32,13 @@ OcenFin plays your movies and shows as they are: Direct Play with Dolby Vision a
 - Direct Play for 4K HEVC, AV1 and VP9 with Dolby Vision and HDR10, Dolby Atmos, and DTS on TVs that play it, in whichever audio track you pick — when the TV cannot play a sound, such as TrueHD, the server converts just the sound and leaves the picture as it is.
 - Subtitles on the TV, not burned in: Blu-ray (PGS) and DVD (VobSub) pictures, ASS/SSA exactly as made thanks to libass, plain text in your own style, with a live preview in the settings; in HDR films they can be dimmed to match the picture.
 - Skip intro, recap and credits (automatically if you like), a countdown to the next episode, the next part of a film series at the credits, “Are you still watching?” and preview pictures while seeking.
+- During an episode, the series' other episodes are one button away, and a pause brings up the plot of what you are watching.
 
 **Finding something to watch**
 
-- A home screen with Continue Watching, Next Up, recent additions, “Because you watched …”, collections and your watchlist, in the order you choose.
+- A home screen with Continue Watching, Next Up, recent additions, “Because you watched …”, collections and your watchlist, in the order you choose; Continue Watching and Next Up start playing with one press.
 - Libraries with an A–Z jump, filters for genre and audio or subtitle language, sorting and “Surprise me”; stop on a poster for a moment and its rating and plot appear beside it.
-- Search across titles, collections and people; title pages with cast, similar titles and the collections a title belongs to.
+- Search across titles, collections and people, best match first; title pages with directors and cast, similar titles and the collections a title belongs to.
 - Spoiler protection blurs the pictures of episodes you have not seen yet.
 
 **Made for the TV**
@@ -69,7 +70,7 @@ OcenFin talks to your Jellyfin server and nothing else: no tracking, no analytic
   </tr>
   <tr>
     <td><img src="docs/screenshots/details.webp" alt="Title page"><br><sub><b>Title page</b> — picture and sound at a glance, audio and subtitle choice</sub></td>
-    <td><img src="docs/screenshots/series.webp" alt="Season page"><br><sub><b>Seasons</b> — every episode, and the one that comes next</sub></td>
+    <td><img src="docs/screenshots/series.webp" alt="Series page"><br><sub><b>Series</b> — the episodes right on its page, and the one that comes next</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/player.webp" alt="Player"><br><sub><b>Player</b> — subtitles drawn on the TV, controls on demand</sub></td>
@@ -108,4 +109,4 @@ Common questions — why there is no Live TV or music, how the watchlist and the
 
 OcenFin is released under the [MIT License](LICENSE). Bundled components keep their own licenses: Svelte, Tailwind CSS, libbitsub, uqr, JASSUB, HarfBuzz and Brotli (MIT), hls.js (Apache-2.0), libass (ISC), FriBidi (LGPL-2.1+, source via [JASSUB](https://github.com/ThaUnknown/jassub)), FreeType (FTL), small Emscripten runtime parts (Zlib, BSL-1.0, NTP) and the fonts Arimo, Tinos, Noto Sans and Liberation Sans (SIL OFL 1.1). Portions of this software are copyright © The FreeType Project (freetype.org).
 
-Screenshot artwork: *Sintel*, *Big Buck Bunny*, *Tears of Steel*, *Elephants Dream*, *Cosmos Laundromat*, *Spring*, *Sprite Fright*, *Charge* and *Caminandes* © Blender Foundation | [blender.org](https://www.blender.org), licensed under [CC BY](https://creativecommons.org/licenses/by/4.0/) 2.5, 3.0 or 4.0, via Wikimedia Commons; cropped and scaled for the screenshots. The episode still from *Caminandes: Gran Dillama* is licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), so the season screenshot (`docs/screenshots/series.webp`) is shared under CC BY-SA 3.0 as well.
+Screenshot artwork: *Sintel*, *Big Buck Bunny*, *Tears of Steel*, *Elephants Dream*, *Cosmos Laundromat*, *Spring*, *Sprite Fright*, *Charge* and *Caminandes* © Blender Foundation | [blender.org](https://www.blender.org), licensed under [CC BY](https://creativecommons.org/licenses/by/4.0/) 2.5, 3.0 or 4.0, via Wikimedia Commons; cropped and scaled for the screenshots. The episode still from *Caminandes: Gran Dillama* is licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), so the series screenshot (`docs/screenshots/series.webp`) is shared under CC BY-SA 3.0 as well.
