@@ -8,6 +8,7 @@
 </script>
 
 <script>
+  import { onDestroy } from 'svelte';
   import { i18n } from '../i18n.svelte.js';
   import { getItemSubtitle, itemBlurHash, blurUp, longPress, authHeaders, dlog, getItemImageUrl, holdCardFocus, orderTitles, nextSort, favoriteSeq, favoriteMarksSince } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
@@ -86,6 +87,8 @@
 
   // `again`: Retry — the message and its button stay (and keep the focus) until the answer is there
   let loads = 0;
+  let alive = true;
+  onDestroy(() => { alive = false; });
   async function loadFavorites(again = false) {
     const me = ++loads, key = keyOf(), seq = favoriteSeq();
     // The page as it was left, if there is one: on screen and focused at once, the requests below only bring it up to
@@ -123,18 +126,19 @@
       persons = personRes.ok ? ((await personRes.json()).Items || []).map(p => ({ ...p, Type: 'Person' })) : null;
     } catch (e) { dlog('[OcenFin] favorites error:', e?.message); }
     if (me !== loads) return;   // superseded by a newer load
+    // Left meanwhile (§250): the memory still takes the answer, for the next visit; the page itself is gone
     dlog('[OcenFin] favorites:', content?.length ?? 'failed', 'titles,', persons?.length ?? 'failed', 'persons');
     // Both lists or nothing (§169): the people alone read as "no favourite titles", nothing at all as "no favourites
     // yet". A kept page stays as it was; a fresh one says it could not be loaded.
     if (content && persons) {
       const fresh = [...content, ...persons];
       // Should the answer take the focused card away, focus goes to its neighbour, else to the menu
-      if (hit) { holdCardFocus(scrollEl, { focus: () => onFocusFallback?.() }, () => { items = fresh; }); steps.grow(() => ordered.length); }
+      if (hit && alive) { holdCardFocus(scrollEl, { focus: () => onFocusFallback?.() }, () => { items = fresh; }); steps.grow(() => ordered.length); }
       else { items = fresh; failed = false; }
       kept.put({ key, items, sort, hidden, seq });
     } else if (!hit) failed = true;
     isLoading = false;
-    if (!hit) land();
+    if (!hit && alive) land();
   }
 
   // Whether the page shows every favourite mark since it was asked for: its own cards — their menu, Details or a person

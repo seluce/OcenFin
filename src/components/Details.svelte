@@ -1920,7 +1920,8 @@
         title={i18n.t.trailer}
       ></iframe>
     {:else}
-      <!-- svelte-ignore a11y_media_has_caption -->
+      <!-- Plays at once with its sound: this window opens only on the Trailer button, so starting is what was asked for. -->
+      <!-- svelte-ignore a11y_media_has_caption, a11y_autoplay -->
       <video
         src={trailerEmbedUrl}
         class="w-full h-full object-contain"

@@ -56,8 +56,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ### Internal
 
-- **Updated libraries.** Svelte 5.62.0 brings bug fixes; the app now writes its screens in Svelte's newer spellings,
+- **Updated libraries.** Svelte 5.63.0 brings bug fixes; the app now writes its screens in Svelte's newer spellings,
   and nothing changes on screen.
+- **Leaving a page while it updates.** A person's page, a collection or the favourites left before their update came
+  in now stop there; before, they went on working in the background, and the person page sent one more request.
 
 ## 2026.12.16
 

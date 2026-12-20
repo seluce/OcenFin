@@ -20,7 +20,7 @@
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
   import SortChips from './SortChips.svelte';
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, onDestroy } from 'svelte';
 
   // focusItemId: the title to land on after the parent brought us back from a detail page. Passed
   // in rather than resolved here, because this view unmounts — the memory lives in App.svelte.
@@ -259,16 +259,19 @@
       p = await personReq;   // no filmography — the person's own data may still have come (personReq never rejects)
     }
     if (myId !== loadedId) return;   // superseded by a newer person
+    // Left meanwhile (§250): the memory still takes the answer, for the next visit — the page itself is gone, so nothing
+    // of it is read again (its deriveds are dead; Svelte hands back their last value) and nothing more is asked for it.
     if (p) { info = p; if (favEdits === edits) fav = !!p.UserData?.IsFavorite; }
     // Both lists or nothing: half of them would read as the whole filmography. A kept page stays as it was; a fresh one
     // says so and offers another try (§166) — it used to show the library's "no items" line.
     if (main && eps) {
       const fresh = [...(main.Items || []), ...(eps.Items || [])];
-      if (hit) { holdCardFocus(scrollEl, backBtn, () => { items = fresh; }); steps.grow(() => ordered.length); }
+      if (hit && alive) { holdCardFocus(scrollEl, backBtn, () => { items = fresh; }); steps.grow(() => ordered.length); }
       else items = fresh;
       kept.put({ key, info, items, seriesOf, fav, sort, hidden });
     } else if (!hit) failed = true;
     isLoading = false;
+    if (!alive) return;
     loadGuestSeries(myId, [...guest.keys()], key);
     if (!hit) land();
   }
@@ -332,6 +335,8 @@
 
   // Loads on mount and when a different person is opened.
   let loadedId = null;
+  let alive = true;
+  onDestroy(() => { alive = false; });
   $effect(() => {
     if (person && person.Id !== loadedId) { loadedId = person.Id; loadPerson(); }
   });

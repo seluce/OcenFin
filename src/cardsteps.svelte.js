@@ -8,18 +8,20 @@
 // starts, so no heading stands above an empty grid. A return to a card further down asks `reach(index)` BEFORE the
 // view lands: that card plus FIRST more, enough below it for the remembered offset to fit. `grow(total)` builds the
 // rest (`total` a function, read each frame: a refresh may change the count). Call it from the view's script, once:
-// its frame is cancelled with the view.
+// its frame is cancelled with the view, and once the view is gone neither `grow()` nor `land()` starts anything (§250 —
+// a load answered after Back started a frame chain nothing cancelled, reading the dead view's lists).
 // `land()` is the landing of the three views that keep their page (§243 — it was written out in each): see there.
 import { tick } from 'svelte';
 const FIRST = 24, STEP = 48;
 
 export function cardSteps() {
   let upTo = $state(FIRST);
-  let raf = 0;
-  $effect(() => () => cancelAnimationFrame(raf));
+  let raf = 0, gone = false;
+  $effect(() => () => { gone = true; cancelAnimationFrame(raf); });
   const reach = (index) => { if (index >= 0 && index + FIRST > upTo) upTo = index + FIRST; };
   function grow(total) {
     cancelAnimationFrame(raf);
+    if (gone) return;
     const next = () => {
       raf = 0;
       if (upTo >= total()) return;
@@ -41,7 +43,7 @@ export function cardSteps() {
     async land(scroller, { target, list, top = null, still, fallback }) {
       if (target) reach(list().indexOf(target));
       await tick();
-      if (!still()) return;
+      if (gone || !still()) return;
       const root = scroller();
       const card = (target && root?.querySelector(`[data-item-id="${target.Id}"]`)) || root?.querySelector('[data-item-id]');
       if (root && top != null) root.scrollTop = top;

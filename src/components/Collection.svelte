@@ -240,13 +240,14 @@
       loaded = res.ok ? ((await res.json()).Items || []) : null;
     } catch { /* below: a kept list stays as it was, a fresh one says so */ }
     if (myId !== loadedId) return;   // superseded by a newer collection
+    // Left meanwhile (§250): the memory still takes the answer, for the next visit; the page itself is gone
     if (loaded && listEdits === edits) {
-      if (hit) { holdCardFocus(scrollEl, backBtn, () => { items = loaded; known = mirror; }); steps.grow(() => ordered.length); }
+      if (hit && alive) { holdCardFocus(scrollEl, backBtn, () => { items = loaded; known = mirror; }); steps.grow(() => ordered.length); }
       else { items = loaded; known = mirror; }
       kept.put({ key, items, known, hidden, adds });
     } else if (!loaded && !hit) failed = true;   // it used to show the library's "no items" line (§166)
     isLoading = false;
-    if (!hit) land();
+    if (!hit && alive) land();
   }
   // Another try: focus waits on Back meanwhile — the button goes with the message, and focus would fall to <body>
   function retry() {
