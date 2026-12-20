@@ -1339,13 +1339,13 @@
 {/snippet}
 
 {#snippet trackName(s)}
-  {@const l = trackNames.get(s?.Index)}
+  {const l = $derived(trackNames.get(s?.Index))}
   {#if l}{l.main}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{/if}
 {/snippet}
 
 <!-- A version as the list and its field name it: its own name, then resolution, range and codec dimmer (sourceLabels) -->
 {#snippet versionLabel(src)}
-  {@const l = sourceLabels.get(src?.Id)}
+  {const l = $derived(sourceLabels.get(src?.Id))}
   {#if l}{#if l.name}{l.name}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{:else}{l.tech}{/if}{#if l.extra}<span class="opacity-70">{' · ' + l.extra}</span>{/if}{/if}
 {/snippet}
 
@@ -1790,7 +1790,7 @@
                height, so the page below does not jump while moving along the row. The description
                stays hidden for an episode the spoiler protection blurs. -->
           {#if relatedItems[0]?.Type === 'Episode'}
-            {@const shown = focusedEpisode || relatedItems.find(e => e.Id === nextToPlay?.Id) || null}
+            {const shown = $derived(focusedEpisode || relatedItems.find(e => e.Id === nextToPlay?.Id) || null)}
             <div class="px-2 -mt-2 min-h-[7.5rem] max-w-5xl">
               {#if shown}
                 <p class="text-xl font-bold text-white">
@@ -1958,7 +1958,7 @@
       </div>
       <!-- Shows the currently CHOSEN version (not stubbornly the first) — follows the resolution selection -->
       {#each (selectedSource ? [selectedSource] : []) as src (src.Id)}
-        {@const group = (key) => miGroups.find(g => g.key === key)}
+        {const group = $derived((key) => miGroups.find(g => g.key === key))}
         <div class="px-8 pt-6 pb-8 flex flex-col gap-4">
           <!-- How the current choice plays — the Player's names and colours; why, and what it does to picture and sound -->
           <section data-mi="play" class="bg-gray-900/50 rounded-xl px-6 py-5">
@@ -2000,13 +2000,13 @@
                (sourceLabels), audio and subtitles by trackLabels (language in the app's language, flags, format), never
                the server's DisplayTitle. Cover pictures, fonts and data streams are left out. -->
           {#each ['Video', 'Audio', 'Subtitle'] as type (type)}
-            {@const streams = (src.MediaStreams || []).filter(s => s.Type === type)}
+            {const streams = $derived((src.MediaStreams || []).filter(s => s.Type === type))}
             {#if streams.length && group(type)}
               <section data-mi={type} class="bg-gray-900/50 rounded-xl px-6 pt-5 pb-2">
                 {@render miHeading(group(type))}
                 <div class="flex flex-col divide-y divide-gray-700/60">
                   {#each streams as s (s.Index)}
-                    {@const name = s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), videoCodecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index)}
+                    {const name = $derived(s.Type === 'Video' ? { main: [resLabel(s), rangeLabel(s), videoCodecLabel(s)].filter(Boolean).join(' '), tech: '' } : trackNames.get(s.Index))}
                     <div class="py-3">
                       <div class="flex items-baseline gap-3">
                         <span class="text-xl text-white font-semibold truncate">{name?.main || s.Codec?.toUpperCase() || '—'}</span>

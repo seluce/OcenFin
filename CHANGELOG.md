@@ -54,6 +54,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **An empty audio list in the player.** For a file whose audio track the server does not know yet, the player's audio
   list now takes the selection, so the remote stays inside it and Back closes it.
 
+### Internal
+
+- **Updated libraries.** Svelte 5.62.0 brings bug fixes; the app now writes its screens in Svelte's newer spellings,
+  and nothing changes on screen.
+
 ## 2026.12.16
 
 ### Added

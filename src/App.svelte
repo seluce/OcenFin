@@ -2922,7 +2922,7 @@
              standing instead of building it anew from the cache. It scrolls in main, so App keeps main's offset as it
              is left (homeTop) and the home screen puts it back. A cache that went old meanwhile builds it anew there. -->
         {#key dashboardReloadKey}
-          <div class:hidden={viewState !== 'dashboard'}>
+          <div class={{ hidden: viewState !== 'dashboard' }}>
           <ViewBoundary name="dashboard" onRetry={reloadHome} onRetried={refocusView} shown={viewState === 'dashboard'}>
           <Dashboard
             shown={viewState === 'dashboard'} keptTop={() => homeTop} onStale={reloadHome}
@@ -3052,7 +3052,7 @@
              three requests plus a count probe per person again. Opened FRESH from the menu it is
              reset instead, because a search screen showing a two-day-old query reads as stale. -->
         {#if searchMounted}
-          <div class="h-full w-full" class:hidden={viewState !== 'search'}>
+          <div class={['h-full w-full', { hidden: viewState !== 'search' }]}>
             <ViewBoundary name="search" onBack={() => backToDashboard('search')} onRetried={refocusView} shown={viewState === 'search'}>
             <Search bind:this={searchRef} {selectedUser}
               onOpenDetails={(item) => showItemDetails(item)}
@@ -3065,7 +3065,7 @@
         <!-- LIBRARY stays permanently mounted (hidden when inactive) so scroll/items/the
              loaded window are preserved when opening Details — as before, when the state lived in App. -->
         {#if libraryMounted}
-          <div class="h-full w-full" class:hidden={viewState !== 'library'}>
+          <div class={['h-full w-full', { hidden: viewState !== 'library' }]}>
             <ViewBoundary name="library" onBack={() => backToDashboard('library')} onRetried={refocusView} shown={viewState === 'library'}>
             <Library bind:this={libraryRef}
               {selectedUser} library={currentLibrary} reloadKey={libraryReloadKey}

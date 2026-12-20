@@ -335,8 +335,8 @@
         <h2 class="text-3xl font-bold text-white mb-6 px-2">{heading}</h2>
         <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-4 px-2">
           {#each list as it (it.Id)}
-            {@const img = getItemImageUrl(it, wide ? 'landscape' : 'portrait')}
-            {@const sub = wide ? [it.SeriesName, episodeCode(it)].filter(Boolean).join(' · ') : getItemSubtitle(it)}
+            {const img = $derived(getItemImageUrl(it, wide ? 'landscape' : 'portrait'))}
+            {const sub = $derived(wide ? [it.SeriesName, episodeCode(it)].filter(Boolean).join(' · ') : getItemSubtitle(it))}
             <button onclick={() => leaveTo(onOpenDetails, it)} data-item-id={it.Id}
               {@attach longPress()} onlongpress={() => onContextMenu?.(it)} class="shrink-0 {wide ? 'w-80' : 'w-48'} scroll-m-4 group isolate focus:outline-none text-left">
               <div class="{wide ? 'aspect-video' : 'aspect-[2/3]'} w-full bg-gray-800 rounded-lg overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">

@@ -1291,7 +1291,7 @@
               <span class="text-gray-400 text-sm">{i18n.t.sharedWatchingPick}</span>
               <div class="grid grid-cols-2 gap-4">
                 {#each [0, 1] as slot}
-                  {@const m = sharedMembers[slot]}
+                  {const m = $derived(sharedMembers[slot])}
                   <div class="bg-gray-900/60 border border-gray-700 rounded-xl p-4 flex flex-col items-center justify-center gap-2 min-h-[8rem]">
                     {#if m}
                       <span class="text-white font-bold text-lg text-center break-words">{m.name}</span>
@@ -1770,8 +1770,8 @@
              closes the card). Caption "before → after". -->
         {#if subPreview}
           <div bind:this={subPreviewEl} aria-hidden="true" out:uiFade
-            class="absolute z-20 pointer-events-none p-4 rounded-2xl bg-gray-900 border border-gray-600 shadow-2xl"
-            class:invisible={subPreview.top == null} style="top:{subPreview.top ?? 0}px;left:{subPreview.left}px">
+            class={['absolute z-20 pointer-events-none p-4 rounded-2xl bg-gray-900 border border-gray-600 shadow-2xl',
+              { invisible: subPreview.top == null }]} style="top:{subPreview.top ?? 0}px;left:{subPreview.left}px">
             <div class="mb-2 text-sm font-semibold whitespace-nowrap text-gray-100">
               {#if subPreview.fromLabel}<span class="text-gray-400">{subPreview.fromLabel}</span><span class="mx-2 text-gray-400">→</span>{/if}{subPreview.label}
             </div>
@@ -2284,7 +2284,7 @@
         </div>
 
       {:else if pickerModals[activeModal]}
-        {@const picker = pickerModals[activeModal]}
+        {const picker = $derived(pickerModals[activeModal])}
         {#snippet pickerOption(opt)}
           <!-- Blue = the value in force, ring = focus (same rule as the language modal above). -->
           <button onclick={() => { picker.set(opt.key); closeModal(); }}

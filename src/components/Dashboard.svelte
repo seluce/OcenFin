@@ -844,9 +844,9 @@
   <!-- Continue watching and Next up: OK plays (§237, the banner's playFromCard and its way back), the title page is in
        the card menu; switched off, OK opens the title page as before. "New" only comes with Next up's DateCreated. -->
   {#snippet landscapeCard(item)}
-    {@const img = getItemImageUrl(item, 'landscape', true)}
-    {@const rem = minutesLeft(item)}
-    {@const sub = getItemSubtitle(item)}
+    {const img = $derived(getItemImageUrl(item, 'landscape', true))}
+    {const rem = $derived(minutesLeft(item))}
+    {const sub = $derived(getItemSubtitle(item))}
     <button onclick={(e) => playDirect ? onPlay?.(item, e.currentTarget) : onOpenDetails?.(item)} data-item-id={item.Id}
       {@attach longPress()} onlongpress={() => onOpenContext?.(item)}
       onfocus={() => { previewItem(item); if (playDirect) onWarmPlayer?.(); }} onblur={cancelPreview}
@@ -874,8 +874,8 @@
 
   <!-- `_imgUrl`: a watchlist episode shows its series' poster (watchlistDisplay) -->
   {#snippet portraitCard(item)}
-    {@const img = item._imgUrl || getItemImageUrl(item)}
-    {@const sub = getItemSubtitle(item)}
+    {const img = $derived(item._imgUrl || getItemImageUrl(item))}
+    {const sub = $derived(getItemSubtitle(item))}
     <button onclick={() => onOpenDetails?.(item)} data-item-id={item.Id} {@attach longPress()} onlongpress={() => onOpenContext?.(item)}
       onfocus={() => previewItem(item)} onblur={cancelPreview}
       class="shrink-0 w-48 group isolate flex flex-col focus:outline-none text-left scroll-mt-24 scroll-mx-4">
@@ -898,7 +898,7 @@
   {/snippet}
 
   {#snippet collectionCard(col)}
-    {@const img = getItemImageUrl(col)}
+    {const img = $derived(getItemImageUrl(col))}
     <!-- data-item-id: Back from the collection returns to this card (focusCardAgain). The row comes
          from the cache on the way back, so it is there in time. -->
     <button onclick={() => onOpenCollection?.(col)} onfocus={() => previewItem(col)} onblur={cancelPreview} data-item-id={col.Id}

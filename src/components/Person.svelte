@@ -350,8 +350,8 @@
   <!-- Label under the poster; the card itself is shared (PosterCard). A guest tile names its one episode, or counts
        them. -->
   {#snippet cardCaption(item)}
-    {@const sub = item._episodes?.length === 1 ? getItemSubtitle(item._episodes[0])
-                : item._episodes ? plural('episodeCount', item._episodes.length) : getItemSubtitle(item)}
+    {const sub = $derived(item._episodes?.length === 1 ? getItemSubtitle(item._episodes[0])
+                : item._episodes ? plural('episodeCount', item._episodes.length) : getItemSubtitle(item))}
     <span class="text-sm font-bold text-gray-300 group-focus:text-white block truncate w-full mt-2">{item.Name}</span>
     {#if sub}<span class="text-xs text-gray-400 block truncate w-full">{sub}</span>{/if}
   {/snippet}

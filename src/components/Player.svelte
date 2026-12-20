@@ -2734,7 +2734,7 @@
 
   <!-- The track a colour key switched to (nextTrack, §209) — upper middle, clear of the HUD, the panel and the prompts -->
   {#if trackNote}
-    {@const l = trackNames.get(trackNote.index)}
+    {const l = $derived(trackNames.get(trackNote.index))}
     <div transition:uiFade class="absolute inset-x-0 top-[18%] z-[55] flex justify-center pointer-events-none">
       <div class="bg-black/85 border border-gray-700 rounded-xl px-8 py-4 shadow-2xl text-center max-w-[60%]">
         <div class="text-gray-400 uppercase tracking-wider text-sm font-bold mb-1">{trackNote.type === 'audio' ? i18n.t.audio : i18n.t.subtitles}</div>
@@ -3096,7 +3096,7 @@
 
           {#if settingsTab === 'audio'}
             {#each audioMenu as stream (stream.Index)}
-              {@const l = trackNames.get(stream.Index)}
+              {const l = $derived(trackNames.get(stream.Index))}
               <button onclick={() => changeTrack('audio', stream.Index)} data-selected={selectedAudioIndex === stream.Index || null}
                 class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedAudioIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
@@ -3112,7 +3112,7 @@
               {i18n.t.subtitleOff}
             </button>
             {#each subtitleMenu as stream (stream.Index)}
-              {@const l = trackNames.get(stream.Index)}
+              {const l = $derived(trackNames.get(stream.Index))}
               <button onclick={() => changeTrack('subtitle', stream.Index)} data-selected={selectedSubtitleIndex === stream.Index || null}
                 onfocus={() => prefetchSubtitle(stream)} onmouseenter={() => prefetchSubtitle(stream)}
                 class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white

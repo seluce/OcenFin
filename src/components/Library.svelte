@@ -1264,7 +1264,7 @@
        tinted glass, not a card on top), a crisp edge and a 1 px light line on top — no blur, no accent glow beside the
        focused card's. Both ignore the pointer; z-20 over the grid and the A–Z bar. -->
   {#if info}
-    <div class="absolute inset-0 z-20 overflow-hidden pointer-events-none" class:info-fade={!info.follow} data-info-layer>
+    <div class={['absolute inset-0 z-20 overflow-hidden pointer-events-none', { 'info-fade': !info.follow }]} data-info-layer>
       <div class="absolute rounded-xl"
         style="left:{info.hole.x}px;top:{info.hole.y}px;width:{info.hole.w}px;height:{info.hole.h}px;box-shadow:0 0 0 200vmax color-mix(in oklab, var(--color-gray-950) 50%, transparent)"></div>
       <div {@attach placeInfo} class="absolute bg-gray-900 border border-white/20 rounded-2xl p-7 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
@@ -1402,7 +1402,7 @@
             {/each}
           </div>
         {:else if shownKind === 'audio' || shownKind === 'subtitle'}
-          {@const kind = shownKind}
+          {const kind = $derived(shownKind)}
           <div class="flex flex-wrap gap-3">
             {#each kind === 'audio' ? audioLangGroups : subtitleLangGroups as group (group.label)}
               {@render option(langSelected(kind === 'audio' ? selectedAudioLangs : selectedSubtitleLangs, group), group.label, () => toggleLanguage(kind, group))}
