@@ -1,15 +1,17 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, isShown, DIALOG } from './utils.js';
+  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, isShown, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
+  import { setPlayed, titleChanged } from './marks.js';
   import { session } from './session.svelte.js';
   import { initWatchlist, handlePlaylistDeleted, handlePlaylistItemsChanged } from './watchlist.svelte.js';
   import { APP_VERSION } from './version.js';
   import { createFocusManager } from './spatialnav.js';
   import { lookahead } from './lookahead.js';
+  import { askOnRest, titleText } from './ahead.js';
   import { i18n, setLang, detectUiLang } from './i18n.svelte.js';
   import Clock       from './components/Clock.svelte';
   import Screensaver from './components/Screensaver.svelte';
@@ -1418,7 +1420,7 @@
       for (const s of sharedSuggestions) if (s.Id === it.Id) s.UserData = ud;
       if (currentDetailItem?.Id === it.Id) currentDetailItem.UserData = ud;
       if (!sharedProfile.markWatched || !members.length) return;
-      const ok = await Promise.all(members.map(m => setPlayed(it.Id, m.id, true, memberToken(m))));
+      const ok = await Promise.all(members.map(m => setPlayed(it, m.id, true, memberToken(m))));
       partnersPlayedCache = {};   // the members' watched lists changed
       dlog('[Shared] finished', it.Name, '→ marked for', members.filter((m, i) => ok[i]).map(m => m.name).join(', ') || 'nobody');
     } catch (e) { dlog('[Shared] finished — no mark:', e?.message); }
@@ -1971,8 +1973,8 @@
     playKeyBusy = true;
     const id = card.dataset.itemId, user = activeUserId;
     try {
-      const res = await fetch(`${session.serverUrl}/Items/${id}?UserId=${user}`, { headers: authHeaders() });
-      const item = res.ok ? await res.json() : null;
+      const text = await titleText(id, user);
+      const item = text ? JSON.parse(text) : null;
       const still = () => document.activeElement === card && activeUserId === user && !pinAsk;
       if (item && PLAY_KEY_TYPES.has(item.Type) && still()) await playFromCard(item, card, cardOrdinal(card, id), still);
     } catch (err) { dlog('[keys] play key:', err?.message || err); }
@@ -2932,8 +2934,9 @@
       <!-- lookahead(): the views' lazy pictures a screen ahead — webOS 25 starts one inside a scrolling box only once it is
            on screen (§185). The content area starts at the screen's edge, UNDER the sidebar's rail (§217); pl-24 keeps the
            views where they were. A view whose picture or ground should run under the rail reaches into that padding itself
-           (-ml-24 / -left-24) — the banner, the title page, the backdrop previews, the ambient pages. -->
-      <div data-focus-group="main" data-enter-first-fresh {@attach lookahead()} class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative pl-24 [scroll-padding-top:5rem]">
+           (-ml-24 / -left-24) — the banner, the title page, the backdrop previews, the ambient pages.
+           askOnRest(): the title of a card the focus rests on, asked for before OK (§259). -->
+      <div data-focus-group="main" data-enter-first-fresh {@attach lookahead()} {@attach askOnRest(() => activeUserId)} class="flex-1 h-full overflow-y-auto hide-scrollbar bg-gray-900 relative pl-24 [scroll-padding-top:5rem]">
 
         <!-- Every view sits in a ViewBoundary (§155): one that throws while it builds gives way to a message with
              Retry/Back instead of a half-drawn screen. Inside each branch, so the next view starts with a fresh one. -->
@@ -3163,7 +3166,7 @@
           onNext={(payload) => handleNextEpisode(payload)}
           onPrev={(episode) => handlePrevEpisode(episode)}
           onSyncplay={openSyncPlay}
-          onStopped={() => detailsRef?.refresh?.()}
+          onStopped={(it) => { titleChanged(it, selectedUser?.Id); detailsRef?.refresh?.(); }}
           onFinished={onPlayerFinished}
           spoilerProtection={displaySettings.spoilerProtection}
         />

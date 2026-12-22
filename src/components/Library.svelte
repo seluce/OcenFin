@@ -10,12 +10,13 @@
   import { session } from '../session.svelte.js';
   import { i18n } from '../i18n.svelte.js';
   import { getItemSubtitle, getItemImageUrl, backdropPreview, blurUp, itemBlurHash, longPress, isShown,
-           isBackKey, makeFocusReturn, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
+           isBackKey, makeFocusReturn, holdCardFocus, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
   import { focusFromPointer } from '../spatialnav.js';
   import { posterQueue } from '../posterqueue.js';
   import { listLabel } from '../watchlist.svelte.js';
+  import { holdsTitles } from '../marks.js';
   const GRID = 'grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 pr-4';
   const FUNNEL_ICON = 'M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z';
 
@@ -996,6 +997,7 @@
 
   // ── Callable from App via bind:this ─────────────────────────
   export async function restoreView() {
+    dropStrays();
     await tick();
     if (libraryScrollContainer) libraryScrollContainer.scrollTop = savedScroll;
     posters.schedule();   // shown again: no scroll event if the offset is the same
@@ -1038,6 +1040,20 @@
     return true;
   }
 
+  // A mark made elsewhere reaches the cards here and the cached first pages (marks.js, §257). One that takes a title out of
+  // the active status filter takes its card out too — on screen at once (Back twice after the player is here before the
+  // server knows the film was seen to its end), put away on the way back: a mark taken back on the page leaves the card.
+  let marked = new Set();
+  function dropStrays() {
+    const ids = marked; marked = new Set();
+    for (const t of currentItems.filter(t => ids.has(t.Id) && !matchesStatusFilters(t))) removeItem(t.Id);
+  }
+  holdsTitles(() => [currentItems, ...Object.values(viewCache).map(v => v.items)], (write, now) => {
+    write();
+    for (const id of now.keys()) marked.add(id);
+    if (isShown(libraryGrid)) holdCardFocus(libraryGrid, retryBtn, dropStrays);
+  });
+
   // ── Load on library change / reloadKey ──────────────────────
   let appliedKey = -1;
   async function focusFirstCard() {
@@ -1059,6 +1075,7 @@
       // there. There is still an explicit open to answer though, and returning early left the view
       // with no focus at all. Starting at the top is the honest answer here: this is an open, not a
       // Back — those go through restoreView() and keep their spot.
+      untrack(dropStrays);
       if (focusFirstOnLoad) focusFirstCard();
       return;
     }
@@ -1217,7 +1234,7 @@
            root (§253): one card had eleven listeners of its own, thousands of them deep in a library. -->
       <div bind:this={libraryGrid} data-focus-grid class={GRID} {@attach longPress('[data-item-id]')} onlongpress={openCardMenu}>
         {#each visibleLibraryItems as item (item.Id)}
-          <button onclick={() => openDetails(item)} data-item-id={item.Id}
+          <button onclick={() => openDetails(item)} data-item-id={item.Id} data-type={item.Type}
             onfocusin={(e) => { previewItem(item); scheduleInfo(item, e.currentTarget); }} onfocusout={(e) => { cancelPreview(); hideInfo(); if (quietCard === e.currentTarget) quietCard = null; }}
             class="group isolate focus:outline-none text-left scroll-my-4">
             <!-- transition-transform (not -all): animating border-color alongside the scale would

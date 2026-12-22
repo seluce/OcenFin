@@ -11,7 +11,8 @@
 <script>
   import { tick, onDestroy, untrack } from 'svelte';
   import { i18n, plural } from '../i18n.svelte.js';
-  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, answerShape, takeMarks, hint, isShown, listAddCount, setFavorite, popIcon, LIST_MAX } from '../utils.js';
+  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, answerShape, takeMarks, hint, isShown, listAddCount, popIcon, LIST_MAX } from '../utils.js';
+  import { setFavorite, holdsTitles } from '../marks.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { buildPlayQueue } from '../playback.js';
   import { watchlist, WATCHLIST_NAME, listLabel, isWatchlistName, handleWatchlistConverted } from '../watchlist.svelte.js';
@@ -40,6 +41,7 @@
 
   let items     = $state([]);
   let shape     = '';              // the answer they came from, without the marks (answerShape, utils.js)
+  holdsTitles(() => [items]);      // a mark made elsewhere (marks.js, §257)
   let isLoading = $state(false);
   let failed    = $state(false);   // the list did not come (§166) — "could not be loaded", not "empty"
   let retryBtn  = $state();
@@ -204,7 +206,7 @@
     const col = collection, next = !fav;
     if (next) popIcon(e?.currentTarget);
     markFav(col, next);
-    if (!(await setFavorite(col.Id, selectedUser.Id, next))) markFav(col, !next);
+    if (!(await setFavorite(col, selectedUser.Id, next))) markFav(col, !next);
   }
 
   // `standing`: Back onto the page still standing (restoreView) — nothing is put up, only the landing and the refresh

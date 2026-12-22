@@ -6,6 +6,8 @@
 // — which ones those are is computed below from the prefs and server capabilities).
 // ============================================================
 
+import { sending, titleChanged } from './marks.js';
+import { session } from './session.svelte.js';
 import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS, tvDecodes, soundForced, clockMark, ageOf } from './utils.js';
 
 // ---- When OcenFin itself asks for a transcode ------------------------------------------------
@@ -322,13 +324,24 @@ export async function getPlaybackInfo({
   return { mediaSource: ms, playSessionId: data.PlaySessionId || null };
 }
 
-// ---- Lightweight prefetch of the next episode -------------------------------------------------
-// Fetches the next episode's PlaybackInfo in advance and briefly caches the promise so the
-// episode switch saves the network round-trip. NO video pre-buffering (that would open a second
-// session on transcode) — only metadata/stream URL. Applies only when the parameters match,
-// otherwise a normal fetch (safe fallback).
-const _pfCache = new Map();   // itemId → { ts, key, promise }
-const _PF_TTL  = 25000;       // valid ~25 s (a transcode session also stays open that long)
+// What a start asks the server for — ONE spelling, `plan` = playbackPlan()'s: the Player's start and its next episode, the
+// title page's media info and its Play (§259). An answer asked ahead is taken only where all of it is the same.
+export const startParams = ({ userId, itemId, audio, subtitle, mediaSourceId = null, plan }) => ({
+  serverUrl: session.serverUrl, token: session.token, userId, itemId, mediaSourceId,
+  audioStreamIndex: audio, subtitleStreamIndex: subtitle, startTicks: 0,   // resume happens client-side (seekToResume)
+  maxBitrate: plan.maxBitrate, burnSubtitles: plan.burnSubtitles, clientGraphicSubs: plan.clientGraphicSubs,
+  enableDirectPlay: plan.enableDirectPlay, enableDirectStream: plan.enableDirectStream, allowAudioStreamCopy: plan.allowAudioStreamCopy,
+});
+
+// ---- PlaybackInfo asked ahead: the next episode, a title page's Play ---------------------------
+// Fetches the PlaybackInfo in advance and caches the promise, so the start saves the network round-trip. NO video
+// pre-buffering (that would open a second session on transcode) — only metadata/stream URL. Applies only when the
+// parameters match, otherwise a normal fetch (safe fallback).
+const _pfCache = new Map();   // itemId → { ts, key, promise, life }
+const _PF_TTL  = 25000;       // valid ~25 s (a transcode session also stays open that long) …
+const _PF_FILE = 300000;      // … the file as it is: nothing on the server hangs on it, and a plot takes longer to read (§259)
+const _PF_MAX  = 6;
+const _pfFresh = (e, key = e?.key) => !!e && e.key === key && ageOf(e.ts) < e.life;
 
 function _pfKey(p) {
   // Every parameter that changes the server's decision must be part of the key — a prefetch made
@@ -347,18 +360,22 @@ export function prefetchPlaybackInfo(params) {
   if (!params?.itemId) return;
   const key = _pfKey(params);
   const existing = _pfCache.get(params.itemId);
-  if (existing && existing.key === key && ageOf(existing.ts) < _PF_TTL && !existing.error) return;  // already freshly loaded (or on its way)
+  if (_pfFresh(existing, key) && !existing.error) return;  // already freshly loaded (or on its way)
   // Entries only leave when a start takes them; a prefetch nobody used (the countdown cancelled, the
   // player left) stayed for good — days of a running TV. Expired ones go here.
-  for (const [id, e] of _pfCache) if (ageOf(e.ts) >= _PF_TTL) _pfCache.delete(id);
-  const entry = { ts: clockMark(), key, promise: null, error: null };   // a mark: the TV's clock may jump (§245)
-  entry.promise = getPlaybackInfo(params).catch((e) => { entry.error = e; return null; });
+  for (const [id, e] of _pfCache) if (!_pfFresh(e)) _pfCache.delete(id);
+  if (_pfCache.size >= _PF_MAX) _pfCache.delete(_pfCache.keys().next().value);
+  const entry = { ts: clockMark(), key, promise: null, error: null, life: _PF_TTL };   // a mark: the TV's clock may jump (§245)
+  entry.promise = getPlaybackInfo(params).then((info) => {
+    if (playMethodOf(info.mediaSource) !== 'Transcode') entry.life = _PF_FILE;
+    return info;
+  }).catch((e) => { entry.error = e; return null; });
   _pfCache.set(params.itemId, entry);
 }
 
 export async function getPlaybackInfoFast(params) {
   const entry = _pfCache.get(params.itemId);
-  if (entry && entry.key === _pfKey(params) && ageOf(entry.ts) < _PF_TTL) {
+  if (_pfFresh(entry, _pfKey(params))) {
     _pfCache.delete(params.itemId);
     const info = await entry.promise;
     if (info) { dlog('[OcenFin] PlaybackInfo taken from prefetch'); return info; }
@@ -533,12 +550,15 @@ export async function markEarlierPlayed(it, { serverUrl, userId, headers }) {
   const todo = ((await res.json()).Items || []).filter(e => e.Type === 'Episode' && e.ParentIndexNumber >= 1
     && e.IndexNumber != null && (e.ParentIndexNumber < S || (e.ParentIndexNumber === S && e.IndexNumber < E)));
   const done = [];
-  for (let i = 0; i < todo.length; i += 4) {
-    const batch = todo.slice(i, i + 4);
-    const ok = await Promise.all(batch.map(e =>
-      fetch(`${serverUrl}/UserPlayedItems/${e.Id}?UserId=${userId}`, { method: 'POST', headers }).then(r => r.ok, () => false)));
-    batch.forEach((e, k) => { if (ok[k]) done.push(e.Id); });
-  }
+  await sending(async () => {
+    for (let i = 0; i < todo.length; i += 4) {
+      const batch = todo.slice(i, i + 4);
+      const ok = await Promise.all(batch.map(e =>
+        fetch(`${serverUrl}/UserPlayedItems/${e.Id}?UserId=${userId}`, { method: 'POST', headers }).then(r => r.ok, () => false)));
+      batch.forEach((e, k) => { if (ok[k]) done.push(e.Id); });
+    }
+    if (done.length) titleChanged(it, userId, true);
+  });
   if (done.length < todo.length) console.warn('markEarlierPlayed:', todo.length - done.length, 'of', todo.length, 'not taken');
   return { found: todo.length, done };
 }

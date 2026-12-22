@@ -18,7 +18,7 @@
   let { item, onOpenDetails, onContextMenu, caption } = $props();
 </script>
 
-<button onclick={() => onOpenDetails(item)} data-item-id={item.Id}
+<button onclick={() => onOpenDetails(item)} data-item-id={item.Id} data-type={item.Type}
   {@attach longPress()} onlongpress={() => onContextMenu(item)}
   class="group isolate focus:outline-none text-left scroll-my-4">
   <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">

@@ -11,7 +11,8 @@
 
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, answerShape, takeMarks, orderTitles, nextSort, hint, popIcon, DIALOG } from '../utils.js';
+  import { dlog, authHeaders, getItemSubtitle, episodeCode, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, answerShape, takeMarks, orderTitles, nextSort, hint, popIcon, DIALOG } from '../utils.js';
+  import { setFavorite, holdsTitles } from '../marks.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
@@ -38,6 +39,7 @@
   let items     = $state([]);
   let shape     = '';             // the answers they came from, without the marks (answerShape, utils.js)
   let seriesOf  = $state({});     // guest series as the server has them, by Id (their watched state)
+  holdsTitles(() => [items, Object.values(seriesOf)]);   // a mark made elsewhere (marks.js, §257)
   let isLoading = $state(false);
   let failed    = $state(false);  // the filmography did not come (§166) — "could not be loaded", not "no titles"
 
@@ -333,7 +335,7 @@
     const next = !fav;
     if (next) popIcon(e?.currentTarget);
     markFav(next);
-    if (!(await setFavorite(person.Id, selectedUser.Id, next))) markFav(!next);
+    if (!(await setFavorite(person, selectedUser.Id, next))) markFav(!next);
     const page = kept.get(keyOf());
     if (page) page.fav = fav;
   }

@@ -10,7 +10,8 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { getItemSubtitle, itemBlurHash, blurUp, longPress, authHeaders, dlog, getItemImageUrl, holdCardFocus, answerShape, takeMarks, orderTitles, nextSort, favoriteSeq, favoriteMarksSince } from '../utils.js';
+  import { getItemSubtitle, itemBlurHash, blurUp, longPress, authHeaders, dlog, getItemImageUrl, holdCardFocus, answerShape, takeMarks, orderTitles, nextSort } from '../utils.js';
+  import { favoriteSeq, favoriteMarksSince, holdsTitles } from '../marks.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
@@ -31,6 +32,8 @@
 
   let items     = $state([]);   // titles and people as the server listed them
   let shape     = '';           // the answers they came from, without the marks (answerShape, utils.js)
+  // A mark made elsewhere (marks.js, §257); a heart taken away takes its card along
+  holdsTitles(() => [items], (write) => holdCardFocus(scrollEl, { focus: () => onFocusFallback?.() }, write));
   let isLoading = $state(false);
   let failed    = $state(false);   // a list did not come (§169) — "could not be loaded", not "no favourites yet"
 

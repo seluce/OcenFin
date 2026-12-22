@@ -1,6 +1,7 @@
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { isBackKey, focusOnMount, authHeaders, setPlayed, setFavorite, popIcon, DIALOG } from '../utils.js';
+  import { isBackKey, focusOnMount, authHeaders, popIcon, DIALOG } from '../utils.js';
+  import { setPlayed, setFavorite } from '../marks.js';
   import Dialog from './Dialog.svelte';
   import { session } from '../session.svelte.js';
   import { toggleWatchlist, inWatchlist, listLabel } from '../watchlist.svelte.js';
@@ -49,7 +50,7 @@
     // The server drops the position either way (resetProgress below relies on it, "mark earlier" writes it too, §168):
     // a started title marked watched showed its tick AND its bar until the list was asked again
     if (item.UserData) { item.UserData.Played = next; item.UserData.PlaybackPositionTicks = 0; }
-    if (!(await setPlayed(item.Id, userId, next))) {
+    if (!(await setPlayed(item, userId, next))) {
       played = !next; hasResume = hadResume;
       if (was) Object.assign(item.UserData, was);
     } else onProgressChanged?.();   // a series' episode leaves Continue watching, Up next moves on (§140)
@@ -61,7 +62,7 @@
     if (next) popIcon(e?.currentTarget);
     favorite = next;
     if (item.UserData) item.UserData.IsFavorite = next;
-    if (!(await setFavorite(item.Id, userId, next))) {
+    if (!(await setFavorite(item, userId, next))) {
       favorite = !next;
       if (item.UserData) item.UserData.IsFavorite = !next;
     }
@@ -72,7 +73,7 @@
     const was = { hasResume, played, data: item.UserData ? { ...item.UserData } : null };
     hasResume = false; played = false;     // out of "Continue Watching"
     if (item.UserData) { item.UserData.Played = false; item.UserData.PlaybackPositionTicks = 0; }
-    if (!(await setPlayed(item.Id, userId, false))) {
+    if (!(await setPlayed(item, userId, false))) {
       hasResume = was.hasResume; played = was.played;
       if (was.data) Object.assign(item.UserData, was.data);
     } else onProgressChanged?.();

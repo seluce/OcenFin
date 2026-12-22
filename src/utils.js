@@ -840,27 +840,6 @@ export function authHeaders(token = session.token) {
   };
 }
 
-// A title's favourite and watched marks on the server (§142: five places wrote the request out). Resolves to whether
-// the server took it — an error ANSWER (403, 404, 500) never throws, so `res.ok` is the test, and a network error is
-// false as well. The optimistic flip and the rollback stay with the view: each has its own state to put back.
-function markItem(route, id, userId, on, token) {
-  return fetch(`${session.serverUrl}/${route}/${id}?UserId=${userId}`, { method: on ? 'POST' : 'DELETE', headers: authHeaders(token) })
-    .then(r => { if (!r.ok) console.warn(`[OcenFin] ${route} ${on ? 'POST' : 'DELETE'}: HTTP ${r.status}`); return r.ok; },
-          e => { console.warn(`[OcenFin] ${route}:`, e?.message || e); return false; });
-}
-// Every favourite mark the server took, numbered (§170): the favourites' kept page asks whether the ones since it was
-// kept are already on it — a title marked on a page not opened from there is not, and would pop in a moment later.
-// The last 100; whoever asks about an older number gets null ("cannot tell").
-const favMarks = [];
-let favSeq = 0;
-export const favoriteSeq = () => favSeq;
-export const favoriteMarksSince = (seq) => favMarks.length && favMarks[0].seq > seq + 1 ? null : favMarks.filter(m => m.seq > seq);
-export const setFavorite = (id, userId, on) => markItem('UserFavoriteItems', id, userId, on).then(ok => {
-  if (ok) { favMarks.push({ seq: ++favSeq, id, on }); if (favMarks.length > 100) favMarks.shift(); }
-  return ok;
-});
-// token: another profile's — a shared profile's members (§208); none = the signed-in one
-export const setPlayed   = (id, userId, on, token) => markItem('UserPlayedItems', id, userId, on, token);
 // Titles added to a playlist or collection, counted per list (§171) — the picker and the watchlist's bookmark report
 // each one the server took. A list's kept page remembers the count it was asked at: opened afresh with a higher one,
 // it loads anew, or the new title would pop in a moment after the page came up. Back takes the kept page regardless.

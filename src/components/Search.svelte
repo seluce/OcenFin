@@ -5,6 +5,7 @@
   import PersonCard from './PersonCard.svelte';
   import PageNote from './PageNote.svelte';
   import { session } from '../session.svelte.js';
+  import { holdsTitles } from '../marks.js';
   import { onMount, onDestroy, tick } from 'svelte';
 
   let { selectedUser, onOpenDetails, onOpenPerson, onContextMenu } = $props();
@@ -52,6 +53,7 @@
 
   let query   = $state("");
   let results = $state([]);
+  holdsTitles(() => [results]);   // a mark made elsewhere reaches the titles found (§257)
   let isLoading = $state(false);
   // The search did not go through (§172) — the titles did not come, or none came and the people did not either. It used
   // to say "No results" then, and a failed title request left the previous term's titles under the new one.
@@ -357,7 +359,7 @@
           {#each list as it (it.Id)}
             {const img = $derived(getItemImageUrl(it, wide ? 'landscape' : 'portrait'))}
             {const sub = $derived(wide ? [it.SeriesName, episodeCode(it)].filter(Boolean).join(' · ') : getItemSubtitle(it))}
-            <button onclick={() => leaveTo(onOpenDetails, it)} data-item-id={it.Id}
+            <button onclick={() => leaveTo(onOpenDetails, it)} data-item-id={it.Id} data-type={it.Type}
               {@attach longPress()} onlongpress={() => onContextMenu?.(it)} class="shrink-0 {wide ? 'w-80' : 'w-48'} scroll-m-4 group isolate focus:outline-none text-left">
               <div class="{wide ? 'aspect-video' : 'aspect-[2/3]'} w-full bg-gray-800 rounded-lg overflow-hidden border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">
                 {#if img}<img src={img} {@attach blurUp(itemBlurHash(it))} alt={it.Name} class="w-full h-full object-cover" loading="lazy" />{/if}

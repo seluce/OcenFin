@@ -1,10 +1,12 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, setFavorite, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
+  import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
+  import { setFavorite } from '../marks.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel, videoCodecLabel } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
-  import { getPlaybackInfoFast, prefetchPlaybackInfo, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
+  import { titleText } from '../ahead.js';
+  import { getPlaybackInfoFast, prefetchPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -40,7 +42,7 @@
     spoilerProtection = false, // the episode list blurs what was not started yet, as the title page does
     onExit, onPrev, onNext, onSyncplay, onLibChanged,   // callback props (instead of events)
     onPlayState,          // reports the playback status to App (for the screensaver: paused → allowed)
-    onStopped,            // () — the Stopped report has its answer: the server knows where the title was left (§256)
+    onStopped,            // (item) — the Stopped report has its answer: the server knows where the title was left (§256)
     onFinished,           // (item) — watched to the end, after the Stopped report (a shared profile's members, §208)
   } = $props();
 
@@ -749,18 +751,10 @@
       // off. External text subtitles (VTT overlay) and PGS/VobSub drawn by libbitsub keep it, and switch softly.
       const plan = playbackPlan(titleStreams, audioIndex, subtitleIndex, playbackPrefs, forceTranscode,
                                 { container: titleContainer, tv: tvSwitchesAudio && !tvAudioFailed });
-      const { enableDirectPlay, enableDirectStream, allowAudioStreamCopy } = plan;
+      const { enableDirectPlay, enableDirectStream, allowAudioStreamCopy } = plan;   // for the log
       dlog('[OcenFin] setupPlayback →', { item: item?.Name, audioIndex, subtitleIndex, enableDirectPlay, enableDirectStream, allowAudioStreamCopy, tvAudio: plan.tvAudio, forceTranscode });
       if (mySetup !== setupToken) return;   // a newer setup started while we fetched the streams
-      const info = await getPlaybackInfoFast({
-        serverUrl: session.serverUrl, userId: selectedUser.Id, token: session.token, itemId: item.Id,
-        audioStreamIndex: audioIndex, subtitleStreamIndex: subtitleIndex,
-        maxBitrate: plan.maxBitrate, startTicks: 0,   // resume happens client-side (seekToResume)
-        enableDirectPlay, enableDirectStream, allowAudioStreamCopy,
-        burnSubtitles: plan.burnSubtitles,
-        clientGraphicSubs: plan.clientGraphicSubs,
-        mediaSourceId,
-      });
+      const info = await getPlaybackInfoFast(startParams({ userId: selectedUser.Id, itemId: item.Id, audio: audioIndex, subtitle: subtitleIndex, mediaSourceId, plan }));
       if (mySetup !== setupToken) return;   // superseded while PlaybackInfo was in flight
       if (info.playSessionId) playSessionId = info.playSessionId;
       const ms = info.mediaSource;
@@ -1413,14 +1407,7 @@
     if (!nextEpisode?.Id) return;
     const plan = playbackPlan(currentMediaSource?.MediaStreams || mediaStreams, selectedAudioIndex, selectedSubtitleIndex,
                               playbackPrefs, false, { container: currentMediaSource?.Container });
-    prefetchPlaybackInfo({
-      serverUrl: session.serverUrl, userId: selectedUser.Id, token: session.token, itemId: nextEpisode.Id,
-      audioStreamIndex: selectedAudioIndex, subtitleStreamIndex: selectedSubtitleIndex,
-      maxBitrate: plan.maxBitrate, burnSubtitles: plan.burnSubtitles, mediaSourceId: null,
-      clientGraphicSubs: plan.clientGraphicSubs,
-      enableDirectPlay: plan.enableDirectPlay, enableDirectStream: plan.enableDirectStream,
-      allowAudioStreamCopy: plan.allowAudioStreamCopy,
-    });
+    prefetchPlaybackInfo(startParams({ userId: selectedUser.Id, itemId: nextEpisode.Id, audio: selectedAudioIndex, subtitle: selectedSubtitleIndex, plan }));
   }
 
   function startCountdown() {
@@ -1743,8 +1730,8 @@
   // later caller tries again.
   let _fullItemP = null;
   function fetchFullItem() {
-    _fullItemP ??= fetch(`${session.serverUrl}/Items/${item.Id}?UserId=${selectedUser.Id}`, { headers: authHeaders() })
-      .then(r => (r.ok ? r.json() : null)).catch(() => null)
+    _fullItemP ??= titleText(item.Id, selectedUser.Id)   // asked ahead by the card's focus, mostly (§259)
+      .then(text => (text ? JSON.parse(text) : null)).catch(() => null)
       .then(d => { if (!d) _fullItemP = null; return d; });
     return _fullItemP;
   }
@@ -1885,15 +1872,16 @@
   // been emptied, and bailing out on it would mean never telling the server where we stopped.
   async function reportPlaybackStopped(keepalive = false) {
     if (!playSessionId) return;
+    const it = item;   // read now: the player is on its way out, and `item` can be the next title once the report is answered
     const ticks = positionTicks(), runtime = runtimeSeconds();
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing/Stopped`, { method: 'POST', headers: authHeaders(), keepalive,
         body: sessionBody({ PositionTicks: ticks }) });
     } catch { }
-    onStopped?.();
+    onStopped?.(it);
     // The server's own rule for "watched" (90 % by default; the outro reports the end) — App asks the server whether it
     // agreed before it acts on it
-    if (runtime > 0 && ticks >= runtime * 9000000) onFinished?.(item);
+    if (runtime > 0 && ticks >= runtime * 9000000) onFinished?.(it);
   }
 
   // Save the current position immediately (even paused) — `keepalive` lets the request survive the app suspend/
@@ -2064,7 +2052,7 @@
     if (next) popIcon(e?.currentTarget);
     resetControlsTimeout();
     // Rolled back when the server refuses or cannot be reached — the heart used to stay as set.
-    if (!(await setFavorite(item.Id, selectedUser.Id, next))) isFavorite = !next;
+    if (!(await setFavorite(item, selectedUser.Id, next))) isFavorite = !next;
   }
 
   // ============================================================

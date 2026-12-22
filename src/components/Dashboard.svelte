@@ -7,6 +7,7 @@
   import { focusFromPointer } from '../spatialnav.js';
   import { session } from '../session.svelte.js';
   import { watchlist, refreshWatchlist } from '../watchlist.svelte.js';
+  import { holdsTitles } from '../marks.js';
   import { onMount, onDestroy, untrack, tick } from 'svelte';
 
   let {
@@ -408,6 +409,12 @@
       dlog('[focus] refreshed row took the focused card →', next?.dataset.itemId ?? 'none left');
     };
   }
+
+  // A mark made anywhere reaches every card here, on screen or not (marks.js, §257). Which titles the rows hold stays
+  // refreshResume()'s; only the watchlist's and Continue watching's leave out what was watched, and may take the focused card.
+  holdsTitles(() => [continueWatching, nextUp, latestMovies, latestSeries, recentlyWatched, collections, heroItems,
+                     sharedSuggestions, watchlist.items, ...recommendations.map(r => r.items)],
+    (write) => { const refocus = holdFocus(); write(); tick().then(refocus); });
 
   // History: recently watched movies/episodes. Fetch more (40), since series are then
   // collapsed to one entry each (buffer for a good mix).
@@ -847,7 +854,7 @@
     {const img = $derived(getItemImageUrl(item, 'landscape', true))}
     {const rem = $derived(minutesLeft(item))}
     {const sub = $derived(getItemSubtitle(item))}
-    <button onclick={(e) => playDirect ? onPlay?.(item, e.currentTarget) : onOpenDetails?.(item)} data-item-id={item.Id}
+    <button onclick={(e) => playDirect ? onPlay?.(item, e.currentTarget) : onOpenDetails?.(item)} data-item-id={item.Id} data-type={item.Type}
       {@attach longPress()} onlongpress={() => onOpenContext?.(item)}
       onfocus={() => { previewItem(item); if (playDirect) onWarmPlayer?.(); }} onblur={cancelPreview}
       class="shrink-0 w-80 group isolate flex flex-col focus:outline-none text-left scroll-mt-24 scroll-mx-4">
@@ -876,7 +883,7 @@
   {#snippet portraitCard(item)}
     {const img = $derived(item._imgUrl || getItemImageUrl(item))}
     {const sub = $derived(getItemSubtitle(item))}
-    <button onclick={() => onOpenDetails?.(item)} data-item-id={item.Id} {@attach longPress()} onlongpress={() => onOpenContext?.(item)}
+    <button onclick={() => onOpenDetails?.(item)} data-item-id={item.Id} data-type={item.Type} {@attach longPress()} onlongpress={() => onOpenContext?.(item)}
       onfocus={() => previewItem(item)} onblur={cancelPreview}
       class="shrink-0 w-48 group isolate flex flex-col focus:outline-none text-left scroll-mt-24 scroll-mx-4">
       <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg overflow-hidden relative
@@ -1041,13 +1048,13 @@
                  hero shows it again and its two buttons are the FIRST elements carrying its id, so
                  focusCardAgain lands on the one that was pressed (occurrence 0 or 1) — it used to pick
                  the same title in "Recently added", deep down the page. -->
-            <button onclick={playFromHero} data-scroll-top data-item-id={heroCurrent?.Id}
+            <button onclick={playFromHero} data-scroll-top data-item-id={heroCurrent?.Id} data-type={heroCurrent?.Type}
               class="bg-white hover:bg-gray-200 focus:bg-gray-200 text-black font-bold text-lg px-8 py-3 rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-blue-500 flex items-center gap-2 shadow-lg">
               <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path d="M4 4l12 6-12 6z"/></svg>
               {(heroCurrent?.UserData?.PlaybackPositionTicks || 0) > 0 ? i18n.t.resumePlay : i18n.t.play}
             </button>
-            <button onclick={openFromHero} data-item-id={heroCurrent?.Id}
+            <button onclick={openFromHero} data-item-id={heroCurrent?.Id} data-type={heroCurrent?.Type}
               class="bg-gray-800/80 hover:bg-gray-700 focus:bg-gray-700 text-white font-bold text-lg px-7 py-3 rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-white flex items-center gap-2 shadow-lg">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg>

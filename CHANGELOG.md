@@ -13,6 +13,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   they stay until the new ones are there.
 - **Back shows the page as you left it.** Going back to your favourites, a person, a playlist or a collection, or to the
   title page before, no longer loads it again: it is there at once, and what changed meanwhile follows by itself.
+- **Titles open and start sooner.** While you rest on a card its title page is already being fetched, and on the title page
+  so is the start of playback; both used to wait until you pressed OK.
+- **The title page no longer jumps.** On series and episodes the cast appeared first and was then pushed down by the episode
+  list; now everything below the episodes waits for them.
 
 ### Fixed
 
@@ -22,6 +26,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   heading cut off.
 - **The title page after playback.** Coming back from the player it often still showed how things stood before: no tick on
   a film just watched to its end, "Play" instead of "Resume" on one stopped halfway. It now shows where you stopped.
+- **Ticks and hearts show everywhere.** Marking a title as watched or as a favourite, or watching it, used to change only
+  the card you came from; now the home screen, the library, the search and your lists all follow, a series' count included.
+- **Watching together: episodes that play on.** When the next episode started by itself, the one just finished was not
+  marked as watched for the other members; now it is.
 
 ## 2026.12.21
 
