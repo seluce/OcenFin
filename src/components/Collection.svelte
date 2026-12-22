@@ -5,13 +5,13 @@
   // (§164). Keyed by server, profile and list; an edit of a playlist's entries writes it too. The view's own reactive
   // list (§166), not the raw answer: a tick set on the title page or in the card menu is already on the list Back shows.
   // known: the watchlist's titles when it was asked for; hidden: "Unplayed"; adds: listAddCount() then (§171).
-  const kept = pageMemory(5);   // pages { key, items, known, hidden, adds }
+  const kept = pageMemory(5);   // pages { key, items, shape, known, hidden, adds }
 </script>
 
 <script>
   import { tick, onDestroy, untrack } from 'svelte';
   import { i18n, plural } from '../i18n.svelte.js';
-  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, hint, listAddCount, setFavorite, popIcon, LIST_MAX } from '../utils.js';
+  import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, answerShape, takeMarks, hint, isShown, listAddCount, setFavorite, popIcon, LIST_MAX } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { buildPlayQueue } from '../playback.js';
   import { watchlist, WATCHLIST_NAME, listLabel, isWatchlistName, handleWatchlistConverted } from '../watchlist.svelte.js';
@@ -21,7 +21,8 @@
   import { session } from '../session.svelte.js';
 
   // focusItemId: the card to land on after the parent brought us back (from Details, say). Passed
-  // in rather than resolved here, because this view unmounts — the memory has to live in App.svelte.
+  // in rather than resolved here, because this view can be gone meanwhile (App keeps only the list view left last,
+  // §256) — the memory has to live in App.svelte.
   // While one is pending the Back button does NOT grab focus on mount, or it would win the race
   // against the card, which only exists once the items have loaded.
   let {
@@ -30,7 +31,7 @@
     onChildCountChanged, onPlaylistRenamed, onPlaylistDeleted,
   } = $props();
   let backBtn;   // bind:this → fallback focus when the remembered card is gone
-  let scrollEl;  // own scroll container — unmounts with the view, so App remembers the offset
+  let scrollEl;  // own scroll container — can be gone with the view, so App remembers the offset
   // $state, unlike backBtn/scrollEl above: both of these sit inside a conditional block, so the
   // binding is written twice — the element on mount and null on destroy — and the compiler requires
   // a rune for that (verified against the compiler; being read at all makes no difference).
@@ -38,6 +39,7 @@
   let editBtn  = $state();  // Edit/Done, the landing when the last entry is removed
 
   let items     = $state([]);
+  let shape     = '';              // the answer they came from, without the marks (answerShape, utils.js)
   let isLoading = $state(false);
   let failed    = $state(false);   // the list did not come (§166) — "could not be loaded", not "empty"
   let retryBtn  = $state();
@@ -107,12 +109,13 @@
   // Movies/episodes play directly. If the pick lands on a series/season (normal in BoxSets),
   // a random episode is drawn from it (specials/season 0 excluded), because a
   // series itself isn't playable. Uniformly distributed, incl. already watched (comfort rewatch).
-  // Both starts below wait on the server; Back meanwhile (or another list) must not have the Player pop up afterwards.
+  // Both starts below wait on the server; Back meanwhile, another list or a title page opened over this one (it stays
+  // mounted under it, §256) must not have the Player pop up afterwards.
   // While they wait the button spins and a second press does nothing; a series that could not be listed starts nothing
   // and says so beside the buttons (§176) — Shuffle did not spin, and either just stopped.
   let alive = true;
   onDestroy(() => { alive = false; });
-  const stillOn = (id) => alive && id === loadedId;
+  const stillOn = (id) => alive && id === loadedId && isShown(scrollEl);
   let busy       = $state(null);    // 'all' | 'random' | null — the button that spins
   let playFailed = $state(false);
   async function playRandom() {
@@ -204,26 +207,32 @@
     if (!(await setFavorite(col.Id, selectedUser.Id, next))) markFav(col, !next);
   }
 
-  async function loadCollection() {
-    // Guard against a superseded load: opening a second collection while the first is still
-    // fetching would otherwise show the slower response's items under the newer title.
-    // loadedId is set synchronously before this call. Same guard as in Details/Library/Search.
-    const myId = collection.Id, key = keyOf(), edits = listEdits, adds = listAddCount(myId), mirror = mirrorIds();
+  // `standing`: Back onto the page still standing (restoreView) — nothing is put up, only the landing and the refresh
+  let loads = 0;
+  async function loadCollection(standing = false) {
+    // Superseded — a second collection opened while the first is still fetching, or this one asked again on Back while
+    // the refresh before it is out: the slower, older answer must not win. Same guard as in Details/Library/Search.
+    const me = ++loads, myId = collection.Id, key = keyOf(), edits = listEdits, adds = listAddCount(myId), mirror = mirrorIds();
+    if (isLoading || failed) standing = false;
     // The list as it was left, if it is this one: on screen and focused at once, the request below only brings it up
     // to date — the keyed cards stay, and so does the focus. Opened afresh after a title was added to it elsewhere, it
     // loads anew (§171): the title would pop in a moment after the page came up. Back takes it regardless.
-    const page = kept.get(key);
-    const hit = page && (focusItemId || page.adds === adds) ? page : null;
-    name      = collection.Name;
-    items     = hit ? hit.items : [];
-    known     = hit ? hit.known : null;
-    hidden    = page ? page.hidden : null;
-    isLoading = !hit;
-    failed    = false;
-    steps.reset();
-    playlistEditMode = false; confirmDeletePlaylist = false; renamingPlaylist = false; editFailed = false; playFailed = false;
-    confirmRemoveWatched = false; watchedFailed = false;
-    if (collection.Type === 'Playlist') loadPlaylistRights(myId);
+    const page = standing ? null : kept.get(key);
+    const hit = standing || !!page && (!!focusItemId || page.adds === adds);
+    if (!standing) {
+      name      = collection.Name;
+      items     = hit ? page.items : [];
+      shape     = hit ? page.shape : '';
+      known     = hit ? page.known : null;
+      hidden    = page ? page.hidden : null;
+      isLoading = !hit;
+      failed    = false;
+      steps.reset();
+      playlistEditMode = false; confirmDeletePlaylist = false; renamingPlaylist = false; editFailed = false;
+      confirmRemoveWatched = false; watchedFailed = false;
+      if (collection.Type === 'Playlist') loadPlaylistRights(myId);
+    }
+    playFailed = false;
     fav = !!collection.UserData?.IsFavorite;
     if (collection.Type === 'BoxSet') loadFavorite(myId);
     if (hit) land();
@@ -234,17 +243,19 @@
     const url = collection.Type === 'Playlist'
       ? `${session.serverUrl}/Playlists/${collection.Id}/Items?UserId=${selectedUser.Id}&ImageTypeLimit=1&Limit=${LIST_MAX}`
       : `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${collection.Id}&ImageTypeLimit=1&Limit=${LIST_MAX}&EnableTotalRecordCount=false`;
-    let loaded = null;
+    let loaded = null, answer = '';
     try {
-      const res = await fetch(url, { headers: authHeaders() });
-      loaded = res.ok ? ((await res.json()).Items || []) : null;
+      const res = await fetch(url, { headers: authHeaders() }), text = res.ok ? await res.text() : null;
+      if (text) { loaded = JSON.parse(text).Items || []; answer = answerShape(text); }
     } catch { /* below: a kept list stays as it was, a fresh one says so */ }
-    if (myId !== loadedId) return;   // superseded by a newer collection
+    if (me !== loads) return;
     // Left meanwhile (§250): the memory still takes the answer, for the next visit; the page itself is gone
     if (loaded && listEdits === edits) {
-      if (hit && alive) { holdCardFocus(scrollEl, backBtn, () => { items = loaded; known = mirror; }); steps.grow(() => ordered.length); }
+      if (hit && answer === shape && takeMarks(items, loaded)) known = mirror;   // the same titles: their marks alone
+      else if (hit && alive) { holdCardFocus(scrollEl, backBtn, () => { items = loaded; known = mirror; }); steps.grow(() => ordered.length); }
       else { items = loaded; known = mirror; }
-      kept.put({ key, items, known, hidden, adds });
+      shape = answer;
+      kept.put({ key, items, shape, known, hidden, adds });
     } else if (!loaded && !hit) failed = true;   // it used to show the library's "no items" line (§166)
     isLoading = false;
     if (!hit && alive) land();
@@ -276,9 +287,9 @@
   // button holds focus while the skeletons are up (nothing else there can) and hands it on here. cardSteps' land()
   // (§243), the same landing favourites and the person page give.
   function land() {
-    const myId = loadedId;
+    const me = loads;
     steps.land(() => scrollEl, { target: cardFor(focusItemId), list: () => ordered, top: focusItemId ? focusScrollTop : null,
-      still: () => myId === loadedId, fallback: () => (retryBtn || backBtn)?.focus() });
+      still: () => me === loads, fallback: () => (retryBtn || backBtn)?.focus() });
   }
 
   // Reorder: optimistically local, then confirm server-side. On `present`, as the edit list shows it: a title already
@@ -490,6 +501,8 @@
   $effect(() => {
     if (collection && collection.Id !== loadedId) { loadedId = collection.Id; loadCollection(); }
   });
+  // App: Back onto this page, which stood under what was opened from it (§256)
+  export function restoreView() { loadCollection(true); }
   // Back takes the focus on mount only when no card is to get it. Read ONCE: as the expression
   // focusOnMount(!focusItemId) the attachment was rebuilt whenever the prop changed — and building
   // one runs it, so opening a nested collection (focusItemId → null) put focus on Back first

@@ -90,16 +90,18 @@ export function makeFocusReturn() {
 // A view that puts a kept page up first and lays the server's answer over it (§164/§165): the answer can take away the
 // card that has focus — a title gone, a playlist entry removed on the title page meanwhile — and focus fell to <body>,
 // where the next key opens the sidebar. Then the card now standing at its place (the last one, if it was further down),
-// else `fallback`. `apply` makes the change; nothing happens if focus was not on a card of `root` or has moved on.
+// else `fallback`. A card that is still there but was moved in the page loses focus too (the browser drops it with the
+// move) and gets it back. `apply` makes the change; nothing happens if focus was not on a card of `root` or has moved on.
 export async function holdCardFocus(root, fallback, apply) {
-  const cards = () => [...(root?.querySelectorAll('[data-item-id]') || [])];
+  const cards = () => root?.isConnected ? [...root.querySelectorAll('[data-item-id]')] : [];   // the list may be gone as a whole
   const el = document.activeElement;
   const at = el && root?.contains(el) ? cards().indexOf(el) : -1;
   apply();
   if (at < 0) return;
   await tick();
   const now = document.activeElement;
-  if (el.isConnected || (now && now !== document.body)) return;
+  if (now && now !== document.body) return;
+  if (el.isConnected) { el.focus(); return; }
   const left = cards();
   (left[Math.min(at, left.length - 1)] || fallback)?.focus();
 }
@@ -139,7 +141,24 @@ export function pageMemory(max) {
       return page;
     },
     put(page) { pages = [page, ...pages.filter(p => p.key !== page.key)].slice(0, max); },
+    drop(key) { pages = pages.filter(p => p.key !== key); },
   };
+}
+
+// The same question asked again behind something already on screen — a list or a title page Back came back to (§256).
+// Mostly nothing or only marks have changed since, and putting the whole answer up replaced every card for it.
+// answerShape(): the answer without its marks (UserData is flat JSON; anything the pattern misses only makes it read as
+// changed). Where it is the shape of what is on screen, takeMarks() writes just the marks that differ into the titles
+// standing there — false when they are not the same titles in the same order (a local edit), and the answer goes up whole.
+export const answerShape = (text) => text.replace(/"UserData":\{[^{}]*\},?/g, '');
+export function takeMarks(list, fresh) {
+  if (list.length !== fresh.length || fresh.some((it, i) => it.Id !== list[i].Id)) return false;
+  fresh.forEach((it, i) => takeMark(list[i], it.UserData));
+  return true;
+}
+export function takeMark(item, now) {
+  const was = item.UserData;
+  if (now && (!was || Object.keys(now).some(k => now[k] !== was[k]))) item.UserData = now;
 }
 
 // Detects the "back" action: Escape, Backspace OR the webOS remote

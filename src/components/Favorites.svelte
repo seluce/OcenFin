@@ -4,13 +4,13 @@
   // it, as the person page and collections do (§164/§165) — it loaded all over again, skeletons first, on every return
   // (260 cards: 280 ms and a 150 ms long task at 4×). The view's own reactive list (§166): a title taken out of the
   // favourites on its page (Details writes into the card's item) is already gone from the page Back shows.
-  const kept = pageMemory(1);   // pages { key, items, sort, hidden, seq } — seq: favoriteSeq() when it was asked for
+  const kept = pageMemory(1);   // pages { key, items, shape, sort, hidden, seq } — seq: favoriteSeq() when it was asked for
 </script>
 
 <script>
-  import { onDestroy } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { getItemSubtitle, itemBlurHash, blurUp, longPress, authHeaders, dlog, getItemImageUrl, holdCardFocus, orderTitles, nextSort, favoriteSeq, favoriteMarksSince } from '../utils.js';
+  import { getItemSubtitle, itemBlurHash, blurUp, longPress, authHeaders, dlog, getItemImageUrl, holdCardFocus, answerShape, takeMarks, orderTitles, nextSort, favoriteSeq, favoriteMarksSince } from '../utils.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
@@ -20,15 +20,17 @@
   import PageNote from './PageNote.svelte';
 
   // focusItemId: the card to land on after the parent brought us back (from Details, say). Passed in
-  // rather than resolved here, because this view unmounts — the memory has to live in App.svelte.
+  // rather than resolved here, because this view can be gone meanwhile (App keeps only the list view left last, §256) —
+  // the memory has to live in App.svelte.
   // Given as a prop instead of letting App focus it from outside on purpose: this component focuses
   // at the END of its own load, so an outside call would either be overridden by it or race it.
-  let { selectedUser, reloadKey = 0, focusItemId = null, focusScrollTop = 0,
+  let { selectedUser, focusItemId = null, focusScrollTop = 0,
         onOpenDetails, onContextMenu, onOpenPerson, onFocusFallback } = $props();
   let scrollEl;   // own scroll container — it unmounts with the view, so App remembers the offset
   let retryBtn = $state();   // inside a conditional block: the binding is written on mount AND on destroy
 
   let items     = $state([]);   // titles and people as the server listed them
+  let shape     = '';           // the answers they came from, without the marks (answerShape, utils.js)
   let isLoading = $state(false);
   let failed    = $state(false);   // a list did not come (§169) — "could not be loaded", not "no favourites yet"
 
@@ -85,31 +87,37 @@
 
   const keyOf = () => `${session.serverUrl}|${selectedUser.Id}`;
 
-  // `again`: Retry — the message and its button stay (and keep the focus) until the answer is there
+  // `again`: Retry — the message and its button stay (and keep the focus) until the answer is there. `standing`: Back
+  // onto the page still standing (restoreView) — nothing is put up, only the landing and the refresh.
   let loads = 0;
   let alive = true;
   onDestroy(() => { alive = false; });
-  async function loadFavorites(again = false) {
+  async function loadFavorites(again = false, standing = false) {
     const me = ++loads, key = keyOf(), seq = favoriteSeq();
+    if (isLoading || failed) standing = false;
     // The page as it was left, if there is one: on screen and focused at once, the requests below only bring it up to
     // date — the keyed cards stay, and so does the focus. Opened from the menu after a favourite was marked where the
     // page could not see it (a title page not opened from here, the player, another view's card menu), it loads afresh
     // with its sort and filter (§170): the title would pop in a moment later, maybe before the focused first card.
     // Back always takes the page.
-    const page = again ? null : kept.get(key);
-    const hit = page && (focusItemId || showsMarks(page)) ? page : null;
-    items  = hit?.items ?? (again ? items : []);
-    sort   = page?.sort ?? sort;
-    hidden = page ? page.hidden : (again ? hidden : null);
-    if (!again) failed = false;
-    isLoading = !hit && !again;
-    steps.reset();
+    const page = again || standing ? null : kept.get(key);
+    const hit = standing || !!page && (!!focusItemId || showsMarks(page));
+    if (!standing) {
+      items  = hit ? page.items : (again ? items : []);
+      shape  = hit ? page.shape : '';
+      sort   = page?.sort ?? sort;
+      hidden = page ? page.hidden : (again ? hidden : null);
+      if (!again) failed = false;
+      isLoading = !hit && !again;
+      steps.reset();
+    }
     if (hit) land();
     // People are NOT library items → the /Items query (Recursive) never returns them.
     // Instead the dedicated /Persons endpoint with the IsFavorite filter (UserId for the context).
-    let content = null, persons = null;
+    let content = null, persons = null, answer = '';
     try {
-      const [contentRes, personRes] = await Promise.all([
+      const text = (r) => r.ok ? r.text() : null;
+      const [contentText, personText] = await Promise.all((await Promise.all([
         fetch(
           `${session.serverUrl}/Items?UserId=${selectedUser.Id}&Filters=IsFavorite&Recursive=true` +
           `&IncludeItemTypes=Movie,Series,BoxSet,Season,Episode&SortBy=SortName&SortOrder=Ascending` +
@@ -120,10 +128,11 @@
           `${session.serverUrl}/Persons?UserId=${selectedUser.Id}&IsFavorite=true`,
           { headers: authHeaders() }
         ),
-      ]);
-      content = contentRes.ok ? ((await contentRes.json()).Items || []) : null;
+      ])).map(text));
+      content = contentText ? (JSON.parse(contentText).Items || []) : null;
       // /Persons has no sort parameters (12.1) — sorted here (`all`), like the titles above them
-      persons = personRes.ok ? ((await personRes.json()).Items || []).map(p => ({ ...p, Type: 'Person' })) : null;
+      persons = personText ? (JSON.parse(personText).Items || []).map(p => ({ ...p, Type: 'Person' })) : null;
+      if (content && persons) answer = answerShape(contentText + personText);
     } catch (e) { dlog('[OcenFin] favorites error:', e?.message); }
     if (me !== loads) return;   // superseded by a newer load
     // Left meanwhile (§250): the memory still takes the answer, for the next visit; the page itself is gone
@@ -132,10 +141,14 @@
     // yet". A kept page stays as it was; a fresh one says it could not be loaded.
     if (content && persons) {
       const fresh = [...content, ...persons];
-      // Should the answer take the focused card away, focus goes to its neighbour, else to the menu
-      if (hit && alive) { holdCardFocus(scrollEl, { focus: () => onFocusFallback?.() }, () => { items = fresh; }); steps.grow(() => ordered.length); }
-      else { items = fresh; failed = false; }
-      kept.put({ key, items, sort, hidden, seq });
+      // The same titles as on screen: their marks alone. Else, should the answer take the focused card away, focus goes
+      // to its neighbour, or to the menu.
+      if (!(hit && answer === shape && takeMarks(items, fresh))) {
+        if (hit && alive) { holdCardFocus(scrollEl, { focus: () => onFocusFallback?.() }, () => { items = fresh; }); steps.grow(() => ordered.length); }
+        else { items = fresh; failed = false; }
+      }
+      shape = answer;
+      kept.put({ key, items, shape, sort, hidden, seq });
     } else if (!hit) failed = true;
     isLoading = false;
     if (!hit && alive) land();
@@ -181,11 +194,9 @@
       still: () => me === loads, fallback: () => retryBtn ? retryBtn.focus() : onFocusFallback?.() });
   }
 
-  // Loads on mount and whenever the parent reload key changes (e.g. after a favorite change in the details).
-  let loadedKey = -1;
-  $effect(() => {
-    if (reloadKey !== loadedKey) { loadedKey = reloadKey; loadFavorites(); }
-  });
+  onMount(() => { loadFavorites(); });
+  // App: Back onto this page, which stood under what was opened from it (§256)
+  export function restoreView() { loadFavorites(false, true); }
 </script>
 
 <!-- -ml-24 + pl-34: the page and its glow run under the sidebar's rail to the screen's edge (§217) -->

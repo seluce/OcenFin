@@ -1,6 +1,6 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { storeLocal, authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint, matchRank, rankRows } from '../utils.js';
+  import { storeLocal, authHeaders, blurUp, itemBlurHash, getItemSubtitle, episodeCode, getItemImageUrlWithFallbacks as getItemImageUrl, asArray, longPress, hint, matchRank, rankRows, holdCardFocus } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import PersonCard from './PersonCard.svelte';
   import PageNote from './PageNote.svelte';
@@ -30,9 +30,12 @@
   // Called from App when the view is shown again after Details/a person page.
   export async function restoreView() {
     await tick();
-    if (scrollEl) scrollEl.scrollTop = savedScroll;
     const card = lastFocusedId && scrollEl?.querySelector(`[data-item-id="${lastFocusedId}"]`);
-    (card || searchInput)?.focus();
+    // Opened from the last term's titles while the new term was still out (§255): the answer came meanwhile and may not
+    // hold that card — then the first one, not the field, which would bring up the keyboard.
+    const gone = lastFocusedId && !card;
+    if (scrollEl) scrollEl.scrollTop = gone ? 0 : savedScroll;
+    (card || (gone && scrollEl?.querySelector('[data-item-id]')) || searchInput)?.focus();
   }
 
   // Called from App when the view is opened FRESH from the menu. A search screen that reopens on
@@ -108,6 +111,9 @@
   let episodes = $derived(results.filter(r => r.Type === 'Episode'));
   let boxSets  = $derived(results.filter(r => r.Type === 'BoxSet'));
   let people   = $state([]);
+  // Titles on screen. They stay while the next term is looked for (§255) — every letter used to put the spinner in their
+  // place, through the pause after it and the request — and a small one turns in the field instead of the magnifier.
+  let standing = $derived(results.length > 0 || people.length > 0);
 
   // The rows in order of their best hit (§237): "Matrix" puts the film called Matrix above a series named "The Matrix
   // Files", "tom hanks" the person above the titles that merely hold the words. Fixed when the results are SHOWN —
@@ -153,20 +159,33 @@
     // round (a count per person, below) and sit at the very bottom anyway, so those now follow when
     // they are ready (§132). Without titles the spinner stays until the people are known, so a
     // people-only hit never flashes "nothing found" first.
-    let shown = false, titlesOk = false, peopleOk = false;
+    let shown = false, titlesOk = false, peopleOk = false, failed = false;
+    // What this search found, kept back until show(): the last term's titles stand on screen until then (§255).
+    let titles = [], persons = [];
     clearTimeout(revealTimer);
     // `withPeople`: the people are in and take their place by their best hit; otherwise they will come below the rest.
     const show = (withPeople = peopleOk) => {
       if (shown || stale()) return;
       shown = true;
       clearTimeout(revealTimer);
-      const names = (list) => list.map(r => r.Name);
-      rowOrder = rankRows([
-        { key: 'series', names: names(series) }, { key: 'movies', names: names(movies) },
-        { key: 'collections', names: names(boxSets) }, { key: 'episodes', names: names(episodes) },
-        { key: 'people', names: withPeople ? names(people) : [] },
+      const names = (type) => titles.filter(r => r.Type === type).map(r => r.Name);
+      const order = rankRows([
+        { key: 'series', names: names('Series') }, { key: 'movies', names: names('Movie') },
+        { key: 'collections', names: names('BoxSet') }, { key: 'episodes', names: names('Episode') },
+        { key: 'people', names: withPeople ? persons.map(p => p.Name) : [] },
       ], term).filter(k => withPeople || k !== 'people').concat(withPeople ? [] : ['people']);
-      isLoading = false;
+      // Focus may already be on one of the last term's titles: it stays on that title if the new term finds it too, else
+      // goes to its neighbour, and with nothing left to Retry or the field. From the field the new list starts at its top.
+      const inList = !!scrollEl?.contains(document.activeElement);
+      holdCardFocus(scrollEl, { focus: () => (retryBtn || searchInput)?.focus() }, () => {
+        results = titles; people = withPeople ? persons : []; rowOrder = order; searchFailed = failed; isLoading = false;
+      });
+      tick().then(() => {
+        if (stale() || !scrollEl) return;
+        if (inList) { document.activeElement?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); return; }   // its row may have moved
+        scrollEl.scrollTop = 0;
+        for (const row of scrollEl.querySelectorAll('[data-focus-grid="row"]')) row.scrollLeft = 0;
+      });
       // Started from the history or Retry: nothing on screen holds focus, so the results take it over. Retry again
       // when it failed once more; the field for a term that finds nothing.
       if (focusResults) {
@@ -194,15 +213,13 @@
         if (stale()) return;
         // Each list keeps its own types, so a title can never come twice — the rows are keyed by Id. (A server that
         // groups films into collections may answer the first list with collections.)
-        const items = lists.flatMap((d, i) => (d.Items || []).filter(r => kinds[i].includes(r.Type) && r.ChildCount !== 0));
-        results = items;
+        titles = lists.flatMap((d, i) => (d.Items || []).filter(r => kinds[i].includes(r.Type) && r.ChildCount !== 0));
         titlesOk = true;
         // A title that is the term, starts with it or has a word starting with it shows at once, the people follow at the
         // bottom as before. Titles that only hold it somewhere ("es" in "Messe") wait a moment for the people: a person
         // of that name is then the likelier aim, and goes on top — never later, above rows already shown.
-        if (items.length) {
-          people = [];   // the previous term's people must not linger below
-          if (Math.min(...items.map(r => matchRank(r.Name, term))) < 3) show(false);
+        if (titles.length) {
+          if (Math.min(...titles.map(r => matchRank(r.Name, term))) < 3) show(false);
           else revealTimer = setTimeout(() => show(false), PEOPLE_WAIT);
         }
       }
@@ -233,19 +250,18 @@
           } catch { return null; }
         }));
         if (stale()) return;
-        people = checked.filter(Boolean);
+        persons = checked.filter(Boolean);
         peopleOk = true;
+        if (shown) people = persons;
       }
 
-      if (titlesOk && term.length >= 2 && (results.length > 0 || people.length > 0)) saveToHistory(term);
+      if (titlesOk && term.length >= 2 && (titles.length > 0 || persons.length > 0)) saveToHistory(term);
     } catch (e) { console.error("search failed:", e); }
     // Only the current search may end the spinner — an old response would otherwise clear the one
     // of the search already running.
     finally {
-      if (!stale()) {
-        searchFailed = !titlesOk || (!results.length && !peopleOk);
-        if (searchFailed) { results = []; people = []; }
-      }
+      failed = !titlesOk || (!titles.length && !peopleOk);
+      if (failed) { titles = []; persons = []; }
       show();
     }
   }
@@ -275,9 +291,13 @@
        without holding Backspace on the remote or leaving the view and coming back. -->
   <div class="mb-8 shrink-0 relative flex items-center bg-gray-800 rounded-2xl border-2 border-transparent
               focus-within:border-white shadow-xl">
-    <svg class="w-8 h-8 absolute left-6 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-    </svg>
+    {#if isLoading && standing}
+      <div class="w-8 h-8 absolute left-6 top-1/2 -mt-4 border-4 border-blue-500 border-t-transparent rounded-full animate-spin pointer-events-none"></div>
+    {:else}
+      <svg class="w-8 h-8 absolute left-6 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+      </svg>
+    {/if}
     <input
       bind:this={searchInput}
       bind:value={query}
@@ -355,7 +375,7 @@
   {/snippet}
 
   <!-- RESULTS -->
-  {#if isLoading}
+  {#if isLoading && !standing}
     <div class="flex-1 flex justify-center mt-20">
       <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
     </div>
@@ -363,7 +383,7 @@
   {:else if searchFailed && query.trim().length >= 2}
     <PageNote text={i18n.t.searchFailed} onRetry={retrySearch} bind:retryBtn class="flex-1" />
 
-  {:else if results.length > 0 || people.length > 0}
+  {:else if standing}
     <div bind:this={scrollEl} class="flex flex-col gap-12 overflow-y-auto hide-scrollbar pb-32">
 
       <!-- In the order of their best hit (rowOrder, §237); the people at the bottom unless they were in when it was set -->

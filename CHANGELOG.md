@@ -9,6 +9,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **Big libraries stay quick.** Coming back from a title far down in a library, or opening a library again that you had
   scrolled a long way, is now almost as quick as near the top.
+- **The search keeps its titles while you type.** With every letter the results used to give way to a loading circle; now
+  they stay until the new ones are there.
+- **Back shows the page as you left it.** Going back to your favourites, a person, a playlist or a collection, or to the
+  title page before, no longer loads it again: it is there at once, and what changed meanwhile follows by itself.
 
 ### Fixed
 
@@ -16,6 +20,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   grey placeholders; its titles now appear.
 - **A library opens at its top.** After scrolling far down in one library, the next one opened a little too low, with its
   heading cut off.
+- **The title page after playback.** Coming back from the player it often still showed how things stood before: no tick on
+  a film just watched to its end, "Play" instead of "Resume" on one stopped halfway. It now shows where you stopped.
 
 ## 2026.12.21
 

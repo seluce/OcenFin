@@ -524,6 +524,26 @@
     } else if (v === 'dashboard') homeSpot = null;   // arrived (returnFromDetails read it before this flush) — hold no card
     homeView = v;
   });
+  // Favourites, a person's page, a collection or playlist: the last one LEFT stays mounted under what was opened from it
+  // (§256), put away like the library, and Back finds it standing — cards, scroll offset and all — instead of building
+  // every card again (260 favourites: 150–220 ms on a CPU slowed to the B4's, now ~10). One at a time: what lies further
+  // back in a chain is built from its page memory, as before.
+  const LIST_VIEWS = ['favorites', 'person', 'collection'];
+  let under   = $state(null);                                         // the kept one, a viewState value
+  let listRun = $state({ favorites: 0, person: 0, collection: 0 });   // keys them: another page of a kind is a view of its own
+  let favoritesRef = $state(), personRef = $state(), collectionRef = $state();   // bind:this → restoreView(), handleBackKey()
+  function keepUnder() { if (LIST_VIEWS.includes(viewState)) under = viewState; }
+  function newListView(view) { listRun[view]++; if (under === view) under = null; }
+  // Back onto a list view: the card and the offset it is to land on, and the view does the rest — at once where it was
+  // kept (restoreView), else at the end of its own load.
+  function backOnto(view, id, scrollTop) {
+    pendingCardFocusId = id; pendingCardScrollTop = scrollTop;
+    const kept = under === view ? { favorites: favoritesRef, person: personRef, collection: collectionRef }[view] : null;
+    under = null;
+    viewState = view;
+    kept?.restoreView();
+  }
+  $effect(() => { if (!LIST_VIEWS.includes(viewState) && viewState !== 'details' && viewState !== 'player') under = null; });
   let currentDetailItem  = $state(null);
   let detailsRef         = $state();      // bind:this → ask its own navigation chain before leaving
   let navLibraries               = $state([]);    // real libraries for the menu (reported by the dashboard)
@@ -2013,7 +2033,6 @@
   // Collections/playlists — own view (Collection.svelte loads itself).
   let currentCollection    = $state(null);          // seed BoxSet/playlist
   let collectionReturnView = $state('dashboard');   // where "Back" leads
-  let collectionRef = $state();                     // bind:this → for the back key (handleBackKey)
   // Parent chain when a collection is opened from inside one. Each entry is a whole LEVEL, not
   // just its collection: collectionReturnId/El/Nth/Scroll describe the way out of the entire
   // chain, and a nested open overwrites them — so without carrying them here the last Back aimed
@@ -2090,6 +2109,8 @@
       collectionStack = [];
       collectionReturnView = viewState;
       collectionReturnDetails = viewState === 'details' ? detailsWay() : null;
+      keepUnder();
+      newListView('collection');
     }
     collectionReturnId  = boxSet?.Id ?? null;
     collectionReturnEl  = document.activeElement;
@@ -2122,20 +2143,18 @@
     // The title page as it was, BEFORE switching to it — Details mounts from currentDetailItem.
     if (collectionReturnView === 'details' && collectionReturnDetails) restoreDetailsFrom(collectionReturnDetails);
     collectionReturnDetails = null;
-    viewState = collectionReturnView;
     // Same split as returnFromDetails: Library restores itself, the self-focusing views (Details
     // among them, back onto the "Included in" card) take the id, and the dashboard is focused directly.
+    if (LIST_VIEWS.includes(collectionReturnView)) backOnto(collectionReturnView, id, sc);
+    else viewState = collectionReturnView;
     if (collectionReturnView === 'search') searchRef?.restoreView();
     else if (collectionReturnView === 'library') {
       libraryRef?.restoreView();
       // The collection's heart (§179), as returnFromDetails does for a title's: out of a favourites-filtered grid
       if (currentCollection && libraryRef && !libraryRef.matchesStatusFilters(currentCollection)) libraryRef.removeItem(currentCollection.Id);
     }
-    else if (collectionReturnView === 'favorites' || collectionReturnView === 'collection'
-             || collectionReturnView === 'details') {
-      pendingCardFocusId = id; pendingCardScrollTop = sc;
-    }
-    else focusCardAgain(id, el, '(back from collection)', nth);
+    else if (collectionReturnView === 'details') { pendingCardFocusId = id; pendingCardScrollTop = sc; }
+    else if (collectionReturnView === 'dashboard') focusCardAgain(id, el, '(back from collection)', nth);
     // This trip is over: the one it was opened inside of takes the slots back (after the routing
     // above, which still needed this trip's values).
     restoreCollectionTrip();
@@ -2171,7 +2190,8 @@
         pendingCardFocusId = null; pendingCardScrollTop = 0;
       }
       collectionReturnDetails = null;
-      viewState = collectionReturnView;
+      if (LIST_VIEWS.includes(collectionReturnView)) backOnto(collectionReturnView, null, 0);
+      else viewState = collectionReturnView;
       restoreCollectionTrip();
       // The two views that restore nothing of their own on this way back — focus was left on
       // nothing and the next key opened the sidebar. The card is gone: the Library takes the one
@@ -2189,10 +2209,6 @@
       if (res.ok) navLibraries = (await res.json()).Items || [];
     } catch { }
   }
-
-  // Favorites — own view (Favorites.svelte component). Loads itself on mount; this
-  // key is incremented to reload after a change (e.g. a favorite removed in Details).
-  let favReloadKey = $state(0);
 
   // Opens a person's filmography (from search, the cast in Details, or favorites).
   // Only sets the return view + seed person; Person.svelte loads person details + filmography itself.
@@ -2216,6 +2232,8 @@
     personReturnNth    = cardOrdinal(personReturnEl, personReturnId);
     personReturnScroll = scrollTopOf(personReturnEl);
     pendingCardFocusId = null;
+    keepUnder();
+    newListView('person');
     currentPerson    = person;
     viewState        = 'person';
   }
@@ -2228,15 +2246,14 @@
     // currentDetailItem, and detailsOrigin is what its own Back will read next.
     if (personReturnView === 'details' && personReturnDetails) restoreDetailsFrom(personReturnDetails);
     personReturnDetails = null;
-    viewState = personReturnView;
+    if (LIST_VIEWS.includes(personReturnView)) backOnto(personReturnView, id, sc);
+    else viewState = personReturnView;
     if (personReturnView === 'search') searchRef?.restoreView();
     else if (personReturnView === 'library') libraryRef?.restoreView();
     // Details focuses its play button on mount, so it takes the target as a prop like the other
     // self-focusing views rather than being focused into from here.
-    else if (personReturnView === 'favorites' || personReturnView === 'collection'
-             || personReturnView === 'details') {
-      pendingCardFocusId = id; pendingCardScrollTop = sc;
-    } else focusCardAgain(id, el, '(back from person)', nth);
+    else if (personReturnView === 'details') { pendingCardFocusId = id; pendingCardScrollTop = sc; }
+    else if (personReturnView === 'dashboard') focusCardAgain(id, el, '(back from person)', nth);
     restorePersonTrip();   // this trip is over — see collectionTrips
   }
 
@@ -2295,6 +2312,7 @@
       detailsReturnNth = cardOrdinal(detailsReturnEl, detailsReturnId);
       detailsReturnScroll = scrollTopOf(detailsReturnEl);
     }
+    keepUnder();
     currentDetailItem = item;
     viewState = 'details';
     lazyPlayer();   // preload the Player chunk in the background — playback is very likely from here
@@ -2571,6 +2589,7 @@
     // same {#key} (same title) kept the OLD Player — still playing, focus on <body>, deaf to every key but
     // Back (its keys come through its own container). A new key mounts a fresh one (§244).
     playerRun++;
+    keepUnder();
     viewState = 'player';
   }
 
@@ -2585,7 +2604,9 @@
   // for its Stopped report: inside a teardown Svelte returns a signal's value from BEFORE this flush
   // (old_values in runtime.js) — the same thing the next-episode handoff has always relied on.
   let playReturnDetails = null;
+  let playerRef = $state();   // bind:this → leaving()
   function returnFromPlayer() {
+    playerRef?.leaving?.();
     // The player fades out (150 ms) and still holds focus meanwhile: the title page's restoreSpot() takes that for "focus
     // moved on" and stands down — nothing focused, the next key opened the sidebar (§249). Let go first, as
     // restoreContextFocus() does for a dialog; only the player's own focus (SyncPlay's panel over it keeps its).
@@ -2608,6 +2629,7 @@
                           : [...d.resume.stack, { id, card: step, focusId, scrollTop }] };
       } else if (focusId) { pendingCardFocusId = focusId; pendingCardScrollTop = scrollTop; }   // the page's own title, from its card
     }
+    if (detailsResume) detailsResume.played = true;   // its marks are asked again once the player has reported (onStopped)
     dlog('[player] → details', { played: played?.Id, startedOn: d?.resume?.id ?? '(no page)',
          shows: detailsResume?.id ?? currentDetailItem?.Id, backSteps: detailsResume?.stack?.length ?? 0 });
     viewState = 'details';
@@ -2618,6 +2640,9 @@
     const backId = detailsReturnId, backEl = detailsReturnEl, backNth = detailsReturnNth;
     const backScroll = detailsReturnScroll;
     detailsReturnId = null; detailsReturnEl = null; detailsReturnNth = 0; detailsReturnScroll = 0;
+    // Favourites, Collection and Person: kept under the title page (§256) or built anew from their page memory, they land
+    // on the card themselves — and ask the server again behind it, so a favourite taken out in Details is gone there.
+    if (LIST_VIEWS.includes(detailsOrigin)) { backOnto(detailsOrigin, backId, backScroll); return; }
     viewState = detailsOrigin;
     if (detailsOrigin === 'library') {
       libraryRef?.restoreView();
@@ -2630,15 +2655,10 @@
           && !libraryRef.matchesStatusFilters(currentDetailItem)) {
         libraryRef.removeItem(currentDetailItem.Id);
       }
-    } else if (detailsOrigin === 'favorites') {
-      // Reload favorites — e.g. when a favorite was removed in Details, it would otherwise
-      // still be listed in the overview until you switched views. Increment the key → Favorites reloads.
-      favReloadKey++;
     }
     // Each origin gets back its card in its own way (see CLAUDE.md): Library and Search restore
-    // themselves (restoreView), Favourites/Collection/Person take the card as a prop and focus it at
-    // the end of their own load, and the dashboard — the only view with no focus logic of its own —
-    // is focused directly. Calling into the others would either be inert or fight their logic.
+    // themselves (restoreView), and the dashboard — the only view with no focus logic of its own —
+    // is focused directly.
     // The dashboard is kept under Details (§227) and puts back main's offset as it was left before this runs, so the
     // card is on screen where it was; on a home screen built anew the browser scrolls the focused card into view.
     if (detailsOrigin === 'search') searchRef?.restoreView();
@@ -2646,12 +2666,6 @@
       const spot = homeSpot?.el === backEl ? homeSpot.spot : null;   // its row and place as the home screen was left (§229)
       homeSpot = null;
       focusCardAgain(backId, backEl, '(back from details → dashboard)', backNth, spot);
-    }
-    // Favourites, Collection and Person focus themselves at the end of their load — hand them the
-    // target instead of calling into them, so there is one decision rather than two racing ones.
-    else if (detailsOrigin === 'favorites' || detailsOrigin === 'collection'
-             || detailsOrigin === 'person') {
-      pendingCardFocusId = backId; pendingCardScrollTop = backScroll;
     }
   }
 
@@ -2905,6 +2919,7 @@
           // Search from the menu is always a FRESH search — mount it on first use, then clear it.
           if (target === 'search') { searchMounted = true; viewState = target; tick().then(() => searchRef?.reset()); return; }
           if (target === 'settings') { openSettings(); return; }
+          if (target === 'favorites' && viewState !== 'favorites') { under = null; newListView('favorites'); }   // a fresh one, never the kept one
           viewState = target;
           if (target !== 'favorites') focusMain();
         }}
@@ -3022,22 +3037,39 @@
           />
           </ViewBoundary>
 
-        {:else if viewState === 'person'}
-          <ViewBoundary name="person" onBack={returnFromPerson} onRetried={refocusView}>
-          <Person person={currentPerson} {selectedUser}
+        {/if}
+
+        <!-- PERSON, FAVOURITES and a COLLECTION stay mounted under what was opened from them, one at a time (`under`,
+             §256), put away like the library below: in its box, with data-away. The key makes another person, another
+             collection or a fresh visit from the menu a view of its own. -->
+        {#if viewState === 'person' || under === 'person'}
+          {#key listRun.person}
+          <div class="absolute inset-y-0 right-0 left-24" data-away={viewState !== 'person' ? '' : undefined}>
+          <ViewBoundary name="person" onBack={returnFromPerson} onRetried={refocusView} shown={viewState === 'person'}>
+          <Person bind:this={personRef} person={currentPerson} {selectedUser}
             focusItemId={pendingCardFocusId} focusScrollTop={pendingCardScrollTop}
             onBack={returnFromPerson}
             onOpenDetails={showItemDetails} onContextMenu={openContextMenu} />
           </ViewBoundary>
-        {:else if viewState === 'favorites'}
-          <ViewBoundary name="favorites" onBack={() => backToDashboard('favorites')} onRetried={refocusView}>
-          <Favorites {selectedUser} reloadKey={favReloadKey} focusItemId={pendingCardFocusId}
+          </div>
+          {/key}
+        {/if}
+        {#if viewState === 'favorites' || under === 'favorites'}
+          {#key listRun.favorites}
+          <div class="absolute inset-y-0 right-0 left-24" data-away={viewState !== 'favorites' ? '' : undefined}>
+          <ViewBoundary name="favorites" onBack={() => backToDashboard('favorites')} onRetried={refocusView} shown={viewState === 'favorites'}>
+          <Favorites bind:this={favoritesRef} {selectedUser} focusItemId={pendingCardFocusId}
             focusScrollTop={pendingCardScrollTop}
             onOpenDetails={showItemDetails} onContextMenu={openContextMenu}
             onOpenPerson={openPerson} onFocusFallback={focusMain} />
           </ViewBoundary>
-        {:else if viewState === 'collection'}
-          <ViewBoundary name="collection" onBack={returnFromCollection} onRetried={refocusView}>
+          </div>
+          {/key}
+        {/if}
+        {#if viewState === 'collection' || under === 'collection'}
+          {#key listRun.collection}
+          <div class="absolute inset-y-0 right-0 left-24" data-away={viewState !== 'collection' ? '' : undefined}>
+          <ViewBoundary name="collection" onBack={returnFromCollection} onRetried={refocusView} shown={viewState === 'collection'}>
           <Collection bind:this={collectionRef} collection={currentCollection} {selectedUser}
             focusItemId={pendingCardFocusId} focusScrollTop={pendingCardScrollTop}
             onBack={returnFromCollection}
@@ -3048,6 +3080,8 @@
             onPlaylistRenamed={onCollectionRenamed}
             onPlaylistDeleted={onCollectionDeleted} />
           </ViewBoundary>
+          </div>
+          {/key}
         {/if}
 
         <!-- SEARCH stays mounted for the same reason as LIBRARY below: a trip into Details or a
@@ -3103,7 +3137,7 @@
       {#key `${currentDetailItem.Id}:${playerRun}`}
         <ViewBoundary name="player" onBack={returnFromPlayer} trap>
         {#await lazyPlayer() then Player}
-        <Player
+        <Player bind:this={playerRef}
           item={currentDetailItem}
           {selectedUser} {playbackPrefs} {use24h}
           showClock={displaySettings.clock}
@@ -3129,6 +3163,7 @@
           onNext={(payload) => handleNextEpisode(payload)}
           onPrev={(episode) => handlePrevEpisode(episode)}
           onSyncplay={openSyncPlay}
+          onStopped={() => detailsRef?.refresh?.()}
           onFinished={onPlayerFinished}
           spoilerProtection={displaySettings.spoilerProtection}
         />

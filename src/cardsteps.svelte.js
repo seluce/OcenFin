@@ -12,6 +12,7 @@
 // a load answered after Back started a frame chain nothing cancelled, reading the dead view's lists).
 // `land()` is the landing of the three views that keep their page (§243 — it was written out in each): see there.
 import { tick } from 'svelte';
+import { isShown } from './utils.js';
 const FIRST = 24, STEP = 48;
 
 export function cardSteps() {
@@ -39,12 +40,14 @@ export function cardSteps() {
     // (`top` given) the scroller goes back to the offset left BEFORE the focus: focus() alone only drags the card barely
     // into view, a different part of the page than the one left. A fresh open has no offset — one would belong to some
     // earlier view. Only in the view's own scroller: Library and Search stay mounted while hidden, and a document-wide
-    // query would match their cards, which cannot take focus. `still()` false = a newer load took over meanwhile.
+    // query would match their cards, which cannot take focus. `still()` false = a newer load took over meanwhile. The
+    // view put away by then (§256: it stays mounted under a title page) → nothing; Back lands anew.
     async land(scroller, { target, list, top = null, still, fallback }) {
       if (target) reach(list().indexOf(target));
       await tick();
       if (gone || !still()) return;
       const root = scroller();
+      if (!isShown(root)) return;
       const card = (target && root?.querySelector(`[data-item-id="${target.Id}"]`)) || root?.querySelector('[data-item-id]');
       if (root && top != null) root.scrollTop = top;
       if (card) card.focus(); else fallback();

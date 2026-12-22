@@ -40,6 +40,7 @@
     spoilerProtection = false, // the episode list blurs what was not started yet, as the title page does
     onExit, onPrev, onNext, onSyncplay, onLibChanged,   // callback props (instead of events)
     onPlayState,          // reports the playback status to App (for the screensaver: paused → allowed)
+    onStopped,            // () — the Stopped report has its answer: the server knows where the title was left (§256)
     onFinished,           // (item) — watched to the end, after the Stopped report (a shared profile's members, §208)
   } = $props();
 
@@ -1683,15 +1684,25 @@
     // Gone meanwhile (Back during the spinner, zapping to the next episode): onDestroy has already
     // run, so going on would report Playing AFTER Stopped — a ghost "now playing" on the server — and
     // start two intervals nothing ever clears, each holding this dead instance for days.
-    if (destroyed) return;
+    if (destroyed || left) return;
 
     await reportPlaybackStart();
-    if (destroyed) return;
+    if (destroyed || left) return;
     progressTimer = setInterval(reportPlaybackProgress, 10000);
     updateClock();
     clockTimer = setInterval(updateClock, 15000);
   });
 
+  // App, as the player starts to fade out: the report goes out NOW, not with the teardown 150 ms later — the title page is
+  // up already and shows the state the server has (§256). Direct Play only: a transcode is ended by this report, and
+  // the player would still be asking for its segments while it fades. Nothing is reported after it.
+  let left = false;
+  export function leaving() {
+    if (left || destroyed || hls || playMethod !== 'DirectPlay') return;
+    left = true;
+    if (progressTimer) clearInterval(progressTimer);
+    reportPlaybackStopped(true);
+  }
   let destroyed = false;
   onDestroy(() => {
     destroyed = true;
@@ -1717,7 +1728,7 @@
     subtitleFetchToken++;   // a subtitle still loading (JASSUB's first start takes ~1 s) stands down
     disposeGraphic();
     disposeAss();
-    reportPlaybackStopped(true);
+    if (!left) reportPlaybackStopped(true);
   });
 
   // ============================================================
@@ -1861,7 +1872,7 @@
   // HTTP/1.1's six connections — the ones the stream's segments and the subtitles need.
   let progressOut = false;
   async function reportPlaybackProgress() {
-    if (!isPlaying || !videoElement || progressOut) return;
+    if (!isPlaying || !videoElement || progressOut || left) return;
     progressOut = true;
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing/Progress`, { method: 'POST', headers: authHeaders(),
@@ -1879,6 +1890,7 @@
       await fetch(`${session.serverUrl}/Sessions/Playing/Stopped`, { method: 'POST', headers: authHeaders(), keepalive,
         body: sessionBody({ PositionTicks: ticks }) });
     } catch { }
+    onStopped?.();
     // The server's own rule for "watched" (90 % by default; the outro reports the end) — App asks the server whether it
     // agreed before it acts on it
     if (runtime > 0 && ticks >= runtime * 9000000) onFinished?.(item);
@@ -1888,7 +1900,7 @@
   // teardown and keeps the auth header. For visibilitychange→hidden and playback errors,
   // so the position is never lost (without ending the session — hence Progress, not Stopped).
   function flushProgress() {
-    if (!playSessionId) return;
+    if (!playSessionId || left) return;
     try {
       fetch(`${session.serverUrl}/Sessions/Playing/Progress`, { method: 'POST', headers: authHeaders(), keepalive: true,
         body: sessionBody({ PositionTicks: positionTicks(), IsPaused: !isPlaying, PlayMethod: playMethod }) }).catch(() => {});

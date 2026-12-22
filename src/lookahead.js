@@ -9,6 +9,8 @@
 // to eager, nearest first. That is what the newer engines do by themselves; there it changes nothing. The library's grid
 // is not lazy (posterQueue(), §182) and is left alone.
 // No IntersectionObserver: inside an inner scroll box one failed to fire on the B4 (§39, item 3).
+// A view put away (`data-away`, app.css — a list kept under a title page, §256) is left out: its boxes still answer with
+// the last layout, so they would be measured (which lays them out) and end the walk early.
 // The pass runs AFTER the frame it was asked in (rAF → timeout): the layout is clean then, so measuring forces none,
 // and the press that scrolled pays nothing for it (run inside that frame it cost a press up to ~1 ms, viewnav at CPU
 // 4×). The lazy pictures are read once per content change (the observer); the ones switched drop out. A card row
@@ -30,7 +32,7 @@ export function lookahead() {
       || [...box.querySelectorAll('img[fetchpriority="high"]')].some((img) => !img.complete);
     const pump = () => {
       later = 0;
-      if (!list) list = [...box.querySelectorAll('img[loading="lazy"]')];
+      if (!list) list = [...box.querySelectorAll('img[loading="lazy"]')].filter((img) => !img.closest('[data-away]'));
       const H = innerHeight, W = innerWidth;
       const rect = (i) => list[i].getBoundingClientRect();
       const near = [];
@@ -65,7 +67,7 @@ export function lookahead() {
     };
     const ask = () => { if (!frame && !later) frame = requestAnimationFrame(() => { frame = 0; later = setTimeout(pump, 0); }); };
     const grown = new MutationObserver(() => { list = null; ask(); });
-    grown.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+    grown.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy', 'data-away'] });
     box.addEventListener('scroll', ask, { capture: true, passive: true });
     box.addEventListener('focusin', ask);
     ask();
