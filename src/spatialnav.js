@@ -140,10 +140,14 @@ function pickVisible(dir, from, candidates, exclude, strictRow = false, rowFirst
   return pickGeometric(dir, from, candidates.filter(isVisible), exclude, strictRow, rowFirst);
 }
 
+// The one place that measures. Something in a view put away (`data-away`, app.css) has no box, as under display:none —
+// the browser would answer with the one it last had, and lay the whole hidden view out to do so (§253).
+const NO_BOX = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+const measure = (el) => el.closest('[data-away]') ? NO_BOX : el.getBoundingClientRect();
 function rectOf(el) {
-  if (!measureCache) return el.getBoundingClientRect();
+  if (!measureCache) return measure(el);
   let r = measureCache.rects.get(el);
-  if (!r) { r = el.getBoundingClientRect(); measureCache.rects.set(el, r); }
+  if (!r) { r = measure(el); measureCache.rects.set(el, r); }
   return r;
 }
 function cx(r) { return r.left + r.width / 2; }

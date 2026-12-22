@@ -29,6 +29,13 @@
    clipped (visible as a "border only at the bottom"). So never put cv on scaling cards.
    If large grids on the B4 ever need render help again: check overflow-clip-margin. */
 
+/* A view kept mounted but not on screen (the library, §253): its contents are skipped — not painted, not focusable, no
+   style or layout work — but keep the layout they had, which display:none throws away. The browser still answers
+   offsetParent and rects for what is inside, so JavaScript asks isShown() (utils.js). z-index: the box itself would
+   catch the pointer over the view on screen (pointer-events would do too, but is inherited: a style pass over every
+   card on each switch). Never on something that shows a scaling card WHILE it is put away — see the lesson above. */
+[data-away] { content-visibility: hidden; z-index: -1; }
+
 /* ── Accents (CODE-HEALTH §47) ───────────────────────────────────────────────────────────────
    Static paint only: no animation, no filter, no layer of their own. Colours come from the accent
    variables, so they follow the theme. */

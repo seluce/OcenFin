@@ -9,13 +9,14 @@
   import { diagCount } from '../diag.js';
   import { session } from '../session.svelte.js';
   import { i18n } from '../i18n.svelte.js';
-  import { getItemSubtitle, getItemImageUrl, backdropPreview, blurUp, itemBlurHash, longPress,
+  import { getItemSubtitle, getItemImageUrl, backdropPreview, blurUp, itemBlurHash, longPress, isShown,
            isBackKey, makeFocusReturn, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
   import { focusFromPointer } from '../spatialnav.js';
   import { posterQueue } from '../posterqueue.js';
   import { listLabel } from '../watchlist.svelte.js';
+  const GRID = 'grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 pr-4';
   const FUNNEL_ICON = 'M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z';
 
   let {
@@ -91,7 +92,7 @@
   let currentLetter = $state('');
   const alphabet = ['#','A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z'];
   let libraryScrollContainer;
-  let libraryGrid;
+  let libraryGrid = $state.raw(null);   // the CARDS' grid: a new element for every new list, null while one loads (§253)
 
   let jumpLetterOverlay = $state('');
   let jumpOverlayTimer;
@@ -326,16 +327,19 @@
   }
   // Titles left out can leave a page that does not fill the screen: nothing scrolls then, so nothing asked for the next
   // one — the list stood at what the first 75 titles had left, or said there was nothing (§207).
-  $effect(() => { if (sharedWatchMode && visibleLibraryItems && libraryScrollContainer?.clientHeight) untrack(handleLibraryScroll); });
+  $effect(() => { if (sharedWatchMode && visibleLibraryItems && isShown(libraryScrollContainer)) untrack(handleLibraryScroll); });
 
   // ── View cache (own LRU, at most 5 libraries) ──────────────
+  // The FIRST page only (§253): it is shown for an explicit open, which starts at the top, and every card kept was
+  // built again before the first one stood there — a library scrolled 475 cards deep took five times as long from the
+  // cache as from the server. The rest pages in as after any open.
   const MAX_CACHED_VIEWS = 5;
   let viewCache = {};
-  function cacheLibraryView(libraryId, data) {
+  function cacheLibraryView(libraryId, { items, total }) {
     delete viewCache[libraryId];
     const keys = Object.keys(viewCache);
     if (keys.length >= MAX_CACHED_VIEWS) delete viewCache[keys[0]];
-    viewCache[libraryId] = data;
+    viewCache[libraryId] = { items: items.slice(0, libraryItemLimit), total };
   }
 
   function currentlyHasFilters() {
@@ -715,6 +719,7 @@
   // otherwise a slow old response overwrites the new list. Applies to the
   // infinite-scroll blocks too: a superseded append would corrupt the list.
   let loadToken = 0;
+  let listKey = $state(0);   // changes with a list put up from the cache: its grid is built anew instead of matched card by card
 
   async function loadLibraryItems(lib, letter = null) {
     const myToken = ++loadToken;
@@ -725,6 +730,7 @@
       currentSort     = librarySorts[lib.Id] ? { ...librarySorts[lib.Id] } : { by: 'SortName', order: 'Ascending' };
       backdrop.stop();
       previewBackdrop = '';
+      if (libraryScrollContainer) libraryScrollContainer.scrollTop = 0;   // another library starts at its heading: the last one's offset, cut to the skeletons' height, hid half of it (§253)
       // A film or series library's genres come with its languages: Filters2 works them out for the same titles
       // anyway, and /Genres had the server build the list a second time (§129). A mixed library still asks /Genres,
       // whose list also holds what only its other titles carry (home videos, music videos).
@@ -749,9 +755,11 @@
     }
 
     if (isCacheableView() && viewCache[lib.Id] && letter === null) {
+      listKey           = myToken;
       currentItems      = viewCache[lib.Id].items;
       totalLibraryItems = viewCache[lib.Id].total;
       firstLoadedIndex  = 0;
+      isLoading         = false;   // another library's first page may still be out: its answer is dropped, and nobody else would end its skeletons (§253)
       dlog('[Library] from cache', { lib: lib.Name, items: currentItems.length, total: totalLibraryItems });
       return;
     }
@@ -886,7 +894,7 @@
         const data = await res.json();
         // Still this library (the draw is a request away)? Then back from the title comes back to
         // the "Surprise me" button — it used to restore whatever card had been opened LAST, or nothing.
-        if (data.Items?.length && currentLibraryId === libId && btn?.getClientRects().length) { rememberSpot(null, from); onOpenDetails?.(data.Items[0]); }
+        if (data.Items?.length && currentLibraryId === libId && isShown(btn)) { rememberSpot(null, from); onOpenDetails?.(data.Items[0]); }
       }
     } catch { } finally { drawing = false; }
   }
@@ -965,6 +973,11 @@
   function openDetails(item) {
     rememberSpot(item);
     onOpenDetails?.(item);
+  }
+  function openCardMenu(e) {
+    const id = e.target.getAttribute('data-item-id');
+    const item = visibleLibraryItems.find(x => x.Id === id);
+    if (item) onContextMenu?.(item);
   }
   // Where Back from Details returns to. Every way into Details from this view has to set it — the
   // grid card here, "Surprise me", and App's context menu "Details" (exported) — or restoreView() lands
@@ -1188,18 +1201,24 @@
       <div {@attach infiniteScrollUp} class="h-2 w-full"></div>
     {/if}
 
-    <!-- data-focus-grid: spatialnav looks for the next card among its neighbours first (§126) -->
-    <div bind:this={libraryGrid} data-focus-grid
-      class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 pr-4">
-      {#if isLoading && !loadFailed}
+    <!-- The cards have a grid of their own, apart from the skeletons' (§253): leaving a list — another library, sort,
+         filter, letter — then takes ONE element out of the page. In a grid shared with the skeletons every card was
+         taken out by itself, which made leaving a library slower the deeper it had been scrolled. -->
+    {#if isLoading && !loadFailed}
+      <div class={GRID}>
         {#each Array(14).fill(0) as _}
           <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg animate-pulse"></div>
         {/each}
-      {:else}
+      </div>
+    {:else}
+    {#key listKey}
+      <!-- data-focus-grid: spatialnav looks for the next card among its neighbours first (§126). The long press sits
+           on the grid, and the cards' focus handlers are the bubbling events, which Svelte listens for once at the
+           root (§253): one card had eleven listeners of its own, thousands of them deep in a library. -->
+      <div bind:this={libraryGrid} data-focus-grid class={GRID} {@attach longPress('[data-item-id]')} onlongpress={openCardMenu}>
         {#each visibleLibraryItems as item (item.Id)}
           <button onclick={() => openDetails(item)} data-item-id={item.Id}
-            onfocus={(e) => { previewItem(item); scheduleInfo(item, e.currentTarget); }} onblur={(e) => { cancelPreview(); hideInfo(); if (quietCard === e.currentTarget) quietCard = null; }}
-            {@attach longPress()} onlongpress={() => onContextMenu?.(item)}
+            onfocusin={(e) => { previewItem(item); scheduleInfo(item, e.currentTarget); }} onfocusout={(e) => { cancelPreview(); hideInfo(); if (quietCard === e.currentTarget) quietCard = null; }}
             class="group isolate focus:outline-none text-left scroll-my-4">
             <!-- transition-transform (not -all): animating border-color alongside the scale would
                  invalidate paint on every interpolation step, re-rasterizing the card incl. its
@@ -1234,8 +1253,9 @@
             <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg animate-pulse"></div>
           {/each}
         {/if}
-      {/if}
-    </div>
+      </div>
+    {/key}
+    {/if}
 
     {#if sharedWatchMode && !isLoading && currentItems.length > 0 && visibleLibraryItems.length === 0 && firstLoadedIndex + currentItems.length >= totalLibraryItems}
       <PageNote icon="syncplay" text={i18n.t.watchTogetherEmpty} class="py-24" />

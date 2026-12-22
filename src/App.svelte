@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, DIALOG } from './utils.js';
+  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, setPlayed, isShown, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -48,11 +48,10 @@
   // ============================================================
   let appPhase = $state('servers');   // current step in the onboarding flow
 
-  // Search and Library stay mounted while inactive, hidden with display:none. Any document-wide
-  // lookup therefore also sees THEIR cards — which cannot take focus (so focusing one fails
-  // silently) and, worse, would be counted in the card occurrence index and shift it. Every focus
-  // lookup in this file is filtered through this.
-  const isShown = (el) => !!el && el.offsetParent !== null;
+  // The home screen, Search and Library stay mounted while inactive. Any document-wide lookup
+  // therefore also sees THEIR cards — which cannot take focus (so focusing one fails silently)
+  // and, worse, would be counted in the card occurrence index and shift it. Every focus lookup in
+  // this file is filtered through isShown() (utils.js).
 
   const CONTENT_FOCUSABLE =
     'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -117,7 +116,7 @@
   }
 
   // Stand-down rule for everything except the app start. A HIDDEN element never counts as holding
-  // focus: Library and Search stay mounted under display:none, and until style is recomputed the
+  // focus: Library and Search stay mounted while hidden, and until style is recomputed the
   // browser still reports the element they had — without isShown() a return to the dashboard would
   // stand down for a card that cannot be focused at all.
   const heldOutsideSidebar = (a) =>
@@ -1875,7 +1874,7 @@
   // Back from a top-level view to the dashboard. These four used to assign the view and nothing
   // else, which left the page with NO focus: the dashboard restores no focus of its own (CLAUDE.md;
   // it is kept under the other views since §227, its offset with it), while the view being left takes its focus with
-  // it — Library and Search are hidden with display:none, Favourites and Settings unmount. The next key press then
+  // it — Library and Search are hidden, Favourites and Settings unmount. The next key press then
   // opened the sidebar.
   // A library opened from a tile on the dashboard returns to that tile; the three views that can
   // only be reached from the menu have no card to return to and take the first content element.
@@ -2353,7 +2352,7 @@
     let tries = 0;
     const attempt = () => {
       const active = document.activeElement;
-      // isShown as well: a view hidden with display:none can still be reported as the active element
+      // isShown as well: an element of a hidden view can still be reported as the active element
       // until style is recomputed, and standing down for a card that cannot be focused would leave
       // the page with no focus at all.
       if (active && active !== document.body && isShown(active)) {
@@ -3069,8 +3068,11 @@
 
         <!-- LIBRARY stays permanently mounted (hidden when inactive) so scroll/items/the
              loaded window are preserved when opening Details — as before, when the state lived in App. -->
+        <!-- Put away with data-away (app.css) instead of display:none (§253): the browser keeps its layout, and Back from
+             a title deep in the library does not lay out every card again. Absolute, over exactly the content box, shown
+             or not — so nothing in it moves or resizes with the switch. -->
         {#if libraryMounted}
-          <div class={['h-full w-full', { hidden: viewState !== 'library' }]}>
+          <div class="absolute inset-y-0 right-0 left-24" data-away={viewState !== 'library' ? '' : undefined}>
             <ViewBoundary name="library" onBack={() => backToDashboard('library')} onRetried={refocusView} shown={viewState === 'library'}>
             <Library bind:this={libraryRef}
               {selectedUser} library={currentLibrary} reloadKey={libraryReloadKey}

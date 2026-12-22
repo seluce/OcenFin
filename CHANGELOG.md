@@ -3,6 +3,20 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## Unreleased
+
+### Changed
+
+- **Big libraries stay quick.** Coming back from a title far down in a library, or opening a library again that you had
+  scrolled a long way, is now almost as quick as near the top.
+
+### Fixed
+
+- **Switching libraries quickly.** Opening a library again while another one was still loading could leave you with only
+  grey placeholders; its titles now appear.
+- **A library opens at its top.** After scrolling far down in one library, the next one opened a little too low, with its
+  heading cut off.
+
 ## 2026.12.21
 
 ### Added

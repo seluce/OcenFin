@@ -304,54 +304,59 @@ export function isRepeatedEnter() { return _enterRepeat; }
 // behavior). So that the still-held OK key doesn't immediately trigger the first menu entry,
 // the context menu only "arms" itself after the key or pointer is released.
 // When the element loses focus (menu opens), the press state is reset.
-export function longPress(duration = 500) {
+// On one element, or once on a grid for all its cards: longPress('[data-item-id]') (§253, the library's thousands). The
+// event is dispatched on the pressed card and bubbles, so the grid's own `onlongpress` finds it in e.target.
+const LONG_PRESS = 500;
+export function longPress(cards = '') {
   return (node) => {
-    let pressing = false;
+    const cardOf = (e) => cards ? e.target.closest(cards) : node;
+    let pressed = null;    // the card held down
     let fired = false;
     let timer = null;
-    let suppressClick = false;
+    let swallow = null;    // the card whose next click belongs to a long pointer press
 
-    function startTimer() {
+    function press(card) {
+      pressed = card; fired = false;
       clearTimeout(timer);
-      timer = setTimeout(() => { fired = true; node.dispatchEvent(new CustomEvent('longpress')); }, duration);
+      timer = setTimeout(() => { fired = true; card.dispatchEvent(new CustomEvent('longpress', { bubbles: true })); }, LONG_PRESS);
     }
-    function reset() { pressing = false; fired = false; clearTimeout(timer); timer = null; }
+    function reset() { pressed = null; fired = false; clearTimeout(timer); timer = null; }
 
     // ── Keyboard (OK in 5-way mode) ────────────────────────────
     function onKeyDown(e) {
       if (e.key !== 'Enter' && e.keyCode !== 13) return;
-      e.preventDefault();          // suppresses the automatic / repeated click
-      if (pressing) return;        // ignore auto-repeat
-      pressing = true; fired = false;
-      startTimer();
+      const card = cardOf(e);
+      if (!card) return;
+      e.preventDefault();                 // suppresses the automatic / repeated click
+      if (pressed !== card) press(card);  // else auto-repeat
     }
     function onKeyUp(e) {
       if (e.key !== 'Enter' && e.keyCode !== 13) return;
-      if (!pressing) return;
-      clearTimeout(timer);
-      const wasLong = fired;
-      pressing = false; fired = false;
-      if (!wasLong) node.click();  // short press → normal action (long already fired 'longpress')
+      const card = pressed, wasLong = fired;
+      if (!card || cardOf(e) !== card) return;
+      reset();
+      if (!wasLong) card.click();  // short press → normal action (long already fired 'longpress')
     }
 
     // ── Pointer (Magic Remote cursor / mouse) ──────────────────
-    function onPointerDown() { pressing = true; fired = false; suppressClick = false; startTimer(); }
-    function onPointerUp() {
-      if (!pressing) return;
-      clearTimeout(timer);
-      if (fired) suppressClick = true;   // long pointer press → swallow the following click
-      pressing = false; fired = false;
+    function onPointerDown(e) { swallow = null; const card = cardOf(e); if (card) press(card); }
+    function onPointerUp(e) {
+      if (!pressed || cardOf(e) !== pressed) return;
+      if (fired) swallow = pressed;   // long pointer press → swallow the following click
+      reset();
     }
     function onClickCapture(e) {
-      if (suppressClick) { e.preventDefault(); e.stopImmediatePropagation(); suppressClick = false; }
+      if (swallow && cardOf(e) === swallow) { e.preventDefault(); e.stopImmediatePropagation(); swallow = null; }
     }
+    // Pointer or focus gone from the card (its menu opened) → clear the state. The bubbling events, for the grid's sake.
+    function onGone(e) { if (pressed?.contains(e.target) && !pressed.contains(e.relatedTarget)) reset(); }
 
     node.addEventListener('keydown', onKeyDown);
     node.addEventListener('keyup', onKeyUp);
     node.addEventListener('pointerdown', onPointerDown);
     node.addEventListener('pointerup', onPointerUp);
-    node.addEventListener('pointerleave', reset);
-    node.addEventListener('blur', reset);                    // focus gone (menu opens) → clear state
+    node.addEventListener('pointerout', onGone);
+    node.addEventListener('focusout', onGone);
     node.addEventListener('click', onClickCapture, true);    // capture phase: before the normal click
 
     return () => {
@@ -360,12 +365,17 @@ export function longPress(duration = 500) {
       node.removeEventListener('keyup', onKeyUp);
       node.removeEventListener('pointerdown', onPointerDown);
       node.removeEventListener('pointerup', onPointerUp);
-      node.removeEventListener('pointerleave', reset);
-      node.removeEventListener('blur', reset);
+      node.removeEventListener('pointerout', onGone);
+      node.removeEventListener('focusout', onGone);
       node.removeEventListener('click', onClickCapture, true);
     };
   };
 }
+
+// Is this on screen, as far as its VIEW goes? Three views stay mounted while another one is up: the home screen and the
+// search under display:none, the library put away with `data-away` (app.css, §253), where the browser still answers
+// offsetParent and every rect with the last layout. So every look-up across views asks this, never offsetParent alone.
+export const isShown = (el) => !!el && !el.closest('[data-away]') && el.offsetParent !== null;
 
 // A profile's picture, null without one. ONE spelling for every place that shows it (sidebar, profile picker, PIN pad,
 // Settings): App preloads the picker's pictures while the way there is open (preloadProfiles()), and the browser finds
