@@ -1,9 +1,9 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, popIcon, perfEnabled, uiFade, dropTrapOnOutro, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG } from '../utils.js';
-  import { setFavorite } from '../marks.js';
+  import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, popIcon, perfEnabled, uiFade, dropTrapOnOutro, trapOnReopen, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG, LIST_MAX } from '../utils.js';
+  import { setFavorite, holdsTitles, sending } from '../marks.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
-  import { trackLabels, soundLabel, videoCodecLabel } from '../tracklabel.js';
+  import { trackLabels, soundLabel, videoCodecLabel, languageName } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
   import { titleText } from '../ahead.js';
   import { getPlaybackInfoFast, prefetchPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
@@ -22,7 +22,7 @@
     selectedAudioIndex,
     selectedSubtitleIndex,
     mediaSourceId = null,   // chosen version (FullHD/4K); null = server default
-    pickTracks = false,     // App: nobody chose tracks for this title → pick them by the shared rule
+    pickTracks = false,     // App: nobody chose tracks for this title → pick them by the shared rule; 'card': started from a card (sourceForPick)
     selectedUser,
     playbackPrefs = { autoSkipIntro: false, autoSkipRecap: false, autoSkipCredits: false },
     use24h = true,   // time format (from the setting) for the clock in the Player
@@ -94,7 +94,7 @@
   let rightTimeLabel = $derived.by(() => {
     if (!duration) return formatTime(0);
     if (timeMode === 'remaining') return '-' + formatTime(Math.max(0, duration - hudTime));
-    if (timeMode === 'end') return timeOfDay(new Date(Date.now() + remainingMin * 60000), use24h);
+    if (timeMode === 'end') { clockNow; return timeOfDay(new Date(Date.now() + remainingMin * 60000), use24h); }   // clockNow: paused, only the clock moves on (§260)
     return formatTime(duration);
   });
 
@@ -167,10 +167,19 @@
     // 4 = SRC_NOT_SUPPORTED (format/container), 2 = NETWORK.
     const err = videoElement?.error;
     console.error('[OcenFin] <video> error:', { code: err?.code, message: err?.message, playMethod });
+    // The connection broke off: that says nothing about the file, and the transcode below stayed for the rest of the film
+    // (§260). So the same stream once more — once per spot, as a file the TV cannot read may report the same code.
+    if (err?.code === 2 && playMethod !== 'Transcode' && Math.abs(livePosition() - netRetryAt) > 30) {
+      netRetryAt = livePosition();
+      console.warn('[OcenFin] connection broke off → the same stream again');
+      retryPlayback();
+      return;
+    }
     // Direct Play failed on the device (e.g. MKV demux/audio not playable) →
     // fall back to transcode ONCE instead of showing the error page immediately.
     // This "try Direct Play first, then transcode" fallback is the standard, robust approach.
-    if (playMethod !== 'Transcode' && !triedTranscodeFallback) {
+    // Not while the server cannot be reached: then this error is no more about the file than the one above.
+    if (playMethod !== 'Transcode' && !triedTranscodeFallback && !session.connectionLost) {
       triedTranscodeFallback = true;
       console.warn('[OcenFin] Direct Play failed → forcing transcode fallback');
       clearBufferWatchdog();
@@ -179,26 +188,45 @@
       setupPlayback(selectedAudioIndex, selectedSubtitleIndex, true);
       return;
     }
+    // That transcode may only have converted the sound: the picture is passed on as it is, and where the TV cannot
+    // decode it (4:2:2, 4K on a Full-HD set) the same picture failed again. Once more with it made anew — for the rest
+    // of this Player, Retry included (§260). Not where that picture has already played here (the TV can decode it then),
+    // not for a network error, nor with hls.js (the PC's path).
+    if (playMethod === 'Transcode' && !sendTargets.video && !pictureAnew && ownPicture < 5 && !hls && err?.code !== 2) {
+      pictureAnew = true;
+      console.warn('[OcenFin] copied picture failed → the server re-encodes it');
+      clearBufferWatchdog();
+      isBuffering = true; playbackError = false;
+      resumeFromHere();
+      setupPlayback(selectedAudioIndex, selectedSubtitleIndex, true);
+      return;
+    }
     clearBufferWatchdog();
     isBuffering = false;
     playbackError = true;
     flushProgress();          // also save the position on a playback error
   }
-  // The rebuilt stream continues where playback stood, not at the resume point the Player opened with.
+  // The rebuilt stream continues where playback stood, not at the resume point the Player opened with. Where nothing has
+  // played yet the start's own place stands — in a group that is the group's (§260).
   function resumeFromHere() {
-    startTicks    = Math.round(livePosition() * 10000000);
+    if (shown) startTicks = Math.round(livePosition() * 10000000);
     resumeApplied = false;
   }
   // Retry builds the stream anew, exactly like a track switch. It used to call load() on the element,
   // which cannot revive a stopped hls.js — and the error page nearly always shows on a transcode,
   // because a Direct Play failure goes to the fallback first — so Retry spun until the watchdog
-  // fired again. A stream already on the fallback stays a transcode.
+  // fired again. A stream already on the fallback stays a transcode — one that never got its answer is none.
   function retryPlayback() {
     playbackError = false;
     playbackRefusal = null;
     isBuffering = true;
     resumeFromHere();
-    setupPlayback(selectedAudioIndex, selectedSubtitleIndex, triedTranscodeFallback);
+    // What the start asked for beside the stream and never got, the server being away: the title played without its track
+    // rule, track lists, chapters and next episode (§260). The rule runs again only while nothing has played.
+    if (!mediaStreams.length) { if (!shown) _trackMemApplied = false; fetchMediaSources(); }
+    if (!introData) { segmentsChecked = false; fetchIntroTimestamps(); }
+    if (!seriesEpisodes.length) sending(fetchSeriesEpisodes);
+    setupPlayback(selectedAudioIndex, selectedSubtitleIndex, triedTranscodeFallback && playMethod === 'Transcode');
     armBufferWatchdog();
   }
 
@@ -208,12 +236,13 @@
   let controlOpener = null;        // button that opened the panel/picker → focus returns there
   let pickerMode    = $state(null);        // null | 'collection' | 'playlist' – controls <AddToPicker>
   let wasPlayingBeforePicker = false;
-  // Pause when opening the "add" dialog (otherwise it keeps playing in the background).
+  // Pause when opening the "add" dialog (otherwise it keeps playing in the background) — not in a group, where it paused
+  // the film for everybody (§260): there the bar goes meanwhile, and closing brings it back, or OK pressed a hidden button.
   function openPicker(mode) {
     const el = document.activeElement;
     if (el instanceof HTMLElement) controlOpener = el;   // focus back there later
-    wasPlayingBeforePicker = isPlaying;
-    videoElement?.pause();
+    wasPlayingBeforePicker = isPlaying && !inSyncGroup;
+    if (!inSyncGroup) videoElement?.pause();
     pickerMode = mode;
   }
   // SyncPlay modal open → pause like with the picker — but NOT during an active group sync
@@ -227,15 +256,18 @@
       wasPlayingBeforeSync = isPlaying;
       videoElement?.pause();
     } else {
-      if (wasPlayingBeforeSync) {
-        videoElement?.play().catch(() => {});
-        wasPlayingBeforeSync = false;
-      }
+      // Joined while this film was on: with another title in the group, that one is on its way here, and this one going on
+      // would become the group's (§260).
+      const goesOn = !inSyncGroup || !syncQueue || syncQueue.itemId === item.Id;
+      if (wasPlayingBeforeSync && goesOn) videoElement?.play().catch(() => {});
+      // Out of one group and into another in here: the film ran on, so no 'play' brings the new one its queue
+      else if (inSyncGroup && goesOn && isPlaying && !syncQueueSet) onLocalPlay();
+      wasPlayingBeforeSync = false;
       // Focus back into the Player + show the HUD. Without this the focus stays stuck on the
       // closed SyncPlay dialog and the Player no longer accepts inputs. Return it to the button
       // that opened the modal (same rule as the settings panel and the playlist picker), NOT to
       // the container: the container has no focus ring, so with the HUD now visible nothing would
-      // look focused and OK would do nothing — the OK shortcut only fires while the HUD is hidden.
+      // look focused.
       resetControlsTimeout();
       tick().then(() => { restoreControlFocus(); controlOpener = null; });
     }
@@ -244,6 +276,7 @@
   // ── SyncPlay engine: send local actions + apply received commands ──
   let syncReady        = false;   // send only after a real playback start (prevents sending on the resume seek/autostart)
   let syncQueueSet     = false;   // SetNewQueue for this item already sent/confirmed?
+  $effect(() => { if (!inSyncGroup) syncQueueSet = syncReady = false; });   // … to this group: the next one has not heard of it (§260)
   let syncSuppressUntil = 0;      // briefly suppress outgoing sends while a received command takes effect
   // Last applied command (dedupe). App keeps the group's LAST command around, and starting from 0 this
   // Player applied it again on mount — an Unpause at 31:00 from the previous episode started the next
@@ -254,20 +287,43 @@
   let _appliedSyncSeq  = untrack(() => {
     const c = syncCommand;
     if (!c) return 0;
+    // Joining a group that plays nothing is answered with a Stop: a title started right after stood still (§260)
+    if (c.Command === 'Stop' && (c.over || syncQueue?.itemId !== item.Id || c.PlaylistItemId !== syncQueue.playlistItemId)) return c._seq;
     const at = new Date(c.EmittedAt || c.When || 0).getTime();
     return Number.isFinite(at) && syncNow() - at < SYNC_CMD_FRESH_MS ? 0 : c._seq;
   });
-  let _expectSeekEcho  = false;   // the next 'seeked' comes from a received command → don't send it back (robust even on a slow seek)
+  let _expectSeekEcho  = false;   // the next 'seeked' comes from a received command or the start's jump → don't send it back (robust even on a slow seek)
+  let _lastSyncSeek    = '';      // the Seek applied last
+  let syncPlayTimer    = null;    // an Unpause's start still to come
+  let syncWaitTimer    = null;    // a stop of the picture that may last
   let _groupWantsPaused = false;  // the group last commanded pause → undo unwanted auto-play (transcode restart)
   let _userPlayIntent  = -Infinity;   // performance.now() of a real user play action (backstop)
   function posTicks() { return Math.round((videoElement?.currentTime || 0) * 10000000); }
+  // Where the group is in its title, in ticks: by its last command (an Unpause has run on since), else where it began.
+  function groupTicks() {
+    const c = syncCommand;
+    if (!c || c.PlaylistItemId !== syncQueue.playlistItemId) return syncQueue.positionTicks;
+    const since = c.Command === 'Unpause' ? syncNow() - new Date(c.When).getTime() : 0;
+    return (c.PositionTicks || 0) + (since > 0 ? since * 10000 : 0);
+  }
+  // The group has this title on: not stopped since, not long over.
+  function groupHasThis() {
+    return inSyncGroup && syncQueue?.itemId === item.Id && syncCommand?.Command !== 'Stop'
+        && !(item.RunTimeTicks > 0 && groupTicks() >= item.RunTimeTicks);
+  }
 
   // Send a local control event to the group (unless it currently originates from a received command).
   function syncEmit(action) {
-    if (!inSyncGroup || !syncReady) return;
-    if (performance.now() < syncSuppressUntil) return;
+    if (!inSyncGroup || !syncReady) return false;
+    if (performance.now() < syncSuppressUntil) return false;
     dlog('[SyncPlay] →', action, posTicks());
     sendSyncCommand(session.serverUrl, session.token, action, posTicks());
+    return true;
+  }
+  // To the group's place, never sent back. Before a source is up the start goes there instead (seekToResume).
+  function syncJump(pos) {
+    if (!sourceLive) { startTicks = Math.round(pos * 10000000); return; }
+    _expectSeekEcho = true; videoElement.currentTime = pos; currentTime = pos;
   }
   // The first start in a group sets the queue (the server plays for everyone); later plays = Unpause.
   async function onLocalPlay() {
@@ -283,32 +339,70 @@
     _groupWantsPaused = false;
     if (syncQueueSet) { syncEmit('Unpause'); return; }
     syncQueueSet = true;
-    if (syncQueue && syncQueue.itemId === item.Id) { syncReady = true; return; }  // the group already plays this item
-    dlog('[SyncPlay] → SetNewQueue', item.Id, posTicks());
-    await setSyncQueue(session.serverUrl, session.token, item.Id, posTicks());
+    if (groupHasThis()) { syncReady = true; return; }  // the group already plays this item
+    // 'play' comes before the metadata: the element still says 0:00, whatever the start is (§260)
+    const from = sourceLive ? posTicks() : startTicks;
+    dlog('[SyncPlay] → SetNewQueue', item.Id, from);
+    await setSyncQueue(session.serverUrl, session.token, item.Id, from);
     syncReady = true;
   }
   function onLocalPause() { syncEmit('Pause'); }
+  // This TV's own jump goes to the group as it begins (§260). Told only once the picture stood there, a paused group had
+  // answered the Buffering before it with a Pause at the OLD place, and the jump was taken back.
+  function onLocalSeeking() {
+    if (_expectSeekEcho) return;
+    if (_syncShown && syncEmit('Seek')) _syncReadySent = false;   // its Ready comes with the picture
+    else syncReportBuffering();
+  }
   function onLocalSeeked() {
-    if (_expectSeekEcho) { _expectSeekEcho = false; return; }   // echo of a received seek → don't send it back
-    syncEmit('Seek');
+    // echo of a received seek → don't send it back; nor what a new stream does before its first Ready (its jump to the start)
+    if (!_expectSeekEcho && _syncReadySent) syncEmit('Seek');
+    _expectSeekEcho = false;
+    syncPictureReady();
   }
 
   // Buffer handshake: tell the server whether we're ready. Buffering → the group waits; Ready → release.
   let _syncBuffering = false;
   let _syncReadySent = false;
+  let _syncShown     = false;   // this stream had its first Ready: a jump from here on is somebody's, not the start's
+  // Only for the title the group has on: until the queue names this one, a report would speak for the one before (§260).
   function syncReportBuffering() {
-    if (!inSyncGroup || !syncQueue?.playlistItemId || _syncBuffering) return;
+    if (!inSyncGroup || !syncQueue?.playlistItemId || syncQueue.itemId !== item.Id || _syncBuffering) return;
     _syncBuffering = true;
     dlog('[SyncPlay] → Buffering', posTicks());
-    sendSyncBuffering(session.serverUrl, session.token, posTicks(), true, syncQueue.playlistItemId);
+    sendSyncBuffering(session.serverUrl, session.token, posTicks(), !videoElement?.paused, syncQueue.playlistItemId);
   }
-  function syncReportReady() {
-    if (!inSyncGroup || !syncQueue?.playlistItemId) return;
+  // `at`: said instead of the element's own position (see the repeated Seek below)
+  function syncReportReady(at = posTicks()) {
+    clearTimeout(syncWaitTimer);
+    if (!inSyncGroup || !syncQueue?.playlistItemId || syncQueue.itemId !== item.Id) return;
     if (!_syncBuffering && _syncReadySent) return;   // nothing new since the last Ready
-    _syncBuffering = false; _syncReadySent = true;
-    dlog('[SyncPlay] → Ready', posTicks());
-    sendSyncReady(session.serverUrl, session.token, posTicks(), true, syncQueue.playlistItemId);
+    _syncBuffering = false; _syncReadySent = _syncShown = true;
+    dlog('[SyncPlay] → Ready', at, videoElement?.paused ? 'paused' : 'playing');
+    sendSyncReady(session.serverUrl, session.token, at, !videoElement?.paused, syncQueue.playlistItemId);
+  }
+  // The picture is there — also while paused, when 'playing' never comes: the group then waited for this TV until somebody
+  // pressed play a second time (§260).
+  function syncPictureReady(at) { if (videoElement?.readyState >= 3 && !videoElement.seeking) syncReportReady(at); }
+  // The picture stops while it plays. A new stream or a jump of the group's says so at once; after that the group waits
+  // only for a stop that lasts, as with Jellyfin's web client: a start that stutters must not set off the next wait.
+  function syncPictureWaits() {
+    if (!_syncReadySent) { syncReportBuffering(); return; }
+    clearTimeout(syncWaitTimer);
+    syncWaitTimer = setTimeout(() => { if (videoElement?.readyState < 3 && !videoElement.paused) syncReportBuffering(); }, 1000);
+  }
+
+  // The group begins this title while it is open here: a member started it again, play after a stop, or the answer to this
+  // TV's own SetNewQueue (it stands there already). Go to that start and report Ready for the new entry (§260).
+  let _syncEntry = untrack(() => syncQueue);
+  $effect(() => { if (syncQueue !== _syncEntry) { _syncEntry = syncQueue; untrack(onSyncQueue); } });
+  function onSyncQueue() {
+    if (!syncQueue?.starts || syncQueue.itemId !== item.Id || !videoElement) return;
+    clearTimeout(syncPlayTimer);
+    _syncReadySent = false;
+    const at = syncQueue.positionTicks / 10000000;
+    if (Math.abs((sourceLive ? videoElement.currentTime : startTicks / 10000000) - at) > 0.5) syncJump(at);   // its 'seeked' reports
+    else syncPictureReady();
   }
 
   // The group jumped INTO an intro or recap: someone chose to watch it. This TV's auto-skip must not
@@ -325,6 +419,8 @@
     if (!cmd || cmd._seq === _appliedSyncSeq || !videoElement) return;
     _appliedSyncSeq = cmd._seq;
     const command = cmd.Command;
+    // Meant for another title: the one before, while this one is still on its way to the group (§260)
+    if (command !== 'Stop' && (syncQueue?.itemId !== item.Id || (cmd.PlaylistItemId && cmd.PlaylistItemId !== syncQueue.playlistItemId))) return;
     const pos   = (cmd.PositionTicks || 0) / 10000000;
     // A malformed/absent When from the server yields NaN, which would poison delay AND
     // syncSuppressUntil (performance.now() < NaN is always false → the echo-suppression window silently
@@ -340,17 +436,30 @@
     const delay = Math.max(0, when - syncNow());
     syncSuppressUntil = performance.now() + delay + 600;   // a local window: performance.now(), which no clock change moves (§245)
     dlog('[SyncPlay] ← apply', command, 'pos', Math.round(pos), 'in', delay, 'ms');
+    clearTimeout(syncPlayTimer);   // a start still to come gives way to the newer command
+    const here = sourceLive ? videoElement.currentTime : startTicks / 10000000;
     if (command === 'Seek') {
-      groupSeekedTo(pos);
-      _expectSeekEcho = true; videoElement.currentTime = pos; currentTime = pos;
+      // Everybody owes a Ready now. The very same Seek again means "not close enough" (the server allows 0.5 s): where the
+      // file lets the player get no closer, say the group's place, or the two would go on correcting each other.
+      const seek = `${cmd.When} ${cmd.PositionTicks}`, again = seek === _lastSyncSeek;
+      _lastSyncSeek = seek; _syncReadySent = false;
+      if (Math.abs(here - pos) > (again ? 3 : 0.3)) { groupSeekedTo(pos); syncJump(pos); }   // its 'seeked' reports
+      else syncPictureReady(again ? cmd.PositionTicks : undefined);
     } else if (command === 'Pause') {
       _groupWantsPaused = true;
-      if (Math.abs(videoElement.currentTime - pos) > 1) { groupSeekedTo(pos); _expectSeekEcho = true; videoElement.currentTime = pos; currentTime = pos; }
+      if (Math.abs(here - pos) > 1) { groupSeekedTo(pos); syncJump(pos); }
       videoElement.pause();
     } else if (command === 'Unpause') {
       _groupWantsPaused = false;
-      if (Math.abs(videoElement.currentTime - pos) > 1) { groupSeekedTo(pos); _expectSeekEcho = true; videoElement.currentTime = pos; }
-      setTimeout(() => videoElement?.play().catch(() => {}), delay);
+      // Everybody plays from `pos` at When (§260); one that comes late: from where the group is by now. Up to a second off,
+      // this TV stands until the group passes its place, or starts that much sooner — a jump would cost it the start.
+      const to = pos + Math.max(0, syncNow() - when) / 1000;
+      let wait = delay;
+      if (Math.abs(here - to) > 1) { groupSeekedTo(to); syncJump(to); }
+      else wait = Math.max(0, delay + (here - to) * 1000);
+      if (wait > 200) videoElement.pause();
+      syncSuppressUntil = performance.now() + wait + 600;
+      syncPlayTimer = setTimeout(() => videoElement?.play().catch(() => {}), wait);
     } else if (command === 'Stop') {
       _groupWantsPaused = true;
       videoElement.pause();
@@ -371,9 +480,10 @@
     else if (cmd === 'unpause') videoElement?.play().catch(() => {});
     else if (cmd === 'playpause') togglePlay();
     else if (cmd === 'stop') { videoElement?.pause(); onExit?.(); }
-    else if (cmd === 'seek' && videoElement) {
+    else if ((cmd === 'seek' || cmd === 'playfrom') && videoElement) {   // playfrom = "play on this device" for this very title (App, §260)
       const t = Math.max(0, (c.seekTicks || 0) / 10000000);
-      videoElement.currentTime = t; currentTime = t;
+      if (!sourceLive) startTicks = Math.max(1, c.seekTicks || 0);   // still loading: it starts there (seekToResume; at 0 that does nothing)
+      else { videoElement.currentTime = t; currentTime = t; if (cmd === 'playfrom' && !isPlaying) togglePlay(); }
     }
     // Same path as the HUD's own jump buttons: the profile's step, the preview, presses in quick
     // succession adding up to one jump.
@@ -389,7 +499,9 @@
   // Playback
   let progressTimer;
   // A started title begins 10 s before the point where it was left (setting, §205)
-  let startTicks    = untrack(() => Math.max(0, (item.UserData?.PlaybackPositionTicks || 0) - (playbackPrefs.resumeRewind ? 10 * 10000000 : 0)));
+  // — but a title the group has on begins where the group is (§260): this profile's own point pulled everybody there.
+  const resumeTicks = (it) => Math.max(0, (it.UserData?.PlaybackPositionTicks || 0) - (playbackPrefs.resumeRewind ? 10 * 10000000 : 0));
+  let startTicks    = untrack(() => (groupHasThis() ? groupTicks() : resumeTicks(item)));
 
   // The media element is NOT a reliable source of the position once its source has been detached.
   // hls.destroy() runs `media.removeAttribute('src')` followed by `media.load()` (verified in the
@@ -404,13 +516,19 @@
   // which of the two to trust. sourceLive is false from just before every teardown until the next
   // source has announced its metadata.
   // Seeded with the resume point, not 0: until the first loadedmetadata there is no live position,
-  // and the 'play' event (attachSource calls play() before the metadata) flushes a Progress report
+  // and the 'play' event (attachSource calls play() before the metadata) flushed a Progress report
   // right then. With 0 that report wiped the server's resume point on every resumed start, and Back
-  // during the spinner sent Stopped at 0 — the title lost its place and left Continue watching.
+  // during the spinner sent Stopped at 0 — the title lost its place and left Continue watching (`shown` below
+  // holds both back now, §260).
   // The point that was LEFT, not startTicks: that one starts 10 s earlier, and every start given up during the spinner
   // moved the resume point back by them (§207).
   let lastPosition = untrack(() => item.UserData?.PlaybackPositionTicks || 0) / 10000000;   // seconds
   let sourceLive   = false;
+  // A start says nothing to the server before its film is there, i.e. before the first metadata (§260): "from the beginning",
+  // a phone's start or an old card given up in the spinner put the resume point back with not a second seen, and a film the
+  // server refused stood there as playing. Until then no Playing and no Progress, and a Stopped says Failed: the server ends
+  // the session and its transcode and leaves the title's marks alone.
+  let shown = false;
 
   // Moving on FROM the outro means the episode is finished — even though the player deliberately
   // leaves before the picture ends: the countdown switches about 20 s after the credits start, and
@@ -429,7 +547,7 @@
   function runtimeSeconds() {
     const d = videoElement?.duration;
     if (Number.isFinite(d) && d > 0) return d;
-    const ticks = item?.RunTimeTicks || 0;          // the element may already be emptied
+    const ticks = (gone ?? item)?.RunTimeTicks || 0;          // the element may already be emptied
     return ticks > 0 ? ticks / 10000000 : 0;
   }
   // Where playback stands, in seconds: the element while a source is live, otherwise the last
@@ -450,6 +568,9 @@
   let playMethod    = $state('DirectPlay');         // DirectPlay | DirectStream | Transcode
   let sendTargets   = $state({ video: null, audio: null });   // what a transcode sends instead (info overlay, §192)
   let triedTranscodeFallback = false;       // one-time auto fallback when Direct Play fails on the device
+  let pictureAnew   = false;                // the TV cannot decode the file's picture: no Direct Play, no copy of it
+  let ownPicture    = 0;                    // seconds the file's own picture has played in this Player, direct or copied
+  let netRetryAt    = -Infinity;            // where the connection last broke off (s), see onVideoError
   let hls           = null;                 // hls.js instance (only for transcode/HLS)
 
   // After 'loadedmetadata', jump to the resume position (the file is seekable then). A transcode already STARTS there
@@ -459,7 +580,8 @@
     if (!resumeApplied && startTicks > 0 && videoElement) {
       resumeApplied = true;
       const at = startTicks / 10000000;
-      if (Math.abs(videoElement.currentTime - at) > 0.5) videoElement.currentTime = at;
+      currentTime = at;   // as seekTo(): until the jump is done a recap from 0:00 was still "now", and OK on its prompt lost the place (§260)
+      if (Math.abs(videoElement.currentTime - at) > 0.5) { _expectSeekEcho = true; videoElement.currentTime = at; }
     }
   }
 
@@ -561,7 +683,16 @@
   // fetched once.
   async function sourceForPick() {
     let sources = item?.MediaSources;
-    if (!sources?.length && item?.Id) sources = (await fetchFullItem())?.MediaSources;
+    if (!sources?.length && item?.Id) {
+      const full = await fetchFullItem();
+      sources = full?.MediaSources;
+      // A card is as old as its list: watched further on the phone since, the title started at the card's place and this
+      // player's reports put the server back to it. The answer just came with the place it knows now (§260).
+      if (pickTracks === 'card' && full?.UserData) {
+        lastPosition = (full.UserData.PlaybackPositionTicks || 0) / 10000000;
+        if (!groupHasThis()) startTicks = resumeTicks(full);   // a group's title begins where the group is, set at the start
+      }
+    }
     if (!sources?.length) return null;
     return (mediaSourceId && sources.find(s => s.Id === mediaSourceId)) || sources[0];
   }
@@ -630,7 +761,10 @@
     const msId  = (srcId && tp[srcId]) ? srcId : Object.keys(tp)[0];
     const byWidth = msId && tp[msId];
     if (!byWidth) return;
-    const w = Object.keys(byWidth).map(Number).filter(n => !isNaN(n)).sort((a, b) => b - a)[0]; // largest width
+    // The largest up to a fifth of the screen, else the smallest there is: they are drawn at their own size, and a
+    // server may keep a second set of 960 px beside Jellyfin's 320 (§260).
+    const widths = Object.keys(byWidth).map(Number).filter(n => !isNaN(n)).sort((a, b) => a - b);
+    const w = widths.findLast(n => n <= 384) ?? widths[0];
     if (!w || !byWidth[String(w)]) return;
     trickplayInfo = { width: w, ...byWidth[String(w)] };
     trickplayMsId = msId;
@@ -721,6 +855,9 @@
           audioIndex    = t.audio;    selectedAudioIndex    = t.audio;
           subtitleIndex = t.subtitle; selectedSubtitleIndex = t.subtitle;
           if (src.MediaStreams?.length) { titleStreams = src.MediaStreams; titleContainer = src.Container || titleContainer; }
+          // Named from here on, as a start from the title page does: the server reads the track indexes only for the
+          // version the request names, and decided by its own default track (§260).
+          mediaSourceId = src.Id;
           picked = true;
           dlog('[tracks] picked', { audio: t.audio, subtitle: t.subtitle, audioPref: playbackPrefs.audioLanguage,
                subtitlePref: playbackPrefs.subtitleLanguage, smart: !!playbackPrefs.subtitleSmart, serverDefault: src.DefaultAudioStreamIndex });
@@ -735,7 +872,7 @@
       // keeps _trackMemApplied set, so it never overrides the user's own choice.
       if (!_trackMemApplied) {
         _trackMemApplied = true;
-        if (!picked && item?.SeriesId && titleStreams.length) {
+        if (pickTracks && !picked && item?.SeriesId && titleStreams.length) {   // the title page's choice stands (§260)
           if (playbackPrefs.rememberAudioTrack) {
             const a = matchRememberedAudioIndex(titleStreams, item.SeriesId);
             if (a != null) { audioIndex = a; selectedAudioIndex = a; }
@@ -749,8 +886,8 @@
       // What to ask the server for — the rule Details' media info shows in advance (playback.js): a track
       // other than the file's default that the TV cannot switch itself, or a burned-in subtitle, turns Direct Play
       // off. External text subtitles (VTT overlay) and PGS/VobSub drawn by libbitsub keep it, and switch softly.
-      const plan = playbackPlan(titleStreams, audioIndex, subtitleIndex, playbackPrefs, forceTranscode,
-                                { container: titleContainer, tv: tvSwitchesAudio && !tvAudioFailed });
+      const plan = playbackPlan(titleStreams, audioIndex, subtitleIndex, playbackPrefs, forceTranscode || pictureAnew,
+                                { container: titleContainer, tv: tvSwitchesAudio && !tvAudioFailed, copyPicture: !pictureAnew });
       const { enableDirectPlay, enableDirectStream, allowAudioStreamCopy } = plan;   // for the log
       dlog('[OcenFin] setupPlayback →', { item: item?.Name, audioIndex, subtitleIndex, enableDirectPlay, enableDirectStream, allowAudioStreamCopy, tvAudio: plan.tvAudio, forceTranscode });
       if (mySetup !== setupToken) return;   // a newer setup started while we fetched the streams
@@ -778,9 +915,13 @@
         console.warn('[OcenFin] Transcode —', (Array.isArray(reasons) && reasons.length) ? reasons.join(', ') : 'reason not reported');
       }
       await attachSource(resolved.url, resolved.isHls);
-      applySubtitleOverlay(subtitleIndex, ms);
+      if (mySetup !== setupToken) return;
+      applySubtitleOverlay(selectedSubtitleIndex, ms);   // not the one asked with: another may have been chosen since (§260)
     } catch (e) {
       if (mySetup !== setupToken) return;
+      // After a track switch the old stream still plays, and went on with its sound behind the error page (§260). The
+      // pause is this TV's alone, not the group's.
+      if (e?.name === 'TimeoutError' || e?.code) { syncSuppressUntil = performance.now() + 600; videoElement?.pause(); }
       // No answer at all (utils.js' time bound, §157): the stream would wait on the same silent server, and a <video>
       // has no bound of its own — the spinner stayed for good. Say so, with Retry.
       if (e?.name === 'TimeoutError') { isBuffering = false; playbackError = true; return; }
@@ -796,8 +937,14 @@
       playMethod = 'DirectPlay'; sendTargets = { video: null, audio: null };
       hdrOn = hdrPicture({ MediaStreams: chosenVersionStreams(item?.MediaSources) || item?.MediaStreams }, 'DirectPlay');
       const url = `${session.serverUrl}/Videos/${item.Id}/stream?static=true&ApiKey=${session.token}` +
+                  (mediaSourceId ? `&mediaSourceId=${mediaSourceId}` : '') +   // the version chosen, not the item's own (§260)
                   (audioIndex !== -1 ? `&AudioStreamIndex=${audioIndex}` : '');
       await attachSource(url, false);
+      // The chosen subtitle too, from the title's own list — a PGS or VobSub one stays away, its address comes with the
+      // answer that failed. currentMediaSource stays unset: choosing a track then asks the server again (§260).
+      const of = (list) => list?.find(s => s.Id === mediaSourceId) || list?.[0];
+      const source = of(item?.MediaSources) || of((await fetchFullItem())?.MediaSources);
+      if (mySetup === setupToken) applySubtitleOverlay(selectedSubtitleIndex, source);
     }
   }
 
@@ -806,6 +953,7 @@
     if (!videoElement) return;
     isBuffering = true;
     playbackError = false;
+    _syncReadySent = _syncShown = _expectSeekEcho = false;   // a new stream: the group hears of it once its picture is there
 
     const nativeHls = videoElement.canPlayType('application/vnd.apple.mpegurl');
     // A transcode STARTS where playback resumes (§191). From 0 the player asked for the first segment, and the jump at
@@ -817,11 +965,13 @@
     const startAt = isHls && !resumeApplied && startTicks > 0 ? startTicks / 10000000 : -1;
     if (isHls) dlog('[OcenFin] HLS via', nativeHls ? 'the TV\'s player' : 'hls.js', startAt > 0 ? `from ${Math.round(startAt)} s` : 'from the start');
     if (isHls && !nativeHls) {
+      const mySetup = setupToken;
       try {
         const Hls = (await import('hls.js')).default;
+        if (mySetup !== setupToken) return;   // left, or set up anew, while the file loaded (§260)
         if (Hls.isSupported()) {
           // More look-ahead buffer (60 s, up to 120 s on a free network) → more robust against dropouts on
-          // a slow network/server. Keep backBufferLength small (save memory on the TV).
+          // a slow network/server. Keep backBufferLength small.
           hls = new Hls({ maxBufferLength: 60, maxMaxBufferLength: 120, enableWorker: true, backBufferLength: 30, startPosition: startAt });
           hls.loadSource(url);
           hls.attachMedia(videoElement);
@@ -876,7 +1026,7 @@
   }
   // In the app's language: "+0,5 s" in German, "+0.5 s" in English (it used to force the comma).
   function formatOffset(s) {
-    return s.toLocaleString(i18n.lang || 'en', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }) + ' s';
+    return i18n.t.secs.replace('{n}', s.toLocaleString(i18n.lang || 'en', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }));
   }
   let subtitleFetchToken = 0;      // ignores responses from a superseded switch
   let graphicRenderer = $state(null);      // libbitsub instance for the currently visible graphic-subtitle overlay
@@ -887,6 +1037,7 @@
   // Render ASS/SSA in their original look (libass)? Off → plain text overlay, both Direct Play.
   let assRenderer = null;           // JASSUB instance — see applyAssSubtitle
   let assSourceId = null;           // the media source it was built for: its attachments are the fonts
+  let assTrack    = -1;             // the track it draws
   let assActive   = $state(false);  // ASS overlay live → the offset control applies
   let clientAssRender = $derived(playbackPrefs.assRendering && !playbackPrefs.burnSubtitles);
 
@@ -922,7 +1073,7 @@
     if (stream && clientGraphicRender && (isPgs || isVob)) {
       disposeAss();
       subtitleCues = [];                    // no VTT overlay alongside
-      applyGraphicSubtitle(stream, ms);     // soft switch without a gap (see below)
+      applyGraphicSubtitle(stream);         // the old renderer out first, then the new one
     } else if (stream && isAss && clientAssRender && (stream.DeliveryMethod || '').toLowerCase() !== 'encode') {
       disposeGraphic();
       subtitleCues = [];                    // libass renders itself → no VTT overlay alongside
@@ -949,6 +1100,9 @@
   async function applyAssSubtitle(stream, ms) {
     if (!videoElement) return;
     const myToken = ++subtitleFetchToken;   // same guard as the VTT path — see the checks below
+    // Not fetched: the track before it went on drawing under this one's name (§260). The same track, set up again after
+    // an audio switch, stays.
+    const notFetched = () => { if (myToken === subtitleFetchToken && assTrack !== stream.Index) disposeAss(); };
     let content;
     try {
       // Prefetched while the menu entry was focused → use those bytes instead of fetching again.
@@ -959,10 +1113,10 @@
         // The ApiKey is in the URL → a simple GET, no preflight. No time bound: the server may extract the track
         // from a large file first (utils.js, §157).
         const res = await fetch(url, { timeout: 0 });
-        if (!res.ok) { console.warn('[OcenFin] ASS fetch failed:', res.status); return; }
+        if (!res.ok) { console.warn('[OcenFin] ASS fetch failed:', res.status); notFetched(); return; }
         content = await res.text();
       }
-    } catch (e) { console.warn('[OcenFin] ASS fetch error:', e?.message); return; }
+    } catch (e) { console.warn('[OcenFin] ASS fetch error:', e?.message); notFetched(); return; }
     // Superseded by a newer switch while we were awaiting? Then stop here. Without this a slow
     // response would set its track AFTER the newer one and win: switching ASS → PGS would end up
     // showing both renderers at once, and ASS → off would bring the subtitle back.
@@ -985,6 +1139,7 @@
         const inst = assRenderer;
         await inst.ready;
         await inst.renderer.setTrack(content);
+        if (assRenderer === inst) assTrack = stream.Index;
         if (assRenderer !== inst || myToken !== subtitleFetchToken) return;
         inst.timeOffset = -subtitleOffset;   // the offset belongs to the track: applySubtitleOverlay reset it
         if (videoElement.paused) inst.resize(true).catch(() => {});
@@ -1040,6 +1195,7 @@
         debug,                      // frame numbers for the log line below, only with the debug switch on
       });
       assSourceId = ms.Id;
+      assTrack = stream.Index;
       if (debug) {
         // One line per 5 s: how long after the request a frame is ready (worker time + round trip).
         let windowStart = performance.now(), n = 0, sum = 0, max = 0, droppedAt = 0;
@@ -1104,7 +1260,7 @@
     rvfcPatched = true;
     dlog('[OcenFin] requestVideoFrameCallback replaced by rAF polyfill (webOS)');
   }
-  function applyGraphicSubtitle(stream, ms) {
+  function applyGraphicSubtitle(stream) {
     if (!videoElement) return;
     const url = graphicSubtitleUrl({ serverUrl: session.serverUrl, stream, token: session.token });
     if (!url) { disposeGraphic(); dlog('[OcenFin] image subtitle not available (no DeliveryUrl from the server):', stream.Index); return; }
@@ -1307,12 +1463,14 @@
   let recapSegment = $state(null);
   let segmentsChecked = $state(false);     // media segments queried → chapter fallback may kick in
   let chapterFallbackDone = false;
-  let showSkipIntro = $derived(introData?.Introduction?.Valid
+  // Neither before the length is known (as nearEnd below): until then the position is 0, and a title resumed at 1:00 asked
+  // to skip a recap from 0:00 over its spinner (§260).
+  let showSkipIntro = $derived(duration > 0 && introData?.Introduction?.Valid
     && currentTime >= (introData.Introduction.ShowSkipPromptAt ?? 0)
     && currentTime <= (introData.Introduction.HideSkipPromptAt ?? 0));
 
   // `<` rather than `<=`: after the skip the position sits exactly on the end, and the button must go.
-  let showSkipRecap = $derived(!!recapSegment && currentTime >= recapSegment.start && currentTime < recapSegment.end);
+  let showSkipRecap = $derived(duration > 0 && !!recapSegment && currentTime >= recapSegment.start && currentTime < recapSegment.end);
   // ONE skip button for both: a recap usually runs straight into the intro, and one button that just
   // changes its label keeps the focus where it is instead of dropping and re-grabbing it.
   let skipSegment = $derived(showSkipRecap ? 'recap' : showSkipIntro ? 'intro' : null);
@@ -1331,7 +1489,7 @@
     if (seg !== skipRound || t < untrack(() => skipFrom)) { skipRound = seg; skipFrom = t; }
   });
   let skipPrompting = $derived(!!skipSegment && currentTime < skipFrom + SKIP_PROMPT_FOR);
-  let activeSkip = $derived(!showEpisodes && (skipPrompting || showControls) ? skipSegment : null);
+  let activeSkip = $derived(!showEpisodes && !showSettings && (skipPrompting || showControls) ? skipSegment : null);
   // Focus only when it ASKS — brought back by the HUD it waits to be chosen. Read untracked: an attachment re-runs on
   // what it reads, and re-running it would focus again (CLAUDE.md, {@attach}).
   function focusSkipPrompt(node) { if (untrack(() => skipPrompting)) node.focus(); }
@@ -1357,7 +1515,7 @@
   let countdownTimer    = null;
   let countdownEndTime  = 0;   // countdown target in VIDEO seconds (not wall clock — must pause with the video)
   let lastRemaining     = 0;   // previous tick's remaining, to tell normal decay from a seek
-  let countdownDismissed = false; // per episode: don't restart after a cancel
+  let countdownDismissed = false; // per episode: don't restart after a cancel, of the countdown or of the earlier card (§260)
   let outroDismissed = $state(false); // manual outro prompt for THIS episode dismissed → stay put
   const COUNTDOWN_FROM  = 20;
   const OUTRO_FALLBACK  = 45;     // without chapter/segment data: show the "next episode" card in the last X s
@@ -1380,15 +1538,25 @@
     showSkipCredits || (duration - currentTime) <= OUTRO_FALLBACK
   ));
   // Exactly then ONE outro decision prompt is visible (timer OR manual) → trap focus there.
-  let outroPromptShowing = $derived(!showStillWatching && !showEpisodes && !!upNext && (nextCountdown !== null || (outroPromptActive && !outroDismissed)));
+  // Not over an open panel: the prompts, the countdown and an automatic next title wait until it closes — over the track
+  // panel too (§260): the card took the focus out of it, and the OK meant for a track played the next episode.
+  let outroPromptShowing = $derived(!showStillWatching && !showEpisodes && !showSettings && !!upNext && (nextCountdown !== null || (outroPromptActive && !outroDismissed)));
   // An interactive overlay is open → OK should trigger its focused button, not pause. A dismissed prompt is none: the
   // credits kept OK, ▲ and ▼ dead until their end (§207). Nor is the skip prompt the HUD brought back (§230): it is one
   // of the HUD's buttons then, and keys keep the HUD up as on any other.
   let overlayActive = $derived(skipPrompting || showStillWatching || outroPromptShowing);
+  // Focus on a prompt's button — not on the bar, a panel in it, or the Player itself.
+  function onPrompt() {
+    const a = document.activeElement;
+    return a !== playerContainer && !!playerContainer?.contains(a) && !a.closest('.hud-shade');
+  }
+  // OK is the prompt's only while it holds the focus: a jump back inside an intro makes it ask again beside the bar's
+  // focused button, and with the bar gone OK pressed that button unseen instead of pausing (§260).
+  const overlayHasOk = () => overlayActive && onPrompt();
   // !showStillWatching is essential: when the countdown expires it sets nextCountdown back to null,
   // which would re-trigger this effect and restart the countdown behind the open prompt.
   $effect(() => { if (playbackPrefs.autoPlayNext && !stopAfterThis && nextEpisode && !playbackPrefs.autoSkipCredits
-         && nearEnd && nextCountdown === null && !countdownDismissed && !showStillWatching && !showEpisodes) {
+         && nearEnd && nextCountdown === null && !countdownDismissed && !showStillWatching && !showEpisodes && !showSettings) {
     startCountdown();
   } });
   // Seeking out of the end region has to cancel a running countdown. The countdown is imperative
@@ -1407,7 +1575,8 @@
     if (!nextEpisode?.Id) return;
     const plan = playbackPlan(currentMediaSource?.MediaStreams || mediaStreams, selectedAudioIndex, selectedSubtitleIndex,
                               playbackPrefs, false, { container: currentMediaSource?.Container });
-    prefetchPlaybackInfo(startParams({ userId: selectedUser.Id, itemId: nextEpisode.Id, audio: selectedAudioIndex, subtitle: selectedSubtitleIndex, plan }));
+    // The next start names its version (§260): the first one, which is the episode's own and has its id
+    prefetchPlaybackInfo(startParams({ userId: selectedUser.Id, itemId: nextEpisode.Id, audio: selectedAudioIndex, subtitle: selectedSubtitleIndex, mediaSourceId: nextEpisode.Id, plan }));
   }
 
   function startCountdown() {
@@ -1423,11 +1592,11 @@
     // Count in VIDEO time, not wall clock: pausing has to hold the countdown, and seeking has to
     // shorten it. Note the span can be shorter than the remaining video — with real credits data the
     // countdown deliberately expires before the picture ends, which is what skips the credits.
-    countdownEndTime = (videoElement?.currentTime ?? currentTime) + span;
+    countdownEndTime = livePosition() + span;
     // 250 ms is enough now: the text only changes once a second, and the bar is no longer stepped
     // here at all. Four wakeups a second instead of ten, in the busiest moment the player has.
     countdownTimer = setInterval(() => {
-      const cur = videoElement?.currentTime ?? 0;
+      const cur = livePosition();   // not the element's own: 0 while a track switch rebuilds the stream, and back at its place the count was over (§260)
       let remaining = countdownEndTime - cur;
       // Seeking backwards but staying inside the end region: re-anchor instead of counting up.
       if (remaining > span) { countdownEndTime = cur + span; remaining = span; }
@@ -1461,8 +1630,9 @@
     resetControlsTimeout();
   }
   function onVideoEnded() {
-    // The episode list is open: stay on the last frame — closing it comes back here (closeEpisodes).
-    if (showEpisodes) return;
+    if (gone) return;   // left already: the film ends inside the player's fade
+    // The episode list or the track panel is open: stay on the last frame — closing it comes back here (restoreControlFocus).
+    if (showEpisodes || showSettings) return;
     // "Only this episode": at the end do NOT advance, but close the Player
     // (back to the just-watched episode) — the actual sleep behavior.
     if (stopAfterThis) { onExit?.(); return; }
@@ -1511,7 +1681,7 @@
     recapAutoSkipped = true;
     skipRecap();
   } });
-  $effect(() => { if (playbackPrefs.autoSkipCredits && !stopAfterThis && showSkipCredits && !creditsAutoSkipped && nextEpisode && !showStillWatching && !showEpisodes) {
+  $effect(() => { if (playbackPrefs.autoSkipCredits && !stopAfterThis && showSkipCredits && !creditsAutoSkipped && !countdownDismissed && nextEpisode && !showStillWatching && !showEpisodes && !showSettings) {
     creditsAutoSkipped = true;
     prefetchNextEpisode();   // this path bypasses the countdown → the fetch runs parallel to the Player remount
     goToNextEpisode();
@@ -1520,6 +1690,7 @@
   // Series episodes (all seasons) for reliable next/prev navigation across season boundaries
   let seriesEpisodes = $state([]);
   let episodeIndex   = $state(-1);
+  holdsTitles(() => [seriesEpisodes]);   // where a title was left: "previous" goes on there (marks.js, §260)
   // "Play all" queue (from App): when active it replaces the series sequence as the source for
   // next/prev. The ENTIRE advancing machinery (outro prompt, countdown, auto-play,
   // onVideoEnded, nexttrack remote, buttons) hangs on these two derivations and
@@ -1550,7 +1721,7 @@
       if (!r.ok || destroyed) return;
       const cols = ((await r.json()).Items || []).filter(c => c.Type === 'BoxSet').slice(0, 4);
       const lists = await Promise.all(cols.map(c =>
-        fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${c.Id}&ImageTypeLimit=1&Limit=100&EnableTotalRecordCount=false`,
+        fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${c.Id}&ImageTypeLimit=1&Limit=${LIST_MAX}&EnableTotalRecordCount=false`,
               { headers: authHeaders() })
           .then(res => res.ok ? res.json() : null).then(d => d?.Items || []).catch(() => [])));
       if (destroyed) return;
@@ -1655,7 +1826,9 @@
 
     fetchMediaSources();
     fetchIntroTimestamps();
-    fetchSeriesEpisodes();   // next/prev + auto-play + position display (across all seasons)
+    // next/prev + auto-play + position display (across all seasons). sending(): the marks of the title just left are asked
+    // for once this list is there — the server may have read it before it stored where that title was left (§260).
+    sending(fetchSeriesEpisodes);
 
     // Interaction tracking for "still watching?": every deliberate input marks the user as awake.
     window.addEventListener('keydown', markInteraction);
@@ -1669,24 +1842,33 @@
     // Resume (startTicks) happens client-side after 'loadedmetadata' (seekToResume).
     await setupPlayback(selectedAudioIndex, selectedSubtitleIndex);
     // Gone meanwhile (Back during the spinner, zapping to the next episode): onDestroy has already
-    // run, so going on would report Playing AFTER Stopped — a ghost "now playing" on the server — and
-    // start two intervals nothing ever clears, each holding this dead instance for days.
-    if (destroyed || left) return;
-
-    await reportPlaybackStart();
+    // run, so going on would start two intervals nothing ever clears, each holding this dead instance for days.
     if (destroyed || left) return;
     progressTimer = setInterval(reportPlaybackProgress, 10000);
     updateClock();
     clockTimer = setInterval(updateClock, 15000);
   });
 
+  // Where the title is being left, for the title page App brings up now: what the Stopped report is about to tell the server, read
+  // by its default rule — watched from 90 % of the runtime on, no place to resume at below 5 % (§260).
+  export function leftAt() {
+    if (!shown) return null;   // no place reached: the server keeps the one it has
+    const ticks = positionTicks(), runtime = item.RunTimeTicks || runtimeSeconds() * 10000000;
+    const part = runtime > 0 ? ticks / runtime : 0.5;
+    return { id: item.Id, marks: part >= 0.9 ? { Played: true, PlaybackPositionTicks: 0 } : { PlaybackPositionTicks: part < 0.05 ? 0 : ticks } };
+  }
   // App, as the player starts to fade out: the report goes out NOW, not with the teardown 150 ms later — the title page is
   // up already and shows the state the server has (§256). Direct Play only: a transcode is ended by this report, and
   // the player would still be asking for its segments while it fades. Nothing is reported after it.
   let left = false;
+  // The title it leaves with: while the player fades App puts the title page's own title into `item`, and a transcode's
+  // report, sent with the teardown after the fade, named that one (§260).
+  let gone = null;
   export function leaving() {
+    gone ??= item;
     if (left || destroyed || hls || playMethod !== 'DirectPlay') return;
     left = true;
+    setupToken++;   // a PlaybackInfo still out attaches nothing any more — its transcode would have had no Stopped (§260)
     if (progressTimer) clearInterval(progressTimer);
     reportPlaybackStopped(true);
   }
@@ -1707,6 +1889,7 @@
     if (infoInterval)    clearInterval(infoInterval);
     if (tvAudioTimer)    clearTimeout(tvAudioTimer);
     if (tvAudioNudge)    clearTimeout(tvAudioNudge);
+    clearTimeout(syncPlayTimer); clearTimeout(syncWaitTimer);
     if (trackNoteTimer)  clearTimeout(trackNoteTimer);
     clearSpinner();
     clearBufferWatchdog();
@@ -1716,6 +1899,9 @@
     disposeGraphic();
     disposeAss();
     if (!left) reportPlaybackStopped(true);
+    // Out of the page a transcode in the browser's own HLS player asked for one segment more after the report, and kept
+    // its buffer (§260). Last: the report reads the element's duration.
+    try { videoElement?.removeAttribute('src'); videoElement?.load(); } catch { /* webOS can throw on an empty load */ }
   });
 
   // ============================================================
@@ -1846,12 +2032,13 @@
 
   // The body of the server's playback session reports — start, progress, stop (§243: written out four times). Each
   // fetch keeps its address and method, which the request audit reads (.claude/api-audit).
-  const sessionBody = (fields) => JSON.stringify({ ItemId: item.Id, ...fields, PlaySessionId: playSessionId });
+  // CanSeek in the first two: left out it counts as false, and an app controlling this TV reads it (§260).
+  const sessionBody = (fields) => JSON.stringify({ ItemId: (gone ?? item).Id, ...fields, PlaySessionId: playSessionId });
 
   async function reportPlaybackStart() {
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing`, { method: 'POST', headers: authHeaders(),
-        body: sessionBody({ PositionTicks: startTicks, IsPaused: false, PlayMethod: playMethod }) });
+        body: sessionBody({ CanSeek: true, PositionTicks: startTicks, IsPaused: !isPlaying, PlayMethod: playMethod }) });
     } catch { }
   }
 
@@ -1859,11 +2046,11 @@
   // HTTP/1.1's six connections — the ones the stream's segments and the subtitles need.
   let progressOut = false;
   async function reportPlaybackProgress() {
-    if (!isPlaying || !videoElement || progressOut || left) return;
+    if (!isPlaying || !videoElement || progressOut || left || !shown) return;
     progressOut = true;
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing/Progress`, { method: 'POST', headers: authHeaders(),
-        body: sessionBody({ PositionTicks: positionTicks(), IsPaused: false, PlayMethod: playMethod }) });
+        body: sessionBody({ CanSeek: true, PositionTicks: positionTicks(), IsPaused: false, PlayMethod: playMethod }) });
     } catch { }
     finally { progressOut = false; }
   }
@@ -1872,11 +2059,11 @@
   // been emptied, and bailing out on it would mean never telling the server where we stopped.
   async function reportPlaybackStopped(keepalive = false) {
     if (!playSessionId) return;
-    const it = item;   // read now: the player is on its way out, and `item` can be the next title once the report is answered
+    const it = gone ?? item;   // read now: the player is on its way out, and `item` can be the next title once the report is answered
     const ticks = positionTicks(), runtime = runtimeSeconds();
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing/Stopped`, { method: 'POST', headers: authHeaders(), keepalive,
-        body: sessionBody({ PositionTicks: ticks }) });
+        body: sessionBody({ PositionTicks: ticks, Failed: !shown }) });
     } catch { }
     onStopped?.(it);
     // The server's own rule for "watched" (90 % by default; the outro reports the end) — App asks the server whether it
@@ -1888,17 +2075,19 @@
   // teardown and keeps the auth header. For visibilitychange→hidden and playback errors,
   // so the position is never lost (without ending the session — hence Progress, not Stopped).
   function flushProgress() {
-    if (!playSessionId || left) return;
+    if (!playSessionId || left || !shown) return;
     try {
       fetch(`${session.serverUrl}/Sessions/Playing/Progress`, { method: 'POST', headers: authHeaders(), keepalive: true,
-        body: sessionBody({ PositionTicks: positionTicks(), IsPaused: !isPlaying, PlayMethod: playMethod }) }).catch(() => {});
+        body: sessionBody({ CanSeek: true, PositionTicks: positionTicks(), IsPaused: !isPlaying, PlayMethod: playMethod }) }).catch(() => {});
     } catch { }
   }
 
   // The app is backgrounded/suspended (webOS Home, tab switch): flush the position.
   // pagehide = final close/reload → clean Stopped (keepalive survives the teardown).
-  function onVisibilityChange() { if (document.hidden) flushProgress(); }
-  function onPageHide() { reportPlaybackStopped(true); }
+  // A page closed while on screen is reported hidden AFTER that: the Progress it flushed opened the ended session again (§260).
+  let closing = false;
+  function onVisibilityChange() { if (document.hidden && !closing) flushProgress(); closing = false; }
+  function onPageHide() { if (left) return; closing = document.visibilityState === 'visible'; reportPlaybackStopped(true); }
 
   // ============================================================
   // TRACK SWITCHING
@@ -1942,12 +2131,15 @@
       };
       const oldIsExternal = isSoftSub(oldStream, selectedSubtitleIndex);
       const newIsExternal = isSoftSub(newStream, index);
+      // A subtitle that reached the server after the running answer was asked for (it can be five minutes older than the
+      // menu, §259) is not in it, and nothing would show: the reload below asks again (§260).
+      const answered = index === -1 || (currentMediaSource?.MediaStreams?.some(x => x.Index === index && x.Type === 'Subtitle') ?? true);
 
       selectedSubtitleIndex = index;
 
       // Instant switch: if neither the old nor the new subtitle needs burning into the picture
       // (text, PGS client-side or "Off"), we just swap the overlay – without reloading.
-      if (oldIsExternal && newIsExternal && currentMediaSource) {
+      if (oldIsExternal && newIsExternal && answered && currentMediaSource) {
         applySubtitleOverlay(index, currentMediaSource);
         // Return focus ONLY AFTER all reactive changes (selectedSubtitleIndex, subtitleCues, panel outro)
         // — otherwise the subsequent re-render throws it away again. Exactly like the close path,
@@ -1970,9 +2162,8 @@
     // server stream. Save the position → seekToResume restores it after the rebuild.
     // Not the element's currentTime alone: while a source is still loading it reads 0, and a switch
     // made during the spinner restarted the title at 0:00. Same rule as positionTicks().
-    const savedPosition = livePosition();
-    startTicks    = Math.round(savedPosition * 10000000);
-    resumeApplied = false;
+    lastPosition = livePosition();   // a jump still on its way had not reached lastPosition (§260)
+    resumeFromHere();
     await setupPlayback(selectedAudioIndex, selectedSubtitleIndex);
     await tick();
     restoreControlFocus();   // also after a hard reload (audio switch / burned-in subtitle) onto the trigger
@@ -1986,26 +2177,27 @@
     if (!videoElement || !introData?.Introduction?.IntroEnd) return;
     videoElement.currentTime = introData.Introduction.IntroEnd;
     // On skip do NOT show the controls — you want to keep watching directly. Put focus on the
-    // Player, since the skip button vanishes shortly → keypresses keep working.
-    playerContainer?.focus();
+    // Player, since the skip button vanishes shortly → keypresses keep working. Not out of an open panel (auto-skip).
+    if (!showSettings && !showEpisodes) playerContainer?.focus();
   }
   // Same as skipIntro, for the recap — except when the intro follows right away. Then the button
   // stays mounted and only changes its label, and it must KEEP the focus: handed to the container,
-  // "Skip intro" stood there unfocused and OK did nothing (the pause shortcut stands down while an
-  // overlay is up). The test is showSkipIntro's own condition, at the position the skip lands on.
+  // "Skip intro" stood there unfocused, and OK paused instead of skipping. The test is
+  // showSkipIntro's own condition, at the position the skip lands on.
   function skipRecap() {
     if (!videoElement || !recapSegment) return;
     const to = recapSegment.end;
     videoElement.currentTime = to;
     const intro = introData?.Introduction;
     if (intro?.Valid && to >= (intro.ShowSkipPromptAt ?? 0) && to <= (intro.HideSkipPromptAt ?? 0)) return;
-    playerContainer?.focus();
+    if (!showSettings && !showEpisodes) playerContainer?.focus();
   }
 
   // manual=true → triggered by the user (button/prompt); manual=false → auto-play (countdown/end/credits).
   // next: only the outro card passes upNext (which may be a collection's next film); every other
   // caller moves along the series/queue.
   function goToNextEpisode(manual = false, next = nextEpisode) {
+    if (gone) return;   // the countdown running out inside the fade turned the title page into the next episode's (§260)
     // Already handing off (prev zap / colour key / admin previoustrack): this instance is being
     // replaced — its still-ticking countdown interval must not fire a SECOND navigation that
     // would override the first one (pressing "previous" and landing on the next episode).
@@ -2064,8 +2256,11 @@
   // completed (on a network stream that can take a moment), and until then everything derived from
   // currentTime still describes the OLD position: the outro prompt stays up and the auto-play
   // countdown re-anchors its bar to full before it is finally cancelled.
+  // It also takes the place of a preview still waiting to be applied (skip): a chapter jump right after ◄► was undone by it (§260).
   function seekTo(t) {
     if (!videoElement) return;
+    if (seekCommitTimer) { clearTimeout(seekCommitTimer); seekCommitTimer = null; }
+    isSeeking = false;
     videoElement.currentTime = t;
     currentTime = t;
   }
@@ -2078,6 +2273,8 @@
 
   function onSeekInput(e) {
     seekTime = +e.target.value;
+    // Back on the bar as with ◄◄ (skip()): the countdown ran out in the middle of a held drag (§260)
+    if (nextCountdown !== null && seekTime < currentTime) cancelCountdown();
   }
 
   function onSeekEnd(e) {
@@ -2097,7 +2294,7 @@
     showControls = true;
     if (controlsTimeout) clearTimeout(controlsTimeout);
     controlsTimeout = setTimeout(() => {
-      if (isPlaying && !showSettings && !showEpisodes) showControls = false;
+      if (isPlaying && !isSeeking && !showSettings && !showEpisodes) showControls = false;   // not under a held drag
     }, 3500);
   }
 
@@ -2116,6 +2313,8 @@
   $effect(() => { if (!showControls) hideHints(); });
 
   function togglePlay() {
+    // A press is no echo, and the start it finds still to come is over (§260): OK soon after a start did not reach the group
+    syncSuppressUntil = 0; clearTimeout(syncPlayTimer);
     if (isPlaying) { _groupWantsPaused = inSyncGroup; videoElement.pause(); }
     else           { _groupWantsPaused = false; _userPlayIntent = performance.now(); videoElement.play().catch(() => {}); }
     resetControlsTimeout();
@@ -2125,6 +2324,9 @@
   // and jump to the spot ONCE only after a short pause — no reload on every press.
   function skip(seconds) {
     if (!videoElement || !duration) return;
+    // Going back means "I'm not done with this episode", as a digit or a chapter jump does: the video plays on under the
+    // preview, and the countdown ran out while ◄◄ was still held (§260). Forward keeps it (§34).
+    if (seconds < 0 && nextCountdown !== null) cancelCountdown();
     if (!isSeeking) { isSeeking = true; seekTime = currentTime; }
     seekTime = Math.max(0, Math.min(duration, seekTime + seconds));
     resetControlsTimeout();
@@ -2150,7 +2352,7 @@
     // inside the credits segment keeps nearEnd true, the interval re-anchors and auto-advances
     // mid-rewatch (the !nearEnd cancel effect never fires there).
     if (nextCountdown !== null) cancelCountdown();
-    const t = videoElement.currentTime;
+    const t = isSeeking ? seekTime : videoElement.currentTime;   // from the place on screen
     // 3 s tolerance: shortly after a chapter start you jump to the previous chapter
     const target = [...chapterStartsSorted()].reverse().find(s => s < t - 3);
     seekTo(target ?? 0);
@@ -2159,7 +2361,7 @@
   function chapterNext() {
     if (!videoElement) return;
     if (nextCountdown !== null) cancelCountdown();   // same rule as chapterPrev
-    const t = videoElement.currentTime;
+    const t = isSeeking ? seekTime : videoElement.currentTime;
     const target = chapterStartsSorted().find(s => s > t + 0.5);
     if (target != null) seekTo(target);
     resetControlsTimeout();
@@ -2168,9 +2370,11 @@
   // Focus after closing the panel/switching tracks back onto the triggering button (subtitle/audio),
   // so a VISIBLE control is focused — not the invisible container. With no usable opener (e.g.
   // a colour key opened the panel while the HUD was hidden) land on play/pause while the HUD is
-  // up — focusing the invisible container would leave no focus ring and a dead OK (the Enter
-  // shortcut requires !showControls). Last resort stays the container (first start, hard reload).
+  // up — focusing the invisible container would leave no focus ring. Last resort stays the container (first start, hard reload).
   function restoreControlFocus() {
+    // What waited for the panel: an end of the video goes on now, and a prompt has taken the focus itself (focusOnMount).
+    if (videoElement?.ended) { onVideoEnded(); if (handingOff || gone) return; }
+    if (onPrompt()) return;
     if (controlOpener && document.contains(controlOpener)) { controlOpener.focus(); return; }
     if (showControls && playPauseBtn) { playPauseBtn.focus(); return; }
     playerContainer?.focus();
@@ -2191,7 +2395,7 @@
 
   function releaseOverlay(e) {
     dropTrapOnOutro(e);
-    if (handingOff) return;
+    if (handingOff || showEpisodes || showSettings) return;   // a panel opened over it places focus itself (§260)
     const root = e?.currentTarget;
     if (root && root.contains(document.activeElement)) playerContainer?.focus();
   }
@@ -2207,6 +2411,7 @@
     showSettings = !showSettings;
     if (showSettings) {
       showEpisodes = false;   // one panel at a time (a pointer can click the HUD's audio button past the list)
+      if (nextCountdown !== null) cancelCountdown();   // as openEpisodes()
       if (controlsTimeout) clearTimeout(controlsTimeout);
       await tick();
       focusPanelTrack();
@@ -2296,9 +2501,7 @@
     showEpisodes = false;
     resetControlsTimeout();
     await tick();
-    // A prompt that waited for the list takes the focus itself (focusOnMount); the end that came meanwhile goes on now.
-    if (videoElement?.ended) { onVideoEnded(); return; }
-    if (!outroPromptShowing && !skipPrompting) restoreControlFocus();
+    restoreControlFocus();
     controlOpener = null;
   }
   // The card of `id` in the list — built first if the season is long — scrolled to the middle of the row by hand:
@@ -2334,8 +2537,14 @@
       focusListCard(item.Id);
     }
   }
-  // An error ends the list: the error's own buttons take over.
-  $effect(() => { if (playbackError && showEpisodes) showEpisodes = false; });
+  // An error ends the list and the track panel, and its button takes the focus again: the panel's trap had pulled it back
+  // when the error came up, and took it along when it closed (§260).
+  let retryBtn = $state();
+  $effect(() => {
+    if (!playbackError || !(showEpisodes || showSettings)) return;
+    showEpisodes = showSettings = false;
+    tick().then(() => retryBtn?.focus());
+  });
 
   // ── Colour buttons ────────────────────────────────────────────────────────────────────
   // webOS delivers the four colour keys as the CEA-2014 codes (VK_RED … VK_BLUE). They are the
@@ -2427,7 +2636,7 @@
     }
     holdLast = now;
   }
-  function onSeekKeyUp(e) { if ((mediaKey(e) || e.key) === holdKey) holdKey = null; }
+  function onSeekKeyUp(e) { if ((remoteColorPref(e) || mediaKey(e) || e.key) === holdKey) holdKey = null; }
 
   // Slider: Left/Right seek, Up/Down leaves the bar
   // (the native value change on Up/Down is suppressed; the group navigation
@@ -2437,6 +2646,7 @@
     // OK on the bar: apply the pending jump immediately, then toggle play/pause.
     else if (e.key === 'Enter' || e.keyCode === 13) {
       e.preventDefault(); e.stopPropagation();
+      if (isRepeatedEnter()) return;   // one press, one toggle — as on play/pause (handleKeyDown)
       if (isSeeking) commitSeek();
       togglePlay();
     }
@@ -2467,6 +2677,14 @@
       if (isBackKey(e) || media === 'stop') { e.preventDefault(); e.stopPropagation(); onExit?.(); }
       return;
     }
+    // One press, one step: held, a colour key or a combined ►❚❚ toggled playback, or asked for the next track, at the
+    // key's repeat rate (§260). "Held" as in arrowSeek().
+    const once = remoteColorPref(e) || (media === 'playpause' && media);
+    if (once) {
+      const now = performance.now(), held = e.repeat || (holdKey === once && now - holdLast < 1000);
+      holdKey = once; holdLast = now;
+      if (held) { e.preventDefault(); e.stopPropagation(); return; }
+    }
     if (showSettings) {
       if (isBackKey(e)) { e.preventDefault(); e.stopPropagation(); toggleSettings(); return; }
       // The colour key that OPENED the panel has to be able to close it again — openSettings()
@@ -2477,6 +2695,8 @@
       const tab = REMOTE_MENU_TABS[playbackPrefs[remoteColorPref(e)]];
       if (tab) { e.preventDefault(); e.stopPropagation(); openSettings(tab); }
       else if (playbackPrefs[remoteColorPref(e)] === 'episodeList' && canListEpisodes) { e.preventDefault(); e.stopPropagation(); openEpisodes(); }
+      // "Subtitles on/off" opens the panel too while there is none to bring back (§260)
+      else if (playbackPrefs[remoteColorPref(e)] === 'subtitleToggle' && settingsTab === 'subtitle') { e.preventDefault(); e.stopPropagation(); toggleSettings(); }
       // ► and ❚❚ act as the HUD's button would; the panel keeps the rest
       else if (media === 'play' || media === 'pause' || media === 'playpause') { e.preventDefault(); e.stopPropagation(); playKey(media); }
       return;
@@ -2534,7 +2754,7 @@
       else if (media === 'prev') goToPrevEpisode();
       else {
         playKey(media);
-        if (hidden && !overlayActive) playPauseBtn?.focus();   // as OK with the HUD hidden: another OK resumes
+        if (hidden && !overlayHasOk()) playPauseBtn?.focus();   // as OK with the HUD hidden: another OK resumes
       }
       return;
     }
@@ -2587,7 +2807,11 @@
     // HUD hidden (you're watching) → OK pauses/plays directly and focuses play/pause,
     // so another OK resumes immediately. With an overlay open do NOT intervene — there
     // OK should trigger the focused button (skip intro/outro, keep watching).
-    if ((e.key === 'Enter' || e.keyCode === 13) && !showControls && !overlayActive) {
+    // The same with the HUD up and nothing in it focused — the first seconds of a start, a click on the picture, a pause
+    // from the group: OK did nothing there but keep the bar up (§260). Not while a start still loads: an impatient second
+    // OK would pause the film before its first picture (`played` is empty until it runs).
+    if ((e.key === 'Enter' || e.keyCode === 13) && !overlayHasOk()
+        && (!showControls || (document.activeElement === playerContainer && duration > 0 && (!isPlaying || videoElement.played.length)))) {
       e.preventDefault();
       togglePlay();
       resetControlsTimeout();
@@ -2606,10 +2830,9 @@
     // navigation starts out from the full-screen container, whose centre sits ABOVE the transport
     // row, so Up went straight to the SyncPlay button in the top corner — a rare action, and from
     // there you had to walk all the way back down for anything useful. Merely revealing the HUD
-    // without moving focus is no alternative: focus would stay on the container, and the OK
-    // shortcut above only fires while the HUD is hidden — so OK would then do nothing. Checking
-    // how much is left now costs one press and doesn't pause anything; the HUD hides itself again
-    // after a few seconds. SyncPlay stays reachable further up (play/pause → seek bar → SyncPlay).
+    // without moving focus is no alternative: focus would stay on the container, and nothing would
+    // look focused. Checking how much is left now costs one press and doesn't pause anything; the HUD
+    // hides itself again after a few seconds. SyncPlay stays reachable further up (play/pause → seek bar → SyncPlay).
     if (!showControls && !overlayActive && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault(); e.stopPropagation();
       resetControlsTimeout();
@@ -2664,22 +2887,28 @@
     onplaying={() => { vlog('playing'); onPlayable(); syncReportReady(); diagVideoFrames(videoElement); applyTvAudio(); }}
     onpause={() => { isPlaying = false; clearSpinner(); isBuffering = false; clearBufferWatchdog(); onLocalPause(); flushProgress(); }}
     onseeked={onLocalSeeked}
-    onseeking={syncReportBuffering}
-    onwaiting={() => { vlog('waiting'); onWaiting(); syncReportBuffering(); }}
-    onstalled={() => { vlog('stalled'); onWaiting(); syncReportBuffering(); }}
-    oncanplay={onPlayable}
+    onseeking={onLocalSeeking}
+    onwaiting={() => { vlog('waiting'); onWaiting(); syncPictureWaits(); }}
+    onstalled={() => { vlog('stalled'); onWaiting(); if (videoElement?.readyState < 3) syncPictureWaits(); }}
+    oncanplay={() => { onPlayable(); if (videoElement?.paused) syncPictureReady(); }}
     onloadstart={() => vlog('loadstart')}
     onsuspend={() => vlog('suspend')}
     onerror={onVideoError}
     ontimeupdate={() => {
-      if (!isSeeking) currentTime = videoElement?.currentTime ?? 0;
-      if (sourceLive && videoElement) lastPosition = videoElement.currentTime;   // survives the teardown
+      // An element emptied for a rebuild (hls.js) reports 0: no place in the film (§260)
+      if (!isSeeking && (sourceLive || videoElement?.currentTime)) currentTime = videoElement?.currentTime ?? 0;
+      if (sourceLive && videoElement) {
+        const t = videoElement.currentTime;
+        if (!sendTargets.video && t > lastPosition && t < lastPosition + 2) ownPicture += t - lastPosition;   // played, not jumped
+        lastPosition = t;   // survives the teardown
+      }
       onProgressTick();
     }}
     onloadedmetadata={() => {
       vlog('loadedmetadata', { dur: Math.round(videoElement?.duration || 0), w: videoElement?.videoWidth, h: videoElement?.videoHeight });
       sourceLive = true;        // from here the element's own currentTime is the truth again
       seekToResume();
+      if (!shown && !gone) { shown = true; reportPlaybackStart(); }
       applyTvAudio();
     }}
     onended={onVideoEnded}
@@ -2705,7 +2934,7 @@
          removed, focus fell to <body>, and since handleKeyDown sits on the container OK and the
          arrows went dead with the video happily playing again. releaseOverlay drops the trap too. -->
     <!-- In the dialog look (§220), as "Still watching?" next to it: a panel, the title, why, two buttons -->
-    <div data-focus-trap transition:uiFade onoutrostart={releaseOverlay}
+    <div data-focus-trap transition:uiFade onoutrostart={releaseOverlay} onintrostart={trapOnReopen}
       class="absolute inset-0 flex items-center justify-center z-[80] bg-black/85">
       <div class="{DIALOG.panel} p-10 flex flex-col items-center gap-6 w-full max-w-lg mx-6 text-center">
         <svg class="w-14 h-14 text-red-400" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true">
@@ -2719,7 +2948,7 @@
             : i18n.t.playbackErrorHint}</p>
         </div>
         <div class="flex gap-3 w-full">
-          <button onclick={retryPlayback} {@attach focusOnMount()}
+          <button bind:this={retryBtn} onclick={retryPlayback} {@attach focusOnMount()}
             class="{DIALOG.primary} flex-1 text-lg py-3.5">
             {i18n.t.retry}
           </button>
@@ -2775,13 +3004,13 @@
             <span class="text-gray-400">{i18n.t.audio}</span>
             <span class="text-white text-right tabular-nums">{[
               soundLabel(infoAudioStream) + (sendTargets.audio ? ' → ' + soundLabel(sendTargets.audio) : ''),
-              infoAudioStream.Language
+              languageName(infoAudioStream, i18n.lang)
             ].filter(Boolean).join(' · ')}</span>
           </div>
         {/if}
         <div class="flex justify-between gap-8">
           <span class="text-gray-400">{i18n.t.infoBuffer}</span>
-          <span class="text-white tabular-nums">{liveStats.bufferAhead}s</span>
+          <span class="text-white tabular-nums">{i18n.t.secs.replace('{n}', liveStats.bufferAhead)}</span>
         </div>
         {#if liveStats.total > 0}
           <div class="flex justify-between gap-8">
@@ -2799,13 +3028,14 @@
     <div transition:uiFade class="absolute inset-0 z-40 bg-black/50 pointer-events-none"></div>
   {/if}
 
-  <!-- MAIN OVERLAY — clicking the empty picture area (the overlay itself, not its buttons) pauses/plays.
+  <!-- MAIN OVERLAY — clicking the empty picture area (the overlay itself, not its buttons) pauses/plays, or closes the panel
+       that is open, as a click beside does everywhere (§260).
        Its shade (.hud-shade, below) carries the HUD's text over any picture, a white one included (§147). -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div class="absolute inset-0 hud-shade flex flex-col justify-between p-10 transition-opacity duration-500 z-50
               {showControls ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}"
-       onclick={(e) => { if (e.target === e.currentTarget) togglePlay(); }}>
+       onclick={(e) => { if (e.target !== e.currentTarget) return; if (showEpisodes) closeEpisodes(); else if (showSettings) toggleSettings(); else togglePlay(); }}>
 
     <!-- TOP: title + clock. Top and bottom slide in from their edge a little as the HUD fades (§213): translate, on
          the compositor; shown they carry no translate at all (no stacking context, no containing block). -->
@@ -2857,7 +3087,7 @@
             bind:this={seekBarEl}
             onpointerdown={onSeekStart}
             oninput={onSeekInput}
-            onpointerup={onSeekEnd}
+            onpointerup={onSeekEnd} onpointercancel={onSeekEnd}
             onkeydown={onSeekKey}
             style="background: linear-gradient(to right, var(--color-blue-500, #3b82f6) {seekPct}%, rgba(255,255,255,0.22) {seekPct}%);"
             class="seekbar w-full h-1.5 rounded-full appearance-none cursor-pointer focus:outline-none"
@@ -2929,7 +3159,7 @@
             </button>
           {/if}
 
-          <button onclick={() => skip(-seekBack)} class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none"
+          <button data-ok-repeats onclick={() => skip(-seekBack)} class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none"
             aria-label={i18n.t.rewindBy.replace('{n}', seekBack)} {@attach hint()}>
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0019 16V8a1 1 0 00-1.6-.8l-5.334 4zM4.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0011 16V8a1 1 0 00-1.6-.8l-5.334 4z"/>
@@ -2945,7 +3175,7 @@
             {/if}
           </button>
 
-          <button onclick={() => skip(seekForward)} class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none"
+          <button data-ok-repeats onclick={() => skip(seekForward)} class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none"
             aria-label={i18n.t.forwardBy.replace('{n}', seekForward)} {@attach hint()}>
             <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M11.934 12.8a1 1 0 000-1.6l-5.334-4A1 1 0 005 8v8a1 1 0 001.6.8l5.334-4zM19.934 12.8a1 1 0 000-1.6l-5.334-4A1 1 0 0013 8v8a1 1 0 001.6.8l5.334-4z"/>
@@ -3064,7 +3294,7 @@
          dark, no white fill over the film (HDR, §230), no backdrop-blur (§ above). lookahead(): the cards stand in a
          scrolling row, where webOS 25's engine starts a lazy picture only once it is in view (§185). -->
     {#if showEpisodes}
-      <div bind:this={episodesPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro} {@attach lookahead()}
+      <div bind:this={episodesPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro} onintrostart={trapOnReopen} {@attach lookahead()}
         style="bottom: calc({hudBottomH}px + 3.5rem)"
         class="grow-in origin-bottom absolute left-10 right-10 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] pt-5 flex flex-col gap-2">
         <div class="flex items-center gap-6 px-8 min-w-0">
@@ -3086,7 +3316,7 @@
     <!-- No backdrop-blur: at 95% opacity the blur is practically invisible, but over the
          running video it would still force a re-sample per video frame (expensive on the B4). -->
     {#if showSettings}
-      <div bind:this={settingsPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro} tabindex="-1"
+      <div bind:this={settingsPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro} onintrostart={trapOnReopen} tabindex="-1"
         aria-label={settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}
         class="grow-in origin-bottom-right absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 w-96 max-h-[60vh] focus:outline-none">
 
@@ -3128,10 +3358,10 @@
             <div class="mt-3 pt-3 border-t border-gray-700/60 flex items-center justify-between gap-3 px-1">
               <span class="text-sm text-gray-300 font-medium">{i18n.t.subtitleOffset}</span>
               <div class="flex items-center gap-2">
-                <button onclick={() => adjustSubtitleOffset(-0.5)} aria-label={formatOffset(-0.5)}
+                <button data-ok-repeats onclick={() => adjustSubtitleOffset(-0.5)} aria-label={formatOffset(-0.5)}
                   class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700">−</button>
                 <span class="text-sm text-white w-16 text-center tabular-nums">{formatOffset(subtitleOffset)}</span>
-                <button onclick={() => adjustSubtitleOffset(0.5)} aria-label={formatOffset(0.5)}
+                <button data-ok-repeats onclick={() => adjustSubtitleOffset(0.5)} aria-label={formatOffset(0.5)}
                   class="w-9 h-9 rounded-lg bg-gray-800 text-white text-xl font-bold leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white hover:bg-gray-700 focus:bg-gray-700">+</button>
               </div>
             </div>
@@ -3229,10 +3459,10 @@
 
   <!-- Manual "next episode" prompt (no countdown): appears with auto-play disabled OR after
        cancelling the timer. The user decides — "Cancel" stays on the current episode (outro). -->
-  {#if outroPromptActive && upNext && nextCountdown === null && !outroDismissed && !showStillWatching && !showEpisodes}
+  {#if outroPromptActive && upNext && nextCountdown === null && !outroDismissed && !showStillWatching && !showEpisodes && !showSettings}
     <div transition:uiFade onoutrostart={releaseOverlay} data-focus-trap class="absolute bottom-12 right-12 z-[70] transition-transform duration-300 {showControls ? '-translate-y-32' : ''}">
       {@render nextCard(isFilm(upNext) ? i18n.t.nextFilm : i18n.t.nextEpisode, upNext.Name,
-        () => goToNextEpisode(true, upNext), () => outroDismissed = true)}
+        () => goToNextEpisode(true, upNext), () => { outroDismissed = countdownDismissed = true; })}
     </div>
   {/if}
 
@@ -3263,8 +3493,8 @@
 
 <!-- Add to collection / playlist (shared component) -->
 <AddToPicker mode={pickerMode} {item} {selectedUser}
-  onCreated={() => onLibChanged?.()}
-  onClose={async () => { pickerMode = null; if (wasPlayingBeforePicker) videoElement?.play().catch(() => {}); wasPlayingBeforePicker = false; await tick(); if (controlOpener && document.contains(controlOpener)) controlOpener.focus(); else playerContainer?.focus(); controlOpener = null; }} />
+  onCreated={onLibChanged}
+  onClose={async () => { pickerMode = null; if (wasPlayingBeforePicker) videoElement?.play().catch(() => {}); wasPlayingBeforePicker = false; resetControlsTimeout(); await tick(); if (controlOpener && document.contains(controlOpener)) controlOpener.focus(); else playerContainer?.focus(); controlOpener = null; }} />
 
 <style>
   /* The controls' shade (§147). Its job is the HUD's text over ANY picture: on a pure white frame — the worst case, no

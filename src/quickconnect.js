@@ -18,7 +18,7 @@ const POLL_MS = 3000;
  * @param onCode           called with ({ code, qrSvg }) once the server issued a code; qrSvg may be
  *                         null when the QR could not be rendered — the code alone still works
  * @returns { promise, cancel } — promise resolves with { user, token } after confirmation, or
- *          rejects with 'qcError' (server refused / Quick Connect disabled) or 'networkError'.
+ *          rejects with 'qcOff' (switched off on the server), 'qcError' (server refused) or 'networkError'.
  *          cancel() stops the polling and makes the promise reject with 'cancelled'.
  *
  * The caller MUST call cancel() when its dialog goes away. The TV app runs for days without a
@@ -47,7 +47,7 @@ export function startQuickConnect(serverUrl, clientAuthHeader, onCode) {
       try {
         // POST: Jellyfin 12 removed the GET form, which fails outright.
         const res = await fetch(`${serverUrl}/QuickConnect/Initiate`, { method: 'POST', headers: { 'Authorization': clientAuthHeader }, signal: ctrl.signal });
-        if (!res.ok) return finish(reject, 'qcError');
+        if (!res.ok) return finish(reject, res.status === 401 ? 'qcOff' : 'qcError');
         data = await res.json();
       } catch { return finish(reject, 'networkError'); }
       finally { clearTimeout(initTimer); }
@@ -77,7 +77,7 @@ export function startQuickConnect(serverUrl, clientAuthHeader, onCode) {
           // 404: the server no longer knows the code — it expires after a few minutes, and a restart
           // forgets it. Polling on would show a dead code forever. 401: Quick Connect was switched
           // off meanwhile. Anything else is a hiccup — keep polling.
-          if (res.status === 404 || res.status === 401) return finish(reject, 'qcError');
+          if (res.status === 404 || res.status === 401) return finish(reject, res.status === 401 ? 'qcOff' : 'qcError');
           if (!res.ok) return;
           const pd = await res.json();
           if (settled || !pd.Authenticated) return;

@@ -21,6 +21,8 @@ export default {
     backToServers: "Zpět na výběr",
     switchServer: "Vybrat jiný server",
     connectedServer: "Připojený server",
+    removeServerTitle: "Odebrat tento server?",
+    removeServerText: "Uložená přihlášení, nastavení a historie vyhledávání jeho profilů se z této televize smažou.",
 
     // Login
     selectUser: "Kdo se dívá?",
@@ -64,13 +66,14 @@ export default {
     noCollectionsYet: "Zatím žádné kolekce.",
     loadFailed: "Tuto stránku se nepodařilo načíst.",
     homeRowsFailed: "Některé řady se nepodařilo načíst.",
+    homeNoLibraries: "Tento profil nemá žádné knihovny s filmy ani seriály.",
     goToShow: "Přejít na seriál",
     status: "Stav",
     mediaInfo: "Informace o médiu",
     more: "Více",
     addToPlaylist: "Přidat do playlistu",
     addToCollection: "Přidat do kolekce",
-    createNew: "Vytvořit nový…",
+    createNew: "Vytvořit…",
     create: "Vytvořit",
     added: "Přidáno",
     alreadyAdded: "Už přidáno",
@@ -97,6 +100,7 @@ export default {
     miRange: "Dynamický rozsah",
     miBitDepth: "Bitová hloubka",
     miSampleRate: "Vzorkovací frekvence",
+    miBitrate: "Datový tok",
     miFile: "Soubor",
     miInterlaced: "prokládaný",
     miPlayback: "Přehrávání",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} díl", few: "{n} díly", other: "{n} dílů" },
     seasonCount: { one: "{n} série", few: "{n} série", other: "{n} sérií" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Neznámé",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Schválit zařízení",
     qcSuccess: "Zařízení bylo úspěšně schváleno!",
     qcError: "Neplatný nebo vypršený kód.",
+    qcOff: "Rychlé připojení je na tomto serveru vypnuté.",
     qcDesc: "Schvalte jiné zařízení šestimístným kódem.",
     qcPlaceholder: "např. 123456",
 

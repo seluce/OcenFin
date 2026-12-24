@@ -16,7 +16,7 @@
 //   • Channel rocker (PageUp/PageDown): a screen of rows in a poster grid, nothing elsewhere (see pageKey).
 // ============================================================
 
-import { perfEnabled, perfSample, sinceContentChange } from './utils.js';
+import { perfEnabled, perfSample, sinceContentChange, isShown } from './utils.js';
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -79,15 +79,20 @@ function isVisible(el) {
 
 function groupOf(el) { return el ? el.closest('[data-focus-group]') : null; }
 
+// A dialog on its way out is inert at once, but its trap goes only as the fade begins (dropTrapOnOutro): by then focus
+// was given back past ANOTHER dialog beneath it — the exit question over the connection dialog (§260).
 function activeTrap() {
-  const traps = Array.from(document.querySelectorAll('[data-focus-trap]')).filter(isVisible);
+  const traps = Array.from(document.querySelectorAll('[data-focus-trap]')).filter(t => !t.closest('[inert]') && isVisible(t));
   return traps.length ? traps[traps.length - 1] : null;
 }
 
 // Focusables that occupy a real box — WITHOUT the CSS check. Cheap: rects come from the
 // measurement cache, so this is one layout flush for the whole set and no style resolution.
+// The main box also holds the views that are put away (App.svelte): those are not searched at all, or every arrow on the
+// home screen went through each card of a library left deep in its list (§260).
 function focusableBoxes(root) {
-  return Array.from(root.querySelectorAll(FOCUSABLE)).filter(el => {
+  const views = root.matches('[data-focus-group="main"]') ? [...root.children].filter(v => !v.matches('[data-away], .hidden')) : [root];
+  return views.flatMap(v => [...v.querySelectorAll(FOCUSABLE)]).filter(el => {
     const r = rectOf(el);
     return r.width !== 0 && r.height !== 0;
   });
@@ -354,9 +359,9 @@ function entryOf(group, dir, from) {
 
 function nearestGroup(dir, from, currentGroup) {
   let groups = Array.from(document.querySelectorAll('[data-focus-group]'))
-    .filter(g => g !== currentGroup && isVisible(g) && firstFocusable(g)
-              && !(currentGroup && g.contains(currentGroup)));   // Ancestor groups (e.g. the content container "main")
-                                                                 // are not a jump target – you are already inside them.
+    .filter(g => g !== currentGroup
+              && !(currentGroup && g.contains(currentGroup))   // Ancestor groups (e.g. the content container "main") are
+              && isVisible(g) && firstFocusable(g));           // not a jump target – you are already inside them.
   // Up/Down only transitions to groups that HORIZONTALLY overlap the source. Otherwise focus jumps
   // at the bottom edge of the library into the (full-height) sidebar on the left: its center then lies
   // below the last card, because the load-more area (sentinel/skeleton) pushes the card upward.
@@ -380,28 +385,46 @@ function nearestGroup(dir, from, currentGroup) {
 let pointerFocused = null;
 export function focusFromPointer(el = document.activeElement) { return !!el && el === pointerFocused; }
 
+// A text field open for typing (tvKeyboard's are readOnly until OK or a click).
+const isTyping = (el) => el?.tagName === 'TEXTAREA' || (el?.tagName === 'INPUT' && el.type !== 'range' && !el.readOnly);
+// Is the TV's keyboard up? LG's call throws outside webOS and answers undefined where the TV does not say.
+function keyboardUp() { try { return window.webOS.keyboard.isShowing() === true; } catch { return false; } }
+
+// What the sidebar was entered from, while focus is in it: ► goes back there. A title page's rows are groups of their
+// own, so the content area's memory knows nothing of them, and the geometric pick was the page's topmost group — its
+// Back button, with the page scrolled up (§260). App asks too, while focus is in the bar or in a dialog opened from it;
+// null once that view has gone.
+let leftForSidebar = null;
+export const sidebarFrom = () => isShown(leftForSidebar) ? leftForSidebar : null;
+
 // Enables the navigation globally. isEnabled() may return false to temporarily
 // disable it. Returns a cleanup function.
 export function createFocusManager(isEnabled) {
   function onFocusIn(e) {
     endMeasure();   // focus moved → any pending measurement describes the state before that
-    if (e.target !== pointerFocused) pointerFocused = null;
     // If a modal/banner is open as a trap, focus must not leave it — not even via
     // a programmatic focus() of a view mounting in parallel (e.g. the library's autofocus
-    // while the "server unreachable" banner appears). In that case pull focus back into the modal.
+    // while the "server unreachable" banner appears). In that case pull focus back into the modal: to where it was, else to
+    // its first entry — a page that finished loading under the PIN pad put it back on "1", and OK typed that (§260).
     const trap = activeTrap();
     if (trap && !trap.contains(e.target)) {
-      const back = firstFocusable(trap);
+      const was = e.relatedTarget;
+      const back = trap.contains(was) && !was.disabled && isVisible(was) ? was : firstFocusable(trap);
       if (back && back !== e.target) { back.focus(); return; }
     }
+    if (e.target !== pointerFocused) pointerFocused = null;
     const g = groupOf(e.target);
-    if (g) lastFocus.set(g, e.target);
+    if (!g) return;
+    lastFocus.set(g, e.target);
+    const from = e.relatedTarget;
+    if (g.dataset.focusGroup !== 'sidebar') leftForSidebar = null;
+    // Not a dialog's button (closed, focus is back on its entry) nor a letter of the A-Z bar, never entered from outside
+    else if (from && !g.contains(from) && !from.closest('[role="dialog"], [data-hbar-trailing]')) leftForSidebar = from;
   }
 
   function onKeyDown(e) {
     if (e.keyCode === 33 || e.keyCode === 34) {
-      const a = document.activeElement;
-      if (a?.tagName === 'TEXTAREA' || (a?.tagName === 'INPUT' && a.type !== 'range' && !a.readOnly)) return;   // the caret's
+      if (isTyping(document.activeElement)) return;   // the caret's
       e.preventDefault();
       if (typeof isEnabled !== 'function' || isEnabled()) pageKey(e);
       return;
@@ -452,7 +475,10 @@ export function createFocusManager(isEnabled) {
         const hit = pickVisible(e.key, from, near, active, true, true);
         if (hit) { focusEl(hit); return; }
       }
-      const scopeCands = focusableBoxes(scope);
+      // ▲▼ never leave a jump bar (pickGeometric), so inside one its own entries are all there is to measure — in the A-Z
+      // bar it was every card loaded (§260)
+      const inBar = (e.key === 'ArrowUp' || e.key === 'ArrowDown') && active?.closest('[data-hbar]');
+      const scopeCands = focusableBoxes(inBar && scope.contains(inBar) ? inBar : scope);
       let within = pickVisible(e.key, from, scopeCands, active, true, true);
       // Fallback for entering a "start-at-top" area (data-enter-top): if the strict
       // row binding found nothing because at the source's height the target area has only NON-focusable
@@ -523,6 +549,7 @@ export function createFocusManager(isEnabled) {
     }
 
     // 2) Transition to the next group in the direction
+    if (e.key === 'ArrowRight' && isVisible(leftForSidebar)) { focusEl(leftForSidebar); return; }
     const tgt = nearestGroup(e.key, from, groupOf(active));
     if (tgt) {
       const entry = entryOf(tgt, e.key, from);
@@ -557,16 +584,30 @@ export function createFocusManager(isEnabled) {
     if ((el.tagName === 'INPUT' && el.type !== 'range' && !el.readOnly) || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return;
     const trap = activeTrap();
     if (trap && !trap.contains(el)) return;
+    // Not away from the field the TV's keyboard is open for (§260): the way to its keys leads across other controls, and
+    // losing focus closes it. A click there still goes on.
+    if (isTyping(document.activeElement) && keyboardUp()) return;
     pointerFocused = el;
     el.focus({ preventScroll: true });
   }
 
+  // A click on empty ground (a gap between cards, a heading, the page itself) took the focus off the card it was on: OK did
+  // nothing after it, and the next arrow opened the sidebar (§260). Held back here, the click itself still arrives. Two
+  // things such a click does close: an open field's keyboard and the sidebar.
+  function onMouseDown(e) {
+    const active = document.activeElement;
+    if (!active || active === document.body || e.target?.closest?.(FOCUSABLE)) return;
+    if (!isTyping(active) && !active.closest('[data-focus-group="sidebar"]')) e.preventDefault();
+  }
+
   window.addEventListener('focusin', onFocusIn);
   window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('mousedown', onMouseDown);
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   return () => {
     window.removeEventListener('focusin', onFocusIn);
     window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('mousedown', onMouseDown);
     window.removeEventListener('pointermove', onPointerMove);
   };
 }

@@ -6,15 +6,19 @@
   // list (§166), not the raw answer: a tick set on the title page or in the card menu is already on the list Back shows.
   // known: the watchlist's titles when it was asked for; hidden: "Unplayed"; adds: listAddCount() then (§171).
   const kept = pageMemory(5);   // pages { key, items, shape, known, hidden, adds }
+  // The edits of playlists on their way, by the page's key (sendEdit), and a count of all of them. Here, not in the page
+  // (§260): Done, Back and the list opened again is a new page, and its request must not bring the state before them.
+  const runs = new Map();
+  let listEdits = 0;
 </script>
 
 <script>
   import { tick, onDestroy, untrack } from 'svelte';
   import { i18n, plural } from '../i18n.svelte.js';
   import { itemBlurHash, blurUp, authHeaders, focusOnMount, getItemImageUrl, getItemSubtitle, holdCardFocus, answerShape, takeMarks, hint, isShown, listAddCount, popIcon, LIST_MAX } from '../utils.js';
-  import { setFavorite, holdsTitles } from '../marks.js';
+  import { setFavorite, holdsTitles, askBehind } from '../marks.js';
   import { cardSteps } from '../cardsteps.svelte.js';
-  import { buildPlayQueue } from '../playback.js';
+  import { buildPlayQueue, isContainer } from '../playback.js';
   import { watchlist, WATCHLIST_NAME, listLabel, isWatchlistName, handleWatchlistConverted } from '../watchlist.svelte.js';
   import PosterCard from './PosterCard.svelte';
   import SortChips from './SortChips.svelte';
@@ -41,7 +45,7 @@
 
   let items     = $state([]);
   let shape     = '';              // the answer they came from, without the marks (answerShape, utils.js)
-  holdsTitles(() => [items]);      // a mark made elsewhere (marks.js, §257)
+  holdsTitles(() => [items]);      // a mark made elsewhere (marks.js, §258)
   let isLoading = $state(false);
   let failed    = $state(false);   // the list did not come (§166) — "could not be loaded", not "empty"
   let retryBtn  = $state();
@@ -70,6 +74,8 @@
     hidden = hidden ? null : new Set(present.filter(i => i.UserData?.Played).map(i => i.Id));
     const page = kept.get(keyOf());
     if (page) page.hidden = hidden;
+    // Turned off with one title left, the chip goes with the press (§260)
+    tick().then(() => { if (document.activeElement === document.body) (scrollEl?.querySelector('[data-item-id]') || backBtn)?.focus(); });
   }
 
   // By type, in the list's own order; a playlist's 300 entries put up in steps (§165). `count` for the heading is all
@@ -92,11 +98,9 @@
 
   const keyOf = () => `${session.serverUrl}|${selectedUser.Id}|${collection.Id}`;
   // A playlist edit writes the kept list too, and outranks a refresh that was asked before it (listEdits)
-  let listEdits = 0;
-  function keepEdit() {
-    listEdits++;
-    const page = kept.get(keyOf());
-    if (page) page.items = items;
+  function keepEdit(key, list) {
+    const page = kept.get(key);
+    if (page) page.items = list;
   }
 
   // Playlist management
@@ -123,7 +127,8 @@
   async function playRandom() {
     if (!visible.length || busy) return;
     playFailed = false;
-    const pick = visible[Math.floor(Math.random() * visible.length)];
+    const from = visible.filter(i => !isContainer(i)), pick = from[Math.floor(Math.random() * from.length)];
+    if (!pick) { playFailed = true; return; }
     if (pick.Type === 'Series' || pick.Type === 'Season') {
       // Same expansion as playAll: buildPlayQueue resolves series/seasons to episodes with the
       // shared specials rule; the random draw ignores its ordering. Was an inline copy of that
@@ -136,6 +141,7 @@
       if (!stillOn(on)) return;   // left meanwhile — no Player popping up over another view
       if (!pool) { playFailed = true; return; }
       if (pool.length) onPlayVideo?.({ item: pool[Math.floor(Math.random() * pool.length)], audioIndex: -1, subtitleIndex: -1 });
+      else playFailed = true;
     } else {
       onPlayVideo?.({ item: pick, audioIndex: -1, subtitleIndex: -1 });
     }
@@ -155,7 +161,7 @@
     finally { busy = null; }
     if (!stillOn(on)) return;
     if (!queue) { playFailed = true; return; }
-    if (queue.length) onPlayQueue?.(queue);
+    if (queue.length) onPlayQueue?.(queue); else playFailed = true;   // nothing in it to play (§260)
   }
 
   // What this profile may do with the playlist. Jellyfin: renaming and editing the entries is for
@@ -173,12 +179,19 @@
       if (!r.ok || id !== loadedId) return;
       const owner = (await r.json()).CanDelete;
       if (id !== loadedId || owner !== false) return;   // owner/admin, or unknown → leave everything on
-      canDelete = false;
+      canDelete = false; confirmDeletePlaylist = false;
+      handOn();
       const p = await fetch(`${session.serverUrl}/Playlists/${id}`, { headers: authHeaders() });
       const shares = p.ok ? ((await p.json()).Shares || []) : [];
       if (id !== loadedId) return;
       canEdit = shares.some(sh => sh.CanEdit && norm(sh.UserId) === norm(selectedUser.Id));
+      if (!canEdit) { playlistEditMode = false; renamingPlaylist = false; confirmRemoveWatched = false; }
+      handOn();
     } catch { /* stays permissive — a refusal is still reported */ }
+  }
+  // The rights can come late, with Edit already in use (§260): what goes with them takes its focus along
+  function handOn() {
+    tick().then(() => { if (document.activeElement === document.body) (editList?.querySelector('[data-rename-btn]') || editBtn || backBtn)?.focus(); });
   }
 
   // A collection's heart (§179), as the person page has one: favourite collections have their own row in the favourites,
@@ -211,10 +224,10 @@
 
   // `standing`: Back onto the page still standing (restoreView) — nothing is put up, only the landing and the refresh
   let loads = 0;
-  async function loadCollection(standing = false) {
+  async function loadCollection(standing = false, nth = 0) {
     // Superseded — a second collection opened while the first is still fetching, or this one asked again on Back while
     // the refresh before it is out: the slower, older answer must not win. Same guard as in Details/Library/Search.
-    const me = ++loads, myId = collection.Id, key = keyOf(), edits = listEdits, adds = listAddCount(myId), mirror = mirrorIds();
+    const me = ++loads, myId = collection.Id, key = keyOf(), adds = listAddCount(myId);
     if (isLoading || failed) standing = false;
     // The list as it was left, if it is this one: on screen and focused at once, the request below only brings it up
     // to date — the keyed cards stay, and so does the focus. Opened afresh after a title was added to it elsewhere, it
@@ -230,14 +243,16 @@
       isLoading = !hit;
       failed    = false;
       steps.reset();
-      playlistEditMode = false; confirmDeletePlaylist = false; renamingPlaylist = false; editFailed = false;
-      confirmRemoveWatched = false; watchedFailed = false;
       if (collection.Type === 'Playlist') loadPlaylistRights(myId);
     }
+    // On the way back too (§260): playback started from outside leaves the page in its edit mode, where no card can take
+    // the focus
+    playlistEditMode = false; confirmDeletePlaylist = false; renamingPlaylist = false; editFailed = false;
+    confirmRemoveWatched = false; watchedFailed = false;
     playFailed = false;
     fav = !!collection.UserData?.IsFavorite;
     if (collection.Type === 'BoxSet') loadFavorite(myId);
-    if (hit) land();
+    if (hit) land(nth);
     // Playlists via their own endpoint (reliable + in list order),
     // collections/BoxSets via ParentId — WITHOUT SortBy: a BoxSet lists in its own order (release date
     // unless the admin set another), and any SortBy replaces it. SortName put part 3 of a trilogy
@@ -245,22 +260,31 @@
     const url = collection.Type === 'Playlist'
       ? `${session.serverUrl}/Playlists/${collection.Id}/Items?UserId=${selectedUser.Id}&ImageTypeLimit=1&Limit=${LIST_MAX}`
       : `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${collection.Id}&ImageTypeLimit=1&Limit=${LIST_MAX}&EnableTotalRecordCount=false`;
-    let loaded = null, answer = '';
-    try {
-      const res = await fetch(url, { headers: authHeaders() }), text = res.ok ? await res.text() : null;
-      if (text) { loaded = JSON.parse(text).Items || []; answer = answerShape(text); }
-    } catch { /* below: a kept list stays as it was, a fresh one says so */ }
-    if (me !== loads) return;
+    let loaded, answer, edits, mirror;
+    const ask = () => { mirror = mirrorIds(); return fetch(url, { headers: authHeaders() }).then(res => res.ok ? res.text() : null); };
+    // Asked once this list's edits are in, and again if one came in meanwhile: that answer may be from before it (§260)
+    do {
+      while (runs.has(key)) await runs.get(key).last;
+      if (me !== loads || !alive) return;
+      loaded = null; answer = ''; edits = listEdits;
+      try {
+        const text = hit ? await askBehind(ask, () => alive && me === loads) : await ask();
+        if (text) { loaded = JSON.parse(text).Items || []; answer = answerShape(text); }
+      } catch { /* below: a kept list stays as it was, a fresh one says so */ }
+      if (me !== loads) return;
+    } while (loaded && listEdits !== edits);
     // Left meanwhile (§250): the memory still takes the answer, for the next visit; the page itself is gone
-    if (loaded && listEdits === edits) {
+    if (loaded) {
       if (hit && answer === shape && takeMarks(items, loaded)) known = mirror;   // the same titles: their marks alone
       else if (hit && alive) { holdCardFocus(scrollEl, backBtn, () => { items = loaded; known = mirror; }); steps.grow(() => ordered.length); }
       else { items = loaded; known = mirror; }
       shape = answer;
       kept.put({ key, items, shape, known, hidden, adds });
-    } else if (!loaded && !hit) failed = true;   // it used to show the library's "no items" line (§166)
+    } else if (!hit) failed = true;   // it used to show the library's "no items" line (§166)
     isLoading = false;
-    if (!hit && alive) land();
+    // Edit pressed while the list was out (§260): its rows go up from here, the cards too, and focus stays on Done
+    if (playlistEditMode) { editSteps.grow(() => present.length); steps.grow(() => ordered.length); }
+    else if (!hit && alive) land();
   }
   // Another try: focus waits on Back meanwhile — the button goes with the message, and focus would fall to <body>
   function retry() {
@@ -288,9 +312,9 @@
   // button. Opened FRESH there is no card to return to, but the first one is still the right place to stand — the Back
   // button holds focus while the skeletons are up (nothing else there can) and hands it on here. cardSteps' land()
   // (§243), the same landing favourites and the person page give.
-  function land() {
+  function land(nth = 0) {
     const me = loads;
-    steps.land(() => scrollEl, { target: cardFor(focusItemId), list: () => ordered, top: focusItemId ? focusScrollTop : null,
+    steps.land(() => scrollEl, { target: cardFor(focusItemId), nth, list: () => ordered, top: focusItemId ? focusScrollTop : null,
       still: () => me === loads, fallback: () => (retryBtn || backBtn)?.focus() });
   }
 
@@ -301,47 +325,71 @@
     if (toIndex < 0 || toIndex >= list.length) return;
     const item = list[fromIndex];
     if (!item?.PlaylistItemId) return;
-    const before = items;
+    const id = collection.Id;
     editFailed = false;
     const arr = [...list];
     const [moved] = arr.splice(fromIndex, 1);
     arr.splice(toIndex, 0, moved);
-    items = arr;
-    keepEdit();
-    // The each is keyed, so the row's DOM node MOVES and focus travels with it. At either end
-    // though, the arrow just pressed turns disabled — and disabling a focused element drops focus
-    // to <body> (measured in Chromium), which sends the next key press to the sidebar. Only in that
-    // case, hand it to the opposite arrow of the same row, which is always enabled there.
+    const done = sendEdit(arr, 'POST', `/${item.PlaylistItemId}/Move/${toIndex}`);
+    // Focus stays on the arrow pressed, for the next press (§260). The each is keyed: going down, the pressed row is the
+    // one put in again in the page, which drops its focus to <body> — going up it is the other row. At either end the
+    // arrow turns disabled, though it still counts as focused at this point: the opposite one takes over there.
     tick().then(() => {
       const held = document.activeElement;
-      if (held && held !== document.body) return;
-      const arrow = toIndex === 0 ? '[data-move-down]' : '[data-move-up]';
-      editList?.querySelectorAll(arrow)[toIndex]?.focus();
+      if (held && held !== document.body && !held.disabled) return;
+      const down = toIndex === 0 || (toIndex > fromIndex && toIndex < arr.length - 1);
+      editList?.querySelectorAll(down ? '[data-move-down]' : '[data-move-up]')[toIndex]?.focus();
     });
-    try {
-      const res = await fetch(`${session.serverUrl}/Playlists/${collection.Id}/Items/${item.PlaylistItemId}/Move/${toIndex}`,
-        { method: 'POST', headers: authHeaders() });
-      if (!res.ok) { console.warn('[OcenFin] move failed', res.status); editRollback(before); }
-    } catch (e) { console.warn('[OcenFin] move error', e); editRollback(before); }
+    if (!(await done) && id === loadedId) editFailed = true;
   }
   // A refused or failed change puts the list back as the server still has it, and says so — it used
   // to stay changed on screen only (another user's playlist answers 403).
   let editFailed = $state(false);
-  function editRollback(before) {
-    items = before;
-    keepEdit();
-    onChildCountChanged?.(collection.Id, present.length);
-    editFailed = true;
+  // The edits go out one after another (§260): two at once could overtake each other, and each went back to the list as it
+  // stood at its own press, the other's change in it or not. A refused one puts back what the server last confirmed
+  // (`sure`), and what was pressed after it is not sent any more. The list's id and key are taken at the press: by the
+  // time a slow server answers, `collection` can be another list — its kept page got this one's titles.
+  function sendEdit(after, method, path) {
+    const key = keyOf();
+    if (!runs.has(key)) runs.set(key, { id: collection.Id, key, sure: items, count: present.length, left: 0, last: Promise.resolve() });
+    const r = runs.get(key), url = `${session.serverUrl}/Playlists/${r.id}/Items${path}`, headers = authHeaders();
+    items = after;
+    listEdits++;
+    keepEdit(r.key, items);
+    const list = items, count = present.length;
+    r.left++;
+    return r.last = r.last.then(async () => {
+      if (r.refused) return false;
+      try {
+        const res = await fetch(url, { method, headers });
+        if (!res.ok) { console.warn('[OcenFin] playlist edit failed', method, res.status); r.refused = true; }
+      } catch (e) { console.warn('[OcenFin] playlist edit error', method, e); r.refused = true; }
+      if (!r.refused) { r.sure = list; r.count = count; r.removed ||= method === 'DELETE'; }
+      if (--r.left && !r.refused) return true;
+      if (runs.get(r.key) === r) runs.delete(r.key);
+      listEdits++;   // a refresh asked meanwhile may be from before the edit
+      if (r.refused) {
+        if (r.id === loadedId) {
+          const held = document.activeElement;
+          items = r.sure;
+          // A row put back at its place drops the focus as well (as in movePlaylistItem), and its arrow may be at an end now
+          tick().then(() => { if (document.activeElement === document.body && held?.isConnected) (held.disabled ? held.parentElement.querySelector('[data-remove]') : held)?.focus(); });
+        }
+        keepEdit(r.key, r.sure);
+      }
+      // The overview tile's ChildCount — and for the watchlist its mirror, which asks the server again: only now (§180).
+      // Called before the DELETE, that question could be answered first, with the entry still in: its bookmark stayed
+      // set and the home screen's row kept it until the next home load.
+      if (r.refused || r.removed) onChildCountChanged?.(r.id, r.count);
+      return !r.refused;
+    });
   }
 
   async function removePlaylistItem(item) {
     if (!item?.PlaylistItemId) return;
-    const before = items;
     editFailed = false;
-    const gap = present.findIndex(i => i.PlaylistItemId === item.PlaylistItemId), id = collection.Id;
-    items = items.filter(i => i.PlaylistItemId !== item.PlaylistItemId);
-    keepEdit();
-    const left = present.length;
+    const gap = present.findIndex(i => i.PlaylistItemId === item.PlaylistItemId);
+    const done = removeEntries([item]);
     // The pressed button dies with its row (measured: activeElement falls to <body>), and clearing
     // out several entries one after another is the normal way to use this list — so land on the row
     // that moved up into the gap, the last one if the last was removed, and on Edit once the list
@@ -350,15 +398,7 @@
       const rows = editList?.querySelectorAll('[data-remove]') || [];
       (rows[Math.min(gap, rows.length - 1)] || editBtn)?.focus();
     });
-    try {
-      const res = await fetch(`${session.serverUrl}/Playlists/${id}/Items?EntryIds=${item.PlaylistItemId}`,
-        { method: 'DELETE', headers: authHeaders() });
-      if (!res.ok) { console.warn('[OcenFin] remove failed', res.status); editRollback(before); }
-      // The overview tile's ChildCount — and for the watchlist its mirror, which asks the server again: only now (§180).
-      // Called before the DELETE, that question could be answered first, with the entry still in: its bookmark stayed
-      // set and the home screen's row kept it until the next home load.
-      else onChildCountChanged?.(id, id === loadedId ? present.length : left);
-    } catch (e) { console.warn('[OcenFin] remove error', e); editRollback(before); }
+    if (!(await done)) editFailed = true;
   }
 
   // "Remove watched" (§179): the watchlist is the big pot and keeps what was watched (FAQ) — "Unplayed" only hides it,
@@ -369,37 +409,24 @@
   // server or proxy reads (Kestrel: 8 kB).
   let watchedEntries = $derived(present.filter(i => i.UserData?.Played && i.PlaylistItemId));
   let confirmRemoveWatched = $state(false);
+  // With nothing left to ask about — taken out one by one, the watchlist cleared — the question is over: still set, it took
+  // the next Back for itself, unseen (§260)
+  $effect(() => { if (confirmRemoveWatched && !watchedEntries.length) confirmRemoveWatched = false; });
   let watchedFailed = $state(false);
-  // Takes entries out, 100 at a time — "Remove watched" and the watchlist's "Clear" (§211). Resolves false when the
+  // Takes entries out, 100 at a time — one, "Remove watched" and the watchlist's "Clear" (§211). Resolves false when the
   // server refused some while the list is still on screen: those are back then, what it took stays gone.
-  async function removeEntries(entries, what) {
-    const gone = entries.map(i => i.PlaylistItemId).filter(Boolean), id = collection.Id, had = present.length;
-    if (!gone.length) return true;
-    const before = items, taken = new Set(), going = new Set(gone);
-    items = items.filter(i => !going.has(i.PlaylistItemId));
-    keepEdit();
-    let ok = true;
-    for (let at = 0; at < gone.length && ok; at += 100) {
-      const part = gone.slice(at, at + 100);
-      try {
-        const res = await fetch(`${session.serverUrl}/Playlists/${id}/Items?EntryIds=${part.join(',')}`,
-          { method: 'DELETE', headers: authHeaders() });
-        if (res.ok) part.forEach(e => taken.add(e));
-        else { console.warn('[OcenFin]', what, 'failed', res.status); ok = false; }
-      } catch (e) { console.warn('[OcenFin]', what, 'error', e); ok = false; }
+  async function removeEntries(entries) {
+    const gone = entries.map(i => i.PlaylistItemId).filter(Boolean), id = collection.Id, sent = [];
+    for (let at = 0; at < gone.length; at += 100) {
+      const part = new Set(gone.slice(at, at + 100));
+      sent.push(sendEdit(items.filter(i => !part.has(i.PlaylistItemId)), 'DELETE', `?EntryIds=${[...part].join(',')}`));
     }
-    const refused = !ok && id === loadedId;
-    if (refused) {
-      items = before.filter(i => !taken.has(i.PlaylistItemId));
-      keepEdit();
-    }
-    onChildCountChanged?.(id, had - taken.size);   // after the requests: the watchlist's mirror asks the server again
-    return !refused;
+    return (await Promise.all(sent)).every(Boolean) || id !== loadedId;
   }
   async function removeWatched() {
     if (!watchedEntries.length) return;
     editFailed = false; watchedFailed = false; confirmRemoveWatched = false;
-    const done = removeEntries(watchedEntries, 'remove watched');
+    const done = removeEntries(watchedEntries);
     tick().then(() => editBtn?.focus());   // the confirmation and the button go — Done, at the top, takes it
     if (!(await done)) watchedFailed = true;
   }
@@ -407,7 +434,7 @@
   // and the "Playlists" library, which Jellyfin drops with its last playlist. Done takes the focus, as above.
   async function clearWatchlist() {
     confirmDeletePlaylist = false; editFailed = false; watchedFailed = false;
-    const done = removeEntries(present, 'clear watchlist');
+    const done = removeEntries(present);
     tick().then(() => editBtn?.focus());
     if (!(await done)) editFailed = true;
   }
@@ -419,13 +446,13 @@
   // Delete the whole playlist (inline confirmation in edit mode).
   async function deletePlaylist() {
     if (collection.Type !== 'Playlist') return;
+    const id = collection.Id;   // by the answer another list can be open (§260)
     try {
-      const res = await fetch(`${session.serverUrl}/Items/${collection.Id}`, { method: 'DELETE', headers: authHeaders() });
-      if (!res.ok) { console.warn('[OcenFin] playlist delete failed', res.status); editFailed = true; endDeleteConfirm(); return; }
-    } catch (e) { console.warn('[OcenFin] playlist delete error', e); editFailed = true; endDeleteConfirm(); return; }
-    confirmDeletePlaylist = false;
-    playlistEditMode      = false;
-    onPlaylistDeleted?.(collection.Id);   // App: remove from the grid, reload the sidebar, navigation
+      const res = await fetch(`${session.serverUrl}/Items/${id}`, { method: 'DELETE', headers: authHeaders() });
+      if (!res.ok) { console.warn('[OcenFin] playlist delete failed', res.status); if (id === loadedId) { editFailed = true; endDeleteConfirm(); } return; }
+    } catch (e) { console.warn('[OcenFin] playlist delete error', e); if (id === loadedId) { editFailed = true; endDeleteConfirm(); } return; }
+    if (id === loadedId) { confirmDeletePlaylist = false; playlistEditMode = false; }
+    onPlaylistDeleted?.(id);   // App: remove from the grid, reload the sidebar, navigation
   }
 
   // On the watchlist the same field TURNS IT INTO a playlist (§211): the app knows its watchlist by the name, so a
@@ -503,8 +530,9 @@
   $effect(() => {
     if (collection && collection.Id !== loadedId) { loadedId = collection.Id; loadCollection(); }
   });
-  // App: Back onto this page, which stood under what was opened from it (§256)
-  export function restoreView() { loadCollection(true); }
+  // App: Back onto this page, which stood under what was opened from it (§256). `nth`: which card of that
+  // title — a playlist can hold it twice (§260)
+  export function restoreView(nth) { loadCollection(true, nth); }
   // Back takes the focus on mount only when no card is to get it. Read ONCE: as the expression
   // focusOnMount(!focusItemId) the attachment was rebuilt whenever the prop changed — and building
   // one runs it, so opening a nested collection (focusItemId → null) put focus on Back first
@@ -513,7 +541,7 @@
 </script>
 
 <!-- -ml-24 + pl-34: the page and its glow run under the sidebar's rail to the screen's edge (§217) -->
-<div bind:this={scrollEl} class="-ml-24 p-10 pl-34 pt-16 h-full overflow-y-auto hide-scrollbar ambient">
+<div bind:this={scrollEl} class="-ml-24 p-10 pl-34 pt-16 h-full overflow-y-auto hide-scrollbar ambient [scroll-padding-top:4rem]">
 
   <!-- Label under the poster; the card itself is shared (PosterCard). -->
   {#snippet cardCaption(item)}
@@ -545,8 +573,9 @@
   </div>
   <!-- Title row: the name is truncated with "…" when too long (min-w-0 + truncate), icon and
        buttons are shrink-0 — so Random/Edit ALWAYS stay visible, no matter how long
-       the playlist/collection name is (otherwise they'd be pushed out of view). -->
-  <div class="flex items-center gap-4 mb-10">
+       the playlist/collection name is (otherwise they'd be pushed out of view). min-h-12: as high as
+       with the buttons, which come with the list (§260). -->
+  <div class="flex items-center gap-4 mb-10 min-h-12">
     <svg class="w-10 h-10 shrink-0 text-blue-400" fill="currentColor" viewBox="0 0 24 24"><path d="M4 6h16v2H4zm2-4h12v2H6zm-4 8h20v10a2 2 0 01-2 2H4a2 2 0 01-2-2V10z"/></svg>
     <h1 class="text-4xl leading-[1.3] -my-[0.0944em] font-bold text-white min-w-0 truncate">{listLabel(name)}</h1>
     {#if visible.length > 0 && !playlistEditMode}
@@ -593,6 +622,8 @@
   </div>
 
   {#if isLoading}
+    <!-- The bar stands for the first heading, or the cards come in further down than their placeholders (§260) -->
+    <div class="h-8 w-48 bg-gray-800 rounded animate-pulse mb-4"></div>
     <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 pr-4">
       {#each Array(12).fill(0) as _}
         <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg animate-pulse"></div>
@@ -641,11 +672,11 @@
               {/if}
             </div>
             <!-- The three without text name themselves in a hint (§171), as the title page's icon buttons do -->
-            <button onclick={() => movePlaylistItem(i, i - 1)} disabled={i === 0} data-move-up {@attach hint()} aria-label={i18n.t.moveUp}
+            <button data-ok-repeats onclick={() => movePlaylistItem(i, i - 1)} disabled={i === 0} data-move-up {@attach hint()} aria-label={i18n.t.moveUp}
               class="p-3 rounded-lg text-gray-300 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-30 disabled:cursor-not-allowed">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
             </button>
-            <button onclick={() => movePlaylistItem(i, i + 1)} disabled={i === present.length - 1} data-move-down {@attach hint()} aria-label={i18n.t.moveDown}
+            <button data-ok-repeats onclick={() => movePlaylistItem(i, i + 1)} disabled={i === present.length - 1} data-move-down {@attach hint()} aria-label={i18n.t.moveDown}
               class="p-3 rounded-lg text-gray-300 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-30 disabled:cursor-not-allowed">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
             </button>
@@ -656,7 +687,8 @@
           </div>
         {/each}
       {:else}
-        <PageNote icon={emptyIcon} text={emptyText} class="py-8" />
+        <!-- Not loaded is not empty (§260): it stood right above the delete button of a full playlist -->
+        <PageNote icon={failed ? 'failed' : emptyIcon} text={failed ? i18n.t.loadFailed : emptyText} class="py-8" />
       {/if}
 
       <!-- Manage playlist: rename / delete (reachable even with an empty list). On the watchlist "Turn into a playlist"

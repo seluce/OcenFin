@@ -21,6 +21,8 @@ export default {
     backToServers: "Tilbage til valget",
     switchServer: "Vælg en anden server",
     connectedServer: "Forbundet server",
+    removeServerTitle: "Fjern denne server?",
+    removeServerText: "Profilernes gemte login, indstillinger og søgehistorik slettes fra dette tv.",
 
     // Login
     selectUser: "Hvem ser med?",
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Ingen samlinger endnu.",
     loadFailed: "Denne side kunne ikke indlæses.",
     homeRowsFailed: "Nogle rækker kunne ikke indlæses.",
+    homeNoLibraries: "Denne profil har ingen biblioteker med film eller serier.",
     goToShow: "Gå til serien",
     status: "Status",
     mediaInfo: "Medieinfo",
@@ -97,6 +100,7 @@ export default {
     miRange: "Dynamikområde",
     miBitDepth: "Bitdybde",
     miSampleRate: "Samplingsfrekvens",
+    miBitrate: "Bithastighed",
     miFile: "Fil",
     miInterlaced: "linjespring",
     miPlayback: "Afspilning",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} afsnit", other: "{n} afsnit" },
     seasonCount: { one: "{n} sæson", other: "{n} sæsoner" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Ukendt",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Godkend enhed",
     qcSuccess: "Enheden er godkendt!",
     qcError: "Ugyldig eller udløbet kode.",
+    qcOff: "Lyn-forbind er slået fra på denne server.",
     qcDesc: "Godkend en anden enhed med en sekscifret kode.",
     qcPlaceholder: "f.eks. 123456",
 

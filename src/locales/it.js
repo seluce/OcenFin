@@ -21,6 +21,8 @@ export default {
     backToServers: "Torna alla selezione",
     switchServer: "Scegli un altro server",
     connectedServer: "Server connesso",
+    removeServerTitle: "Rimuovere questo server?",
+    removeServerText: "Gli accessi salvati, le impostazioni e la cronologia delle ricerche dei suoi profili vengono eliminati da questo televisore.",
 
     // Login
     selectUser: "Chi sta guardando?",
@@ -50,8 +52,8 @@ export default {
     latestMovies: "Film aggiunti di recente",
     latestSeries: "Serie aggiunte di recente",
     becauseSeen: "Perché hai guardato {x}",
-    today: "Oggi",
-    remaining: "rimanente",
+    today: "oggi",
+    remaining: "rimanenti",
 
     // Library / Filter
     personNoTitles: "Nessun titolo con questa persona.",
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Ancora nessuna raccolta.",
     loadFailed: "Impossibile caricare questa pagina.",
     homeRowsFailed: "Non è stato possibile caricare alcune righe.",
+    homeNoLibraries: "Questo profilo non ha librerie di film o serie.",
     goToShow: "Vai alla serie",
     status: "Stato",
     mediaInfo: "Info media",
@@ -97,6 +100,7 @@ export default {
     miRange: "Gamma dinamica",
     miBitDepth: "Profondità di bit",
     miSampleRate: "Frequenza di campionamento",
+    miBitrate: "Bitrate",
     miFile: "File",
     miInterlaced: "interlacciato",
     miPlayback: "Riproduzione",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} episodio", other: "{n} episodi" },
     seasonCount: { one: "{n} stagione", other: "{n} stagioni" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Sconosciuto",
@@ -228,7 +233,7 @@ export default {
     cancel: "Annulla",
     autoPlayNext: "Riproduci automaticamente l'episodio successivo",
     autoPlayNextDesc: "Avvia automaticamente l'episodio successivo con un conto alla rovescia.",
-    burnSubtitles: "Incorpora i sottotitoli",
+    burnSubtitles: "Imprimi i sottotitoli nell'immagine",
     burnSubtitlesDesc: "Attivo: il server imprime i sottotitoli nell'immagine. Gli richiede più lavoro e spostarsi nel video è più lento. Disattivo: li mostra il televisore.",
     pgsRendering: "Mostra i sottotitoli immagine sul televisore",
     pgsRenderingDesc: "Attivo: il televisore disegna da sé i sottotitoli Blu-ray e DVD (PGS, VobSub) e il film viene riprodotto senza modifiche. Disattivo: il server li imprime nell'immagine.",
@@ -494,7 +499,7 @@ export default {
     pinKids: "Profili bambini",
     pinUpTo: "Limite di età fino a {n}",
     pinUpToAny: "Qualsiasi limite di età",
-    pinKidsNone: "Nessun profilo visibile ha ancora un limite di età; si imposta per ogni utente nella dashboard di Jellyfin.",
+    pinKidsNone: "Nessun profilo visibile ha ancora un limite di età; si imposta per ogni utente nel pannello di Jellyfin.",
     pinKidsNoProfile: "Nessun profilo su questo server",
     pinAtStart: "Chiedi anche all'accensione",
     pinAtStartDesc: "All'accensione e dopo 10 minuti di pausa lo chiedono tutti tranne i profili bambini.",
@@ -503,10 +508,11 @@ export default {
     quickConnect: "Connessione rapida",
     qcInstruction: "Inserisci questo codice nella tua app Jellyfin (telefono/web) in «Connessione rapida»:",
     qcQrHint: "Inquadra con un telefono connesso a Jellyfin.",
-    qcAuthInstruction: "Inserisci un codice di 6 cifre da un altro dispositivo per autorizzarlo:",
+    qcAuthInstruction: "Inserisci qui il codice di 6 cifre mostrato sull'altro dispositivo per autorizzarlo:",
     qcAuthorizeBtn: "Autorizza dispositivo",
     qcSuccess: "Dispositivo autorizzato con successo!",
     qcError: "Codice non valido o scaduto.",
+    qcOff: "La connessione rapida è disattivata su questo server.",
     qcDesc: "Autorizza un altro dispositivo con un codice di 6 cifre.",
     qcPlaceholder: "es. 123456",
 
@@ -548,7 +554,7 @@ export default {
     infoDropped: "Fotogrammi persi",
 
     trickplay: "Anteprime durante lo scorrimento",
-    trickplayDesc: "Mostra un'anteprima del momento durante la ricerca (se il server le ha generate). Disattivo: solo nome del capitolo e ora.",
+    trickplayDesc: "Mostra un'anteprima del momento durante la ricerca (se il server le ha generate). Disattivo: solo nome del capitolo e posizione.",
 
     statusTv: "Televisore",
     statusResolution: "Risoluzione",

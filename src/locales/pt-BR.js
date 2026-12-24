@@ -14,6 +14,7 @@ export default {
     serverAddressPlaceholder: "ex.: 192.168.1.100:8096",
     insecureHttpHint: "Conexão não criptografada. Prefira HTTPS se o seu servidor oferecer — caso contrário, a senha e o token trafegam em texto simples na rede.",
     connectedServer: "Servidor conectado",
+    removeServerText: "Os logins salvos, as configurações e o histórico de pesquisa dos perfis dele serão excluídos desta TV.",
 
     // Login
     selectUser: "Quem está assistindo?",
@@ -162,6 +163,7 @@ export default {
     displayDetailsLogo: "Título como logotipo em vez de texto",
     uiSizeDesc: "Dimensiona o texto, os cartões e o menu em todo o aplicativo.",
     accentColorDesc: "Altera a cor de destaque usada em todo o aplicativo.",
+    uiFont: "Fonte",
     uiFontDesc: "Muda a fonte de todo o app. As legendas têm a sua própria configuração.",
     chapterNext: "Próximo capítulo",
     recentlyWatched: "Assistidos recentemente",
@@ -173,7 +175,7 @@ export default {
     clockFormatDesc: "Vale também para o protetor de tela e o horário de término na página de detalhes.",
     screensaverTitle: "Protetor de tela",
     screensaverDesc: "Protege a tela OLED contra a retenção de imagem durante a inatividade. Desligado, o protetor de tela da própria TV assume.",
-    screensaverModeArtDesc: "Fundos desfocados que se fundem, com o título.",
+    screensaverModeArtDesc: "Fundos escurecidos que se fundem, com o título.",
     screensaverArtWatched: "Assistidos / assistindo",
     screensaverArtUnwatched: "Ainda não assistidos",
     screensaverArtFavorites: "Favoritos / minha lista",
@@ -184,7 +186,7 @@ export default {
     resetPrefsDesc: "Só este perfil, de volta ao padrão.",
     resetPrefsDone: "Todas as configurações voltaram ao padrão.",
     resetPrefsTitle: "Redefinir todas as configurações?",
-    resetPrefsText: "Cada configuração deste perfil volta ao padrão. Continuam como estão: o idioma, Ver juntos e a senha salva.",
+    resetPrefsText: "Cada configuração deste perfil volta ao padrão. Continuam como estão: o idioma, Assistir juntos e a senha salva.",
     resetPrefsConfirm: "Redefinir",
     screensaverPreview: "Prévia",
     screensaverPreviewDesc: "Inicia agora com estas configurações. Qualquer tecla encerra.",
@@ -224,6 +226,7 @@ export default {
     qcInstruction: "Digite este código no seu aplicativo Jellyfin (celular/web) em “Conexão rápida”:",
     qcQrHint: "Escaneie com um celular conectado ao Jellyfin.",
     qcAuthInstruction: "Digite um código de 6 dígitos de outro dispositivo para autorizá-lo:",
+    qcOff: "A conexão rápida está desativada neste servidor.",
     qcPlaceholder: "ex.: 123456",
 
     // Settings — Account
@@ -244,12 +247,10 @@ export default {
     playbackInfoDesc: "Adiciona ao player um botão que mostra como o título está sendo reproduzido (direto ou convertido, codec, taxa de bits).",
     infoDropped: "Quadros perdidos",
 
-    statusTv: "TV",
     statusCodecsBrowser: "Codecs (decodificador do navegador)",
     statusCodecsAudio: "Som (decodificador do navegador)",
     forceDtsDesc: "Reproduz o som DTS sem alterações mesmo que a TV indique que não o suporta, por exemplo em uma TV modificada. Vale para todos os perfis desta TV. Sem decodificador DTS, esses filmes ficam sem som.",
     allowTrueHdDesc: "Reproduz o som TrueHD sem alterações em vez de convertê-lo, apenas para uma TV que o decodifique. Vale para todos os perfis desta TV. Sem decodificador TrueHD, esses filmes ficam sem som.",
-    statusOnlyOnTv: "Disponível apenas na TV",
 
     statusAtmosHint: "Com uma soundbar via (e)ARC pode aparecer Não mesmo que o Atmos funcione — a TV encaminha o som para a soundbar.",
 
@@ -269,6 +270,7 @@ export default {
     subtitleStyleHint: "Só para legendas de texto. As legendas de imagem mantêm a sua aparência.",
     subtitleHdrDimDesc: "Só em filmes HDR, para todas as legendas. Neles a TV mostra as legendas muito mais brilhantes do que em outros filmes.",
     subtitlePreviewText: "Onde você estava ontem?\nNo velho farol.",
+    subtitleFont: "Fonte",
     subtitleFontDesc: "Só para legendas de texto, independentemente da fonte do app. As legendas ASS com estilo trazem as suas próprias fontes.",
 
     // Share

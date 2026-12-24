@@ -12,7 +12,7 @@
            AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, soundForced, setSoundForced, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
-  import { parental, ageLimit, isKidProfile, setPinOptions } from '../parentalpin.svelte.js';
+  import { parental, ageLimit, isKidProfile, setPinOptions, noteProfileEntered } from '../parentalpin.svelte.js';
   import { session } from '../session.svelte.js';
   import { focusFromPointer } from '../spatialnav.js';
   import { startPlatformDiagnostics } from '../diag.js';
@@ -35,6 +35,7 @@
     publicUsers         = [],      // selectable profiles (public list from the server)
     sharedProfile       = { enabled: false, members: [] },
     sharedTokens        = {},      // own token store for watch together
+    rejectedTokens      = [],      // members' tokens the server turned away (App) — their slot asks for a sign-in
     clientAuthHeader    = '',      // auth header without a user reference — watch together's Quick Connect (own DeviceId, App)
     onSharedToggle       = () => {},
     onSharedMarkToggle   = () => {},
@@ -170,6 +171,7 @@
   let qcCode       = $state('');
   let qcMessage    = $state('');
   let modalTimeout = null;  // for a memory-leak-free setTimeout
+  let modalRun     = 0;     // raised by every opening and closing: an answer that comes later than its dialog leaves the next one alone (§260)
 
   // Watch together — picker state
   let sharedPickerSlot = $state(null);   // 0 | 1 (which slot is being filled)
@@ -206,21 +208,19 @@
     // during the modal's own tick would otherwise leave a poll running with no dialog attached.
     sharedQcSess = startQC(session.serverUrl, clientAuthHeader, ({ code, qrSvg }) => { sharedQcCode = code; sharedQcQr = qrSvg; });
     await openModal('sharedQc');
+    const run = modalRun, slot = sharedPickerSlot;
     try {
       const { user, token } = await sharedQcSess.promise;
-      const r = await onSharedSetMember(sharedPickerSlot, user, null, token);
-      if (r === 'ok') {
-        closeModal();
-        await tick();
-        document.querySelector(`[data-slot-btn="${sharedPickerSlot}"]`)?.focus();
-      } else {
+      const r = await onSharedSetMember(slot, user, null, token);
+      if (r === 'ok') await memberTaken(slot, run);
+      else if (run === modalRun) {
         sharedQcCode = null; sharedQcQr = null;
         sharedError = r === 'sameUser' ? i18n.t.sharedInvalidChoice : r === 'offline' ? i18n.t.networkError : i18n.t.errLogin;
       }
     } catch (err) {
       if (err === 'cancelled') return;
       sharedQcCode = null; sharedQcQr = null;
-      sharedError = err === 'networkError' ? i18n.t.networkError : i18n.t.qcError;
+      sharedError = err === 'networkError' ? i18n.t.networkError : err === 'qcOff' ? i18n.t.qcOff : i18n.t.qcError;
     }
   }
   function cancelSharedQuickConnect() { sharedQcSess?.cancel(); sharedQcSess = null; sharedQcCode = sharedQcQr = null; }
@@ -236,10 +236,11 @@
 
 
   async function openModal(name) {
-    modalFocus.capture();
+    if (!activeModal) modalFocus.capture();   // a step from one dialog to the next keeps the button the first came from (§260)
     pwMessage = ''; qcMessage = '';
     currentPw = ''; newPw = ''; qcCode = ''; showNewPw = false; showCurrentPw = false;
     if (modalTimeout) clearTimeout(modalTimeout);
+    modalRun++;
     activeModal = name;
     await tick();
     // Land on the entry that is IN FORCE, not on the first of a list that can scroll far past it —
@@ -255,6 +256,7 @@
   function closeModal() {
     if (modalTimeout) clearTimeout(modalTimeout);
     cancelSharedQuickConnect();   // back/cancel leaves the dialog — the poll must not survive it
+    modalRun++;
     activeModal = null;
   }
 
@@ -270,6 +272,7 @@
   }
   function pinDone() {
     pinMode = null; pinFocus.cancel();
+    noteProfileEntered(selectedUser);   // removed and set anew in a child's profile: the new PIN has to know whose it is (§260)
     tick().then(() => pinCardEl?.querySelector('[data-pin-row]')?.focus());
   }
   function pinCancel() { pinMode = null; pinFocus.restore(); }
@@ -342,18 +345,23 @@
     // and the dialog's Enter used to bypass the disabled Confirm button altogether.
     if (sharedBusy || (pw != null && isRepeatedEnter())) return;
     sharedBusy = true;
-    const slot = sharedPickerSlot;
+    const slot = sharedPickerSlot, run = modalRun;
     const r = await onSharedSetMember(slot, user, pw);
     sharedBusy = false;
-    if (r === 'ok') {
-      closeModal();
-      await tick();   // the slot now shows the remove button → focus there (instead of lost to the sidebar)
-      document.querySelector(`[data-slot-btn="${slot}"]`)?.focus();
-    }
+    if (r === 'ok') await memberTaken(slot, run);
+    else if (run !== modalRun) return;
     else if (r === 'needPassword')  { sharedPickerUser = user; sharedPw = ''; await openModal('sharedPassword'); }
     else if (r === 'sameUser')      sharedError = i18n.t.sharedInvalidChoice;
     else if (r === 'offline')       sharedError = i18n.t.networkError;
     else                            sharedError = i18n.t.errLogin;
+  }
+  // Added: the slot now shows the remove button → focus there (instead of lost to the sidebar). Backed out of the dialog
+  // meanwhile, only where the button that opened it held focus and went with it.
+  async function memberTaken(slot, run) {
+    const here = run === modalRun;
+    if (here) closeModal();
+    await tick();
+    if (here || document.activeElement === document.body) document.querySelector(`[data-slot-btn="${slot}"]`)?.focus();
   }
   // Remove the member + focus onto the "choose profile" button of the same slot that then appears.
   async function removeMember(slot) {
@@ -377,23 +385,30 @@
     if (!newPw || pwBusy || isRepeatedEnter()) return;
     pwBusy = true;
     pwMessage = '';
+    const run = modalRun;
     try {
       const res = await fetch(`${session.serverUrl}/Users/Password?UserId=${selectedUser.Id}`, {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify({ CurrentPw: currentPw, NewPw: newPw })
       });
+      if (run !== modalRun) return;
       pwMessage = res.ok ? i18n.t.pwChangedSuccess : i18n.t.pwChangedError;
       if (res.ok) {
         currentPw = ''; newPw = '';
         modalTimeout = setTimeout(closeModal, 2000);
       }
-    } catch { pwMessage = i18n.t.networkError; }
+    } catch { if (run === modalRun) pwMessage = i18n.t.networkError; }
     finally { pwBusy = false; }
   }
 
+  // One request per press: the server takes a code once, and the refusal of a repeat stood over the success (§260).
+  let qcBusy = false;
   async function authorizeQuickConnect() {
+    if (qcBusy || !qcCode.trim() || isRepeatedEnter()) return;
+    qcBusy = true;
     qcMessage = '';
+    const run = modalRun;
     try {
       // The server reads the code from the QUERY string only (10.10 and 12.x alike) — sent in the
       // body, as before, it was never seen and every attempt failed.
@@ -401,9 +416,11 @@
         method: 'POST',
         headers: authHeaders()
       });
+      if (run !== modalRun) return;
       qcMessage = res.ok ? i18n.t.qcSuccess : i18n.t.qcError;
       if (res.ok) { qcCode = ''; modalTimeout = setTimeout(closeModal, 2000); }
-    } catch { qcMessage = i18n.t.networkError; }
+    } catch { if (run === modalRun) qcMessage = i18n.t.networkError; }
+    finally { qcBusy = false; }
   }
 
   function updateScreensaver(patch) {
@@ -441,11 +458,10 @@
   function scrollLog(dir) { logEl?.scrollBy({ top: dir * logEl.clientHeight * 0.85, behavior: 'smooth' }); }
   async function openLog()  { modalFocus.capture(); logText = formatLog(); qrSvg = null; logSend = null; showLog = true; await tick(); scrollLogToBottom(); }
   function clearLog() { clearLogBuffer(); logText = formatLog(); qrSvg = null; logSend = null; }
-  // The whole log to the server (the QR only holds the last ~1200 characters). One request at a time;
-  // a held OK repeats the click, so isRepeatedEnter() as everywhere a button sends something.
+  // The whole log to the server (the QR only holds the last ~1200 characters). One request at a time.
   let logSend = $state(null);   // null | { state: 'sending' | 'done' | 'disabled' | 'failed', file? }
   async function sendLog() {
-    if (logSend?.state === 'sending' || isRepeatedEnter()) return;
+    if (logSend?.state === 'sending') return;
     logSend = { state: 'sending' };
     try {
       const r = await uploadLog(session.serverUrl, session.token);
@@ -535,7 +551,6 @@
   let navEntries = $derived(applyNavConfig(buildNavEntries(libraries, i18n.t, displaySettings.navIcons || {}), displaySettings.navOrder || [], displaySettings.navHidden || []));
   let grabbedId = $state(null);   // lifted entry (grab mode) – null = none
   let navListEl = $state();          // bind: to refocus after moving
-  let lastGrabToggle = -Infinity; // against auto-repeat: a held OK key = one toggle
   let iconPickerFor = $state(null);   // entry ID for which an icon is being chosen (null = closed)
   let iconGridEl = $state();             // bind: auto-focus in the icon picker
 
@@ -545,9 +560,6 @@
     onReorderingChange?.(id !== null);
   }
   function toggleGrab(entry) {
-    const now = performance.now();
-    if (now - lastGrabToggle < 350) return;   // don't trigger a held OK key 100×
-    lastGrabToggle = now;
     setGrabbed(grabbedId === entry.id ? null : entry.id);   // OK lifts / drops
   }
   async function moveGrabbed(dir) {
@@ -598,6 +610,7 @@
   let avatarTab = $state('recent');                // 'recent' = posters of recently watched titles, 'symbols' = icon+color
   let recentTitles = $state([]);                   // [{ id, name, imageUrl }] – newest first, deduplicated
   let recentLoading = $state(false);
+  let avatarTabPicked = false;                     // a tab was pressed: the list, coming in later, leaves it alone (§260)
   let avatarPoster = $state(null);                 // poster chosen in the 'recent' tab (otherwise null)
   // Effective values only for rendering/uploading (fallback to default); the marking stays on the raw values.
   let effectiveIcon  = $derived(avatarIcon  || AVATAR_ICON_KEYS[0]);
@@ -656,6 +669,7 @@
     } catch { recentTitles = []; }
     finally {
       recentLoading = false;
+      if (avatarTabPicked) return;
       avatarTab = recentTitles.length ? 'recent' : 'symbols';   // new user without history → symbols
       // Focus opened on the first tab; while it still sits on a tab, it follows to the one now shown
       tick().then(() => {
@@ -665,7 +679,7 @@
       });
     }
   }
-  function openAvatarModal() { modalFocus.capture(); avatarFailed = false; avatarModalOpen = true; loadRecentTitles(); }
+  function openAvatarModal() { modalFocus.capture(); avatarFailed = false; avatarTab = 'recent'; avatarTabPicked = false; avatarModalOpen = true; loadRecentTitles(); }
   // Back (or a click beside it) leaves the picture as it is: what was picked goes (§220)
   function cancelAvatar() {
     if (avatarSaving) return;
@@ -724,9 +738,6 @@
     onReorderingChange?.(id !== null);   // the same focus-manager lock as the sidebar editor
   }
   function toggleHomeGrab(entry) {
-    const now = performance.now();
-    if (now - lastGrabToggle < 350) return;   // a held OK key = one toggle
-    lastGrabToggle = now;
     setHomeGrabbed(homeGrabbed === entry.id ? null : entry.id);
   }
   // Moves among the rows SHOWN here: the shared row, hidden without a shared profile, keeps its place in the
@@ -746,6 +757,19 @@
     if (homeGrabbed === entry.id) onGrabKey(e, moveHomeGrabbed, () => setHomeGrabbed(null));
     // The locked row has no switch: ► would slide diagonally onto the switch of the row above.
     else if (!entry.toggle && e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); }
+  }
+
+  // Focus gone from the lifted row (the pointer pressed something else): it drops — left lifted, it kept every arrow
+  // locked wherever focus went (§260). Looked at a frame later: a step takes the row out of the page for a moment, and
+  // focus is put back on it. Both editors.
+  function onRowLeft(e) {
+    const row = e.currentTarget, id = row.dataset.navId ?? row.dataset.homeId;
+    if (id !== (grabbedId ?? homeGrabbed)) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement === row) return;
+      if (grabbedId === id) setGrabbed(null);
+      if (homeGrabbed === id) setHomeGrabbed(null);
+    });
   }
 
   // Accent colors (preview color = the 500 tone). OLED-friendly, vivid tones. Derived: the names are the swatches'
@@ -845,7 +869,6 @@
   let subMorphId = 0;
   onDestroy(() => clearTimeout(subPreviewTimer));
   function pickSubStyle(row, val, label, btn) {
-    if (isRepeatedEnter()) return;                 // a held OK repeats the click — it would cut the morph off
     showSubChoice(row, val, label, btn, true);
   }
   // The stepper's − and +: a held OK steps on (as the volume does), and then the line shows each step at once — the
@@ -1179,7 +1202,7 @@
           <div bind:this={homeListEl} class="flex flex-col px-3 pb-2">
             {#each homeEntries as entry (entry.id)}
               <div class="flex items-center gap-2">
-                <button data-home-id={entry.id} onclick={() => toggleHomeGrab(entry)} onkeydown={(e) => onHomeRowKey(e, entry)}
+                <button data-home-id={entry.id} onclick={() => toggleHomeGrab(entry)} onkeydown={(e) => onHomeRowKey(e, entry)} onfocusout={onRowLeft}
                   class="flex-1 flex items-center gap-3 px-3 py-3 rounded-xl text-left focus:outline-none transition-transform
                          {homeGrabbed === entry.id
                            ? 'bg-blue-600 text-white ring-4 ring-white scale-[1.02] shadow-xl'
@@ -1262,11 +1285,11 @@
             <div class="flex items-center justify-between gap-6 w-full p-6">
               <span class="text-2xl text-white font-medium">{i18n.t.themeMusicVolume}</span>
               <div class="flex items-center gap-3 shrink-0">
-                <button onclick={() => stepThemeVolume(-5)}
+                <button data-ok-repeats onclick={() => stepThemeVolume(-5)}
                   class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
                          focus:outline-none focus:ring-4 focus:ring-white">&minus;</button>
-                <span class="text-lg font-bold text-gray-300 w-16 text-center tabular-nums">{playbackPrefs.themeMusicVolume ?? 40}&nbsp;%</span>
-                <button onclick={() => stepThemeVolume(5)}
+                <span class="text-lg font-bold text-gray-300 w-16 text-center tabular-nums">{percent.format((playbackPrefs.themeMusicVolume ?? 40) / 100)}</span>
+                <button data-ok-repeats onclick={() => stepThemeVolume(5)}
                   class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
                          focus:outline-none focus:ring-4 focus:ring-white">+</button>
               </div>
@@ -1295,7 +1318,8 @@
                   <div class="bg-gray-900/60 border border-gray-700 rounded-xl p-4 flex flex-col items-center justify-center gap-2 min-h-[8rem]">
                     {#if m}
                       <span class="text-white font-bold text-lg text-center break-words">{m.name}</span>
-                      {#if sharedTokens[selectedServer?.id]?.[m.id] || savedTokens[selectedServer?.id]?.[m.id]}
+                      {const token = $derived(sharedTokens[selectedServer?.id]?.[m.id] || savedTokens[selectedServer?.id]?.[m.id])}
+                      {#if token && !rejectedTokens.includes(token)}
                         <span class="text-green-400 text-xs font-bold">{i18n.t.sharedMemberReady}</span>
                       {:else}
                         <span class="text-amber-400 text-xs font-bold">{i18n.t.sharedNeedsLogin}</span>
@@ -1344,7 +1368,7 @@
         {#each navEntries as entry (entry.id)}
           <div class="flex items-center gap-2 px-3 py-1.5 border-b border-gray-700/40 last:border-b-0 {entry.hidden ? 'opacity-50' : ''}">
             <!-- Lift / move (OK grabs, ▲▼ moves) -->
-            <button data-nav-id={entry.id} onclick={() => toggleGrab(entry)} onkeydown={(e) => onNavRowKey(e, entry)}
+            <button data-nav-id={entry.id} onclick={() => toggleGrab(entry)} onkeydown={(e) => onNavRowKey(e, entry)} onfocusout={onRowLeft}
               class="flex-1 flex items-center gap-4 p-3 rounded-xl text-left focus:outline-none transition-transform
                      {grabbedId === entry.id
                        ? 'bg-blue-600 text-white ring-4 ring-white scale-[1.02] shadow-xl'
@@ -1383,10 +1407,11 @@
 
       <!-- Icon picker (modal, D-pad grid) -->
       {#if iconPickerFor}
-        <Dialog z="z-50" onBack={closeIconPicker} onBackdrop={closeIconPicker}>
+        <Dialog onBack={closeIconPicker} onBackdrop={closeIconPicker}>
           <div class="{DIALOG.panel} p-8 max-w-xl w-full">
             <h3 class="{DIALOG.title} mb-5">{i18n.t.chooseIcon}</h3>
-            <div bind:this={iconGridEl} class="grid grid-cols-5 gap-3 max-h-[58vh] overflow-y-auto hide-scrollbar p-2">
+            <!-- 32rem = five whole rows at every UI size; scroll-py-2 keeps the focus ring inside once it scrolls (§260) -->
+            <div bind:this={iconGridEl} class="grid grid-cols-5 gap-3 max-h-[32rem] overflow-y-auto hide-scrollbar p-2 scroll-py-2">
               {#each NAV_ICON_KEYS as key}
                 <button onclick={() => pickIcon(key)} aria-label={key}
                   class="aspect-square flex items-center justify-center rounded-xl bg-gray-700 hover:bg-gray-600 focus:bg-blue-600 focus:outline-none focus:ring-4 focus:ring-white">
@@ -1535,7 +1560,7 @@
           <!-- Preview (CODE-HEALTH §113): the real screen saver at once, any key ends it. The last row, an action row
                like "Change password" in Profile & Account — the card's own look, not a separate button. -->
           <div class="h-px bg-gray-700"></div>
-          <button onclick={() => { if (!isRepeatedEnter()) onPreviewScreensaver?.(); }}
+          <button onclick={() => onPreviewScreensaver?.()}
             class="flex items-center justify-between w-full px-6 py-5 hover:bg-gray-700 focus:bg-gray-700
                    focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left last:rounded-b-2xl">
             <div>
@@ -1648,7 +1673,7 @@
                 <button onclick={() => setSeek(key, sec)}
                   class="flex-1 py-3 rounded-xl font-bold text-lg focus:outline-none focus:ring-4 focus:ring-white
                          {displaySettings[key] === sec ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
-                  {sec}s
+                  {i18n.t.secs.replace('{n}', sec)}
                 </button>
               {/each}
             </div>
@@ -1738,11 +1763,11 @@
                     <span class="text-gray-400 mt-1 block text-sm">{row.desc}</span>
                   </div>
                   <div class="flex items-center gap-3 shrink-0">
-                    <button onclick={(e) => stepSubStyle(row, -row.step, e.currentTarget)}
+                    <button data-ok-repeats onclick={(e) => stepSubStyle(row, -row.step, e.currentTarget)}
                       class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
                              focus:outline-none focus:ring-4 focus:ring-white">&minus;</button>
                     <span class="text-lg font-bold text-gray-300 w-16 text-center tabular-nums whitespace-nowrap">{row.labelOf(row.value)}</span>
-                    <button onclick={(e) => stepSubStyle(row, row.step, e.currentTarget)}
+                    <button data-ok-repeats onclick={(e) => stepSubStyle(row, row.step, e.currentTarget)}
                       class="w-12 h-10 rounded-lg font-bold text-xl bg-gray-900 text-gray-300 hover:bg-gray-700
                              focus:outline-none focus:ring-4 focus:ring-white">+</button>
                   </div>
@@ -1820,17 +1845,17 @@
 
       <!-- "Customize" modal: live preview + icon grid + color swatches (padding p-2 → focus rings at the edge not cut off) -->
       {#if avatarModalOpen}
-        <Dialog z="z-50" onBack={cancelAvatar} onBackdrop={cancelAvatar}>
+        <Dialog onBack={cancelAvatar} onBackdrop={cancelAvatar}>
           <div class="{DIALOG.panel} p-8 max-w-2xl w-full flex flex-col gap-5">
             <h3 class={DIALOG.title}>{i18n.t.profilePicture}</h3>
             <!-- Toggle: recently watched titles ↔ symbols -->
             <div class="flex gap-2 bg-gray-900/60 p-1 rounded-xl">
-              <button onclick={() => avatarTab = 'recent'} data-avatar-tab="recent" {@attach focusOnMount()}
+              <button onclick={() => { avatarTab = 'recent'; avatarTabPicked = true; }} data-avatar-tab="recent" {@attach focusOnMount()}
                 class="flex-1 py-2.5 rounded-lg font-bold text-base focus:outline-none focus:ring-4 focus:ring-white
                        {avatarTab === 'recent' ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700'}">
                 {i18n.t.avatarTabRecent}
               </button>
-              <button onclick={() => avatarTab = 'symbols'} data-avatar-tab="symbols"
+              <button onclick={() => { avatarTab = 'symbols'; avatarTabPicked = true; }} data-avatar-tab="symbols"
                 class="flex-1 py-2.5 rounded-lg font-bold text-base focus:outline-none focus:ring-4 focus:ring-white
                        {avatarTab === 'symbols' ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700'}">
                 {i18n.t.avatarTabSymbols}
@@ -2213,11 +2238,11 @@
                     font-mono whitespace-pre-wrap break-words leading-relaxed">{logText || i18n.t.logEmpty}</pre>
         <div class="flex items-center justify-between gap-3 shrink-0">
           <div class="flex gap-3">
-            <button onclick={() => scrollLog(-1)} aria-label="↑"
+            <button data-ok-repeats onclick={() => scrollLog(-1)} aria-label="↑"
               class="px-5 py-3 rounded-xl bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
             </button>
-            <button onclick={() => scrollLog(1)} aria-label="↓"
+            <button data-ok-repeats onclick={() => scrollLog(1)} aria-label="↓"
               class="px-5 py-3 rounded-xl bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white focus:outline-none focus:ring-4 focus:ring-white">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
             </button>
@@ -2349,14 +2374,16 @@
           </button>
         </div>
         {#if pwMessage}<p class="text-blue-400 font-bold text-lg">{pwMessage}</p>{/if}
-        <button onclick={changePassword} disabled={!newPw}
-          class="{DIALOG.primary} w-full text-xl py-4 mt-2 disabled:opacity-50">{i18n.t.save}</button>
+        <!-- aria-disabled, here and on the two Confirm buttons: `disabled` took focus out of the dialog — to <body>, and
+             Back left the settings instead of closing it (§260). The functions refuse a press by themselves. -->
+        <button onclick={changePassword} aria-disabled={!newPw}
+          class="{DIALOG.primary} w-full text-xl py-4 mt-2 aria-disabled:opacity-50">{i18n.t.save}</button>
 
       {:else if activeModal === 'resetPrefs'}
         <h2 class="{DIALOG.title} mb-2">{i18n.t.resetPrefsTitle}</h2>
         <p class="text-gray-300 text-lg">{i18n.t.resetPrefsText}</p>
         <div class="flex gap-4 mt-2">
-          <button data-modal-current onclick={() => { if (!isRepeatedEnter()) closeModal(); }}
+          <button data-modal-current onclick={() => closeModal()}
             class="flex-1 bg-gray-700 text-white font-bold text-xl py-4 rounded-xl hover:bg-gray-600
                    focus:outline-none focus:ring-4 focus:ring-white">{i18n.t.cancel}</button>
           <button onclick={confirmResetPrefs}
@@ -2371,8 +2398,8 @@
           onkeydown={(e) => e.key === 'Enter' && authorizeQuickConnect()}
           class="{DIALOG.field} text-4xl tracking-widest text-center p-5" />
         {#if qcMessage}<p class="text-blue-400 font-bold text-lg">{qcMessage}</p>{/if}
-        <button onclick={authorizeQuickConnect}
-          class="{DIALOG.primary} w-full text-xl py-4 mt-2">{i18n.t.qcAuthorizeBtn}</button>
+        <button onclick={authorizeQuickConnect} aria-disabled={!qcCode.trim()}
+          class="{DIALOG.primary} w-full text-xl py-4 mt-2 aria-disabled:opacity-50">{i18n.t.qcAuthorizeBtn}</button>
 
       {:else if activeModal === 'sharedPicker'}
         <h2 class="{DIALOG.title} mb-2">{i18n.t.selectProfile}</h2>
@@ -2406,8 +2433,8 @@
 
       {:else if activeModal === 'sharedQc'}
         <h2 class="{DIALOG.title} mb-2">{i18n.t.sharedQuickConnect}</h2>
-        <QuickConnectPanel code={sharedQcCode} qrSvg={sharedQcQr} />
-        {#if sharedError}<p class="text-red-400 font-bold text-lg">{sharedError}</p>{/if}
+        {#if sharedError}<p class="text-red-400 font-bold text-lg">{sharedError}</p>
+        {:else}<QuickConnectPanel code={sharedQcCode} qrSvg={sharedQcQr} />{/if}
 
       {:else if activeModal === 'sharedManual'}
         <h2 class="{DIALOG.title} mb-2">{i18n.t.manualLogin}</h2>
@@ -2419,8 +2446,8 @@
           onkeydown={(e) => e.key === 'Enter' && commitSharedManual()}
           class="{DIALOG.field} text-2xl p-5" />
         {#if sharedError}<p class="text-red-400 font-bold text-lg">{sharedError}</p>{/if}
-        <button onclick={commitSharedManual} disabled={sharedBusy || !sharedManualName.trim()}
-          class="{DIALOG.primary} w-full text-xl py-4 mt-2 disabled:opacity-50">{i18n.t.confirm}</button>
+        <button onclick={commitSharedManual} aria-disabled={sharedBusy || !sharedManualName.trim()}
+          class="{DIALOG.primary} w-full text-xl py-4 mt-2 aria-disabled:opacity-50">{i18n.t.confirm}</button>
 
       {:else if activeModal === 'sharedPassword'}
         <h2 class="{DIALOG.title} mb-2">{sharedPickerUser?.Name}</h2>
@@ -2429,8 +2456,8 @@
           onkeydown={(e) => e.key === 'Enter' && commitSharedUser(sharedPickerUser, sharedPw)}
           class="{DIALOG.field} text-2xl p-5" />
         {#if sharedError}<p class="text-red-400 font-bold text-lg">{sharedError}</p>{/if}
-        <button onclick={() => commitSharedUser(sharedPickerUser, sharedPw)} disabled={sharedBusy}
-          class="{DIALOG.primary} w-full text-xl py-4 mt-2 disabled:opacity-50">{i18n.t.confirm}</button>
+        <button onclick={() => commitSharedUser(sharedPickerUser, sharedPw)} aria-disabled={sharedBusy}
+          class="{DIALOG.primary} w-full text-xl py-4 mt-2 aria-disabled:opacity-50">{i18n.t.confirm}</button>
       {/if}
 
       <!-- The reset question has its own Cancel beside Reset, as the exit dialog does. -->

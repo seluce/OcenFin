@@ -43,12 +43,13 @@
   function picked(id) { stop(); if (id !== current) onPick(id); }
 </script>
 
-<div bind:this={box} data-focus-grid="row" class="flex gap-3 overflow-x-auto hide-scrollbar px-1 py-2 {cls}">
+<!-- px-3 and scroll-mx-3: room for the ring of a chip at either end, which grows by up to 8 px on focus (§260) -->
+<div bind:this={box} data-focus-grid="row" class="flex gap-3 overflow-x-auto hide-scrollbar px-3 -mx-2 py-2 {cls}">
   {#each seasons as s (s.Id)}
     <button onclick={() => picked(s.Id)} onfocus={(e) => focused(e, s.Id)} onblur={(e) => left(e, s.Id)} aria-pressed={s.Id === current}
       data-season-id={s.Id} data-item-id={onmenu ? s.Id : null} data-group-current={markCurrent && s.Id === current ? '' : null}
       {@attach press} onlongpress={() => { stop(); onmenu?.(s.Id); }}
-      class="{CHIP.base} gap-2 max-w-[16rem] {chipClass} {s.Id === current ? CHIP.on : CHIP.off}">
+      class="{CHIP.base} gap-2 max-w-[16rem] scroll-mx-3 {chipClass} {s.Id === current ? CHIP.on : CHIP.off}">
       {#if s.watched}
         <svg class="w-4 h-4 shrink-0 {s.Id === current ? 'text-white' : 'text-green-400'}" fill="none" stroke="currentColor" stroke-width="3.5"
           stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>

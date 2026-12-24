@@ -21,6 +21,8 @@ export default {
     backToServers: "Powrót do wyboru",
     switchServer: "Wybierz inny serwer",
     connectedServer: "Połączony serwer",
+    removeServerTitle: "Usunąć ten serwer?",
+    removeServerText: "Zapisane logowania, ustawienia i historia wyszukiwania jego profili zostaną usunięte z tego telewizora.",
 
     // Login
     selectUser: "Kto ogląda?",
@@ -50,7 +52,7 @@ export default {
     latestMovies: "Ostatnio dodane filmy",
     latestSeries: "Ostatnio dodane seriale",
     becauseSeen: "Na podstawie: {x}",
-    today: "Dziś",
+    today: "dziś",
     remaining: "pozostało",
 
     // Library / Filter
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Nie ma jeszcze kolekcji.",
     loadFailed: "Nie udało się wczytać tej strony.",
     homeRowsFailed: "Nie udało się wczytać niektórych rzędów.",
+    homeNoLibraries: "Ten profil nie ma bibliotek z filmami ani serialami.",
     goToShow: "Przejdź do serialu",
     status: "Status",
     mediaInfo: "Informacje o multimediach",
@@ -97,6 +100,7 @@ export default {
     miRange: "Zakres dynamiczny",
     miBitDepth: "Głębia bitowa",
     miSampleRate: "Częstotliwość próbkowania",
+    miBitrate: "Przepływność",
     miFile: "Plik",
     miInterlaced: "z przeplotem",
     miPlayback: "Odtwarzanie",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} odcinek", few: "{n} odcinki", many: "{n} odcinków", other: "{n} odcinka" },
     seasonCount: { one: "{n} sezon", few: "{n} sezony", many: "{n} sezonów", other: "{n} sezonu" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Nieznany",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Autoryzuj urządzenie",
     qcSuccess: "Urządzenie autoryzowane pomyślnie!",
     qcError: "Nieprawidłowy lub wygasły kod.",
+    qcOff: "Szybkie łączenie jest wyłączone na tym serwerze.",
     qcDesc: "Autoryzuj inne urządzenie za pomocą 6-cyfrowego kodu.",
     qcPlaceholder: "np. 123456",
 

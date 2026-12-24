@@ -1,6 +1,6 @@
 <script>
   import { i18n } from '../i18n.svelte.js';
-  import { storeLocal, minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, lateFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, isNewEpisode, dlog } from '../utils.js';
+  import { storeLocal, listAddCount, minutesLeft, backdropPreview, backdropUrl, logoUrl, longPress, authHeaders, blurUp, itemBlurHash, uiFade, lateFade, getItemSubtitle, isShownLibrary, getItemImageUrl, libraryIcon, orderHomeRows, HOME_ROWS, isNewEpisode, dlog } from '../utils.js';
   import CardStatus from './CardStatus.svelte';
   import TitleMeta from './TitleMeta.svelte';
   import PageNote from './PageNote.svelte';
@@ -15,7 +15,7 @@
     apiCache,
     reduceAnimations = false,   // only the loading skeleton's pulse — the banner rotates either way (CODE-HEALTH §61)
     showHero         = true,    // show the hero banner (setting)
-    paused           = false,   // App's screensaver is up: the banner holds (§190) — it rotated and loaded pictures unseen
+    paused           = false,   // App's screensaver or PIN lock is up: the banner holds (§190) — it rotated and loaded pictures unseen
     dashboardBackdrop = true,   // backdrop of the focused title behind the dashboard (opt-out)
     showLibraries    = true,    // show the "My Libraries" row
     showHistory      = true,    // show the "Recently Watched" row
@@ -31,8 +31,8 @@
     sharedSuggestions = [],     // "For you both" — titles that match the shared preference
     showSharedSuggestions = false, // show the row (only when a shared profile is set up)
     sharedSuggestionsReady = true, // App has computed the row for the current members (its scan is slow)
-    resumeStale = false,        // App: played or marked (un)watched since Resume/NextUp were asked → fetch them fresh
-    onResumeRefreshed,          // () => void — App resets the flag
+    resumeStale = 0,            // App: played or marked (un)watched since Resume/NextUp were asked → fetch them fresh
+    onResumeRefreshed,          // (upTo) => void — the rows know everything up to that count: App sets it back
     onLibrariesLoaded, onOpenCollection, onOpenContext, onOpenDetails, onOpenLibrary,   // callback props
     onPlay,                     // (item, el) => void — the banner's Play: App plays it straight away
     onWarmPlayer,               // () => void — a direct-start card took focus: App may fetch the Player chunk ahead
@@ -87,9 +87,9 @@
 
   // Derive "Continue Watching" reactively: an item marked/reset as watched in place
   // (the ContextMenu mutates item.UserData directly) disappears from the row immediately — without a reload.
-  let resumeRow = $derived(continueWatching.filter(
-    i => !i.UserData?.Played && (i.UserData?.PlaybackPositionTicks || 0) > 0
-  ));
+  // By the position alone, which every such mark sets to 0: a title seen past its end and stopped further back is
+  // "watched" WITH a position, and the server lists it here (§260).
+  let resumeRow = $derived(continueWatching.filter(i => (i.UserData?.PlaybackPositionTicks || 0) > 0));
 
   // Rows in the profile's order. Keyed {#each} below: a new order MOVES the rows, nothing reloads.
   let homeRows = $derived(orderHomeRows(homeOrder));
@@ -177,14 +177,14 @@
   onDestroy(() => { alive = false; clearInterval(heroTimer); backdrop.stop(); clearTimeout(holdTimer); });
 
   // ── Kept under the other views (§227) ──
-  // App keeps the home screen mounted while another view is up, hidden like the library, so Back finds it standing
+  // App keeps the home screen mounted while another view is up, hidden, so Back finds it standing
   // instead of building it again (§226: the slowest step left in the app's own navigation). Hidden is
   // not off: the banner stops turning (armHero) and holds nothing busy (aria-busy — App's focus waits and lookahead()
   // read it document-wide). Shown again, the page goes back to where it was left — main scrolls the home screen, and
   // every other view fills main to its own height, which takes the offset away — and what a visit did at mount happens
   // here: the watchlist synced, the rows held for "one cap per visit", Continue watching asked again when something was
-  // played or marked meanwhile (the effect above), and a cache App dropped (an hour in the background, a playlists
-  // library gone), a failed load or a cache without a row switched on since (cacheCovers) builds the page anew.
+  // played or marked meanwhile (the effect above), and a cache App dropped (an hour in the background), a failed load
+  // or a cache without a row switched on since (cacheCovers) builds the page anew.
   // What a fresh visit would not take: App dropped the cache, this page's load failed, or a row switched on was not asked
   const outdated = () => !isLoading && (apiCache.dashboard !== myCache || !cacheCovers(myCache?.asked));
   let onScreen = false;   // shown before — main's kept offset belongs to this page (a page built while hidden starts at the top)
@@ -192,17 +192,18 @@
     const on = shown;
     untrack(() => {
       armHero();
-      if (!on) return;
+      if (!on) { askMissed(); return; }
       const again = onScreen;
       onScreen = true;
-      if (again && outdated()) { onStale?.(); return; }
+      // …or a collection made here is not in its row yet (§260) — asked on a visit only: on screen the page stays as it is
+      if (again && (outdated() || (showCollections && myCache && myCache.made !== listAddCount('boxsets')))) { onStale?.(); return; }
       if (again && scroller && keptTop) scroller.scrollTop = keptTop();
       handoff?.();
       // Focus left without a focusout (an element hidden while focused is not always blurred) — ask the page itself
       heroHasFocus = !!document.activeElement?.closest?.('[data-hero]');
       if (!again) return;
       holdOver = false; clearTimeout(holdTimer); holdTimer = 0;   // a cap of its own, should a row be held again
-      refreshWatchlist();
+      refreshWatchlist(selectedUser?.Id);
     });
   });
 
@@ -336,7 +337,7 @@
     heroTimer = 0;
     if (!rotating || !alive || !shown || !showHero) return;
     heroTimer = setInterval(() => {
-      if (heroHasFocus || !heroFull || paused) return;   // held while you are on it, while it is not whole, under the screensaver
+      if (heroHasFocus || !heroFull || paused) return;   // held while you are on it, while it is not whole, while covered
       prevHeroIndex = heroIndex;
       heroIndex = (heroIndex + 1) % heroItems.length;
       preloadHero((heroIndex + 1) % heroItems.length);
@@ -372,16 +373,15 @@
   // a title with a dozen backdrops brought every tag and BlurHash along (CODE-HEALTH §126/§128). /Items/{id}/Similar
   // has no such parameter in 12.2. Fields carries ItemFields only: everything else (BackdropImageTags, SeriesName,
   // ProductionYear, UserData …) comes anyway, and the server drops an unknown name without a word (§129).
-  const FIELDS = "Overview";
-  // The banner's titles also name their genres (§139) and a series its seasons (§141, ChildCount — the library asks it
-  // for every page as well): its pool, and the two "recently added" rows it falls back to
+  // Only the banner's titles show their plot (§260), name their genres (§139) and a series its seasons (§141, ChildCount —
+  // the library asks it for every page as well): its pool, and the two "recently added" rows it falls back to
   const HERO_FIELDS = "Overview,Genres,ChildCount";
   const ROW_LIMIT = 12;   // uniform row length: rows are teasers, the catalog is the library
   const HERO_MIN = 3;     // use the "For You" pool only from this many usable titles on, otherwise new-additions fallback
                           // (exceptions deliberate: hero = 5-item rotation, collections = curated, their own cap)
 
   // DateCreated: the row's "New" label (isNewEpisode, §237) — an ItemField, and only this row reads it
-  const askNextUp = (uId, opts) => fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=${FIELDS},DateCreated` +
+  const askNextUp = (uId, opts) => fetch(`${session.serverUrl}/Shows/NextUp?UserId=${uId}&Limit=${ROW_LIMIT}&Fields=DateCreated` +
     `&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false${nextUpRewatch ? '&enableRewatching=true' : ''}`, opts);
 
   // Clean NextUp of titles already in "Continue Watching" (by episode or series ID), and to one entry per series: with
@@ -394,34 +394,57 @@
   }
 
   // The fresh answer can take the focused card away: the title Back returned to was finished or marked watched, and
-  // the card restore had found it in the cache rows a moment before (§140). Focus then goes to the card that moved
-  // into its place in that row, else the one before it, else the next card down the page — not to nothing.
+  // the card restore had found it in the cache rows a moment before (§140). Focus then goes to the same series' card in
+  // that row — its next episode, which Up next may have put first — else to the card now at its place there, else to the
+  // next card down the page, not to nothing. A card that is still there but was MOVED (the title just watched comes first
+  // in Continue watching) lost focus with the move and gets it back (§260).
   function holdFocus() {
     const was = document.activeElement, page = was?.closest?.('.home-rows');
     if (!page || !was.dataset.itemId) return () => {};
     const cards = [...page.querySelectorAll('[data-item-id]')], at = cards.indexOf(was);
-    const row = cards.filter(c => c.parentElement === was.parentElement), i = row.indexOf(was);
+    const row = was.parentElement, i = [...row.children].indexOf(was);
+    const episodes = () => [...continueWatching, ...nextUp], show = episodes().find(t => t.Id === was.dataset.itemId)?.SeriesId;
     return () => {
-      if (was.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
-      const next = [...row.slice(i + 1), ...row.slice(0, i).reverse(), ...cards.slice(at + 1), ...cards.slice(0, at).reverse()]
-        .find(c => c.isConnected);
+      if (document.activeElement && document.activeElement !== document.body) return;
+      if (was.isConnected) { was.focus(); return; }
+      const left = row.isConnected ? [...row.children] : [];
+      const own = show ? episodes().filter(t => t.SeriesId === show).map(t => t.Id) : [];
+      const next = left.find(c => own.includes(c.dataset.itemId)) ?? left[Math.min(i, left.length - 1)]
+        ?? [...cards.slice(at + 1), ...cards.slice(0, at).reverse()].find(c => c.isConnected);
       next?.focus();
       dlog('[focus] refreshed row took the focused card →', next?.dataset.itemId ?? 'none left');
     };
   }
 
-  // A mark made anywhere reaches every card here, on screen or not (marks.js, §257). Which titles the rows hold stays
+  // A mark made anywhere reaches every card here, on screen or not (marks.js, §258). Which titles the rows hold stays
   // refreshResume()'s; only the watchlist's and Continue watching's leave out what was watched, and may take the focused card.
   holdsTitles(() => [continueWatching, nextUp, latestMovies, latestSeries, recentlyWatched, collections, heroItems,
                      sharedSuggestions, watchlist.items, ...recommendations.map(r => r.items)],
     (write) => { const refocus = holdFocus(); write(); tick().then(refocus); });
+  // The watchlist's row follows its mirror, which is written elsewhere — asked again on every visit, it can lose the card Back
+  // has just landed on. A pre-effect runs before the row does, so the card is still there to ask (§260).
+  $effect.pre(() => { watchlistDisplay; untrack(() => { const refocus = holdFocus(); tick().then(refocus); }); });
+
+  // A row's request and what it brings. One that failed left its row away for as long as the app ran, without a word: that row
+  // alone is asked for again, as the home screen is left (§260) — not at the next visit, where a row coming in above pushed
+  // the card Back had just landed on off the screen.
+  let missed = {};   // row → asks again
+  function fill(row, ask, take, first = ask()) {
+    return first.then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then(take)
+      .catch(err => { console.warn('dashboard row', row, err?.message); missed[row] = () => fill(row, ask, take); });
+  }
+  function askMissed() {
+    const again = Object.values(missed);
+    missed = {};
+    for (const ask of again) ask();
+  }
 
   // History: recently watched movies/episodes. Fetch more (40), since series are then
   // collapsed to one entry each (buffer for a good mix).
   const askHistory = (uId, opts) => fetch(`${session.serverUrl}/Items?UserId=${uId}&SortBy=DatePlayed&SortOrder=Descending&Filters=IsPlayed` +
-    `&IncludeItemTypes=Movie,Episode&Recursive=true&Limit=40&Fields=${FIELDS}&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts);
-  async function takeHistory(res, uId, opts, cache) {
-    const d = await res.json();
+    `&IncludeItemTypes=Movie,Episode&Recursive=true&Limit=40&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts);
+  async function takeHistory(d, uId, opts, cache, ask = 0) {
+    if (!alive) return;   // signed out meanwhile: the next request would take this server's token to the next one (§260)
     // Twice the row: historyRow drops what Up next/Continue watching show, and the row should stay full.
     // Still capped BEFORE the enrichment, which looks the series up in one request.
     let items = dedupeHistory(d.Items || []).slice(0, ROW_LIMIT * 2);
@@ -442,6 +465,8 @@
         });
       } catch { /* enrichment optional — if it fails, only the title remains */ }
     }
+    if (ask < shows.history) return;   // a later refresh was quicker
+    shows.history = ask;
     const refocus = holdFocus();
     recentlyWatched = items;
     cache.recentlyWatched = recentlyWatched;
@@ -451,31 +476,65 @@
   // After playback or a watched mark: fetch ONLY the rows it changes — Resume, NextUp and the history (§207: a film just
   // seen was missing there until the next start) — and merge them into the cache. The instant display from the cache
   // stays. No full reload, the hero stays put (no reshuffle).
+  // Asked again for everything that comes while an answer is out — a second mark, the player's report after two quick Backs —
+  // and only the refresh asked last writes: an older one tells the state from before (§260).
+  let resumeAsk = 0;
+  const shows = { nextUp: 0, history: 0 };   // which refresh a row shows — 0: the load's own answer, dropped when it comes later
   async function refreshResume() {
-    const cache = myCache;
+    const cache = myCache, ask = ++resumeAsk, upTo = resumeStale;
+    delete missed.nextUp; delete missed.history;   // asked here
     try {
       const uId  = selectedUser.Id;
       const opts = { headers: authHeaders() };
       const [rRes, rNext] = await Promise.all([
-        fetch(`${session.serverUrl}/UserItems/Resume?UserId=${uId}&MediaTypes=Video&Limit=${ROW_LIMIT}&Fields=${FIELDS}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts),
+        fetch(`${session.serverUrl}/UserItems/Resume?UserId=${uId}&MediaTypes=Video&Limit=${ROW_LIMIT}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts),
         showNextUp ? askNextUp(uId, opts) : noRow(),
       ]);
       // An error answer must not empty the rows — it parsed as "no items" and went into the cache.
       if (!rRes.ok || !rNext.ok) { console.warn('dashboard refresh: HTTP', rRes.status, rNext.status); return; }
       const resume = (await rRes.json()).Items || [];
       const dNext  = await rNext.json();
-      if (!alive) return;
+      if (!alive || ask !== resumeAsk) return;
       const refocus = holdFocus();
       continueWatching = resume;
       nextUp = filterNextUp(dNext.Items || []);
-      if (cache) { cache.continueWatching = continueWatching; cache.nextUp = nextUp; }
-      onResumeRefreshed?.();
-      tick().then(refocus);
-      if (showHistory && cache) {
-        const res = await askHistory(uId, opts);
-        if (res.ok && alive) await takeHistory(res, uId, opts, cache);
+      shows.nextUp = ask;
+      if (cache) {
+        cache.continueWatching = continueWatching; cache.nextUp = nextUp;
+        // A row switched off was not asked with them: switched on again it loads afresh (cacheCovers, §260), not as it was before
+        if (!showNextUp) cache.asked.nextUp = false;
+        if (!showHistory) cache.asked.history = false;
       }
-    } catch { /* the flag stays set → the next dashboard visit tries again */ }
+      onResumeRefreshed?.(upTo);
+      tick().then(refocus);
+      if (showHistory && cache) await fill('history', () => askHistory(uId, opts), d => ask === resumeAsk && takeHistory(d, uId, opts, cache, ask));
+    } catch { /* the count stays → the next dashboard visit tries again */ }
+  }
+
+  const askCollections = (uId, opts) => fetch(`${session.serverUrl}/Items?UserId=${uId}&IncludeItemTypes=BoxSet&Recursive=true&SortBy=SortName&Fields=ChildCount&ImageTypeLimit=1&Limit=50&EnableTotalRecordCount=false`, opts);
+  function takeCollections(d, cache) {
+    // ChildCount only comes when asked for (Fields above) — without it this filter saw undefined
+    // and let a collection through that is empty for this profile (e.g. by its age limit).
+    collections = (d.Items || []).filter(c => c.ChildCount !== 0);
+    cache.collections = collections;
+  }
+
+  // A playlist or collection was made, renamed or deleted in the app, and its library may have come or gone with it: App
+  // hands the new list on — "My media" kept the old one until the next start. In place, nothing is built anew (§260).
+  export async function takeLibraries(libs, made) {
+    const cache = myCache;
+    if (!cache || isLoading || outdated()) return;   // loads afresh, now or at its next visit
+    libraries = libs.filter(isShownLibrary);
+    cache.libraries = libraries;
+    if (made !== 'collection' || !showCollections) return;
+    // The row has it from here on: the next visit need not build the page anew for it — unless this one fails
+    const was = cache.made, now = cache.made = listAddCount('boxsets');
+    try {
+      const res = await askCollections(selectedUser.Id, { headers: authHeaders() });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const d = await res.json();
+      if (alive && cache.made === now) takeCollections(d, cache);   // else one made since is asked for already
+    } catch { if (cache.made === now) cache.made = was; }   // the row stays as it was
   }
 
   // Recently watched films and series, newest first, WITH genres — one query for two readers: the For-You hero counts
@@ -493,28 +552,33 @@
 
   // Recommendations: seeds from recently watched items, then /Items/{id}/Similar.
   // Best practice: shown right in the dashboard, no separate tab.
-  async function loadRecommendations(uId, opts, fields, cache, pPlayed, n) {
+  async function loadRecommendations(uId, opts, cache, pPlayed, n) {
     try {
       const seeds = await pPlayed;   // the hook: recently played movies/series
-      if (!seeds) return;
+      if (!alive) return;   // as in takeHistory()
+      if (!seeds) throw new Error('no seeds');
 
       // As many lookups as rows are shown (§186). Both used to go out for the one row of the default setting, so that
       // switching to two showed at once — one of the server's slower requests on every start, for a row nobody saw;
       // switching now loads the home screen afresh (cacheCovers). Two rows: both in parallel, they are independent.
       // One row: the second seed only as a stand-in when the first brings too few titles (rare, one round trip more).
+      let failed = false;
       const similar = (seed) =>
-        fetch(`${session.serverUrl}/Items/${seed.Id}/Similar?userId=${uId}&limit=${ROW_LIMIT}&Fields=${fields}`, opts)
-          .then(r => r.json()).then(d => d.Items || []).catch(() => []);
+        fetch(`${session.serverUrl}/Items/${seed.Id}/Similar?userId=${uId}&limit=${ROW_LIMIT}`, opts)
+          .then(r => { if (!r.ok) failed = true; return r.json(); }).then(d => d.Items || []).catch(() => { failed = true; return []; });
       const rows = [];
       // seedId is the row's key: two recently watched titles can share a name (a remake, a film and
       // a series called "Fargo"), and a duplicate key makes Svelte abort the whole render.
       const add = (seed, items) => { if (items.length >= 4) rows.push({ seedId: seed.Id, seedTitle: seed.Name, items }); };
       const picked = seeds.slice(0, 2);
       if (n >= 2) { const results = await Promise.all(picked.map(similar)); picked.forEach((seed, i) => add(seed, results[i])); }
-      else for (const seed of picked) { add(seed, await similar(seed)); if (rows.length) break; }
+      else for (const seed of picked) { add(seed, await similar(seed)); if (rows.length || !alive) break; }
+      if (failed && !rows.length) throw new Error('no similar titles');
       recommendations = rows;
       cache.recommendations = rows;
-    } catch { /* recommendations are optional */ }
+    } catch {   // recommendations are optional — asked again as in fill()
+      missed.recommendations = () => loadRecommendations(uId, opts, cache, loadRecentlyPlayed(uId, opts), n);
+    }
   }
 
   // "For You" hero: derives the most frequent genres from recently watched and pulls
@@ -540,7 +604,7 @@
         if (pool.length >= HERO_MIN) return pool;
       }
       const fresh = await pTaste;
-      if (!fresh?.length) return [];   // no signal (new profile) or no answer → fallback at the caller
+      if (!alive || !fresh?.length) return [];   // no signal (new profile) or no answer → fallback at the caller
       if (pKnown && fresh.join('|') === known.join('|')) return [];   // that pool was just asked for: too thin
       const pool = await loadHeroPool(uId, opts, fresh);
       dlog('[dashboard] hero pool (seeds first)', pool.length, 'in', Math.round(performance.now() - t0), 'ms');
@@ -587,8 +651,8 @@
 
   // What a load asks for, by the settings (§186): a row switched off asks nothing — its request used to go out anyway.
   // What rows share stays: the played list feeds the banner AND the recommendations, "recently added" its rows AND the
-  // banner's fallback. Recommendations: one lookup per shown row. Kept with the cache, so a visit served from it after a
-  // row was switched on (Settings unmounts the home screen) loads afresh instead of showing that row empty.
+  // banner's fallback. Recommendations: one lookup per shown row. Kept with the cache, so a visit after a row was switched
+  // on (in Settings, with the home screen hidden) loads afresh (outdated()) instead of showing that row empty.
   function askedRows() {
     return { nextUp: showNextUp && (nextUpRewatch ? 'rewatch' : 'new'), latest: showLatest || showHero, history: showHistory, collections: showCollections,
              hero: showHero, recs: showRecommendations ? (recommendationRows >= 2 ? 2 : 1) : 0 };
@@ -604,7 +668,7 @@
   async function loadDashboardData() {
     // Fire-and-forget re-sync: picks up Played changes made outside the watchlist flows
     // (e.g. marked as watched via the context menu) so the row hides them reliably.
-    refreshWatchlist();
+    refreshWatchlist(selectedUser?.Id);
     heroBuilt = false;   // rebuild per load
     // Cache hit: load from cache immediately, no network
     if (apiCache.dashboard && cacheCovers(apiCache.dashboard.asked)) {
@@ -642,13 +706,12 @@
 
     isLoading   = true;
     heroLoading = true;   // reserve the hero space from the first paint until the featured data is there
-    onResumeRefreshed?.();   // Resume and Up next go out below, after whatever made them stale
+    onResumeRefreshed?.(resumeStale);   // Resume and Up next go out below, after whatever made them stale
     let resumeKnown;   // opened once continueWatching holds this load's answer — or none is coming (every exit below)
     const pResumeKnown = new Promise(r => { resumeKnown = r; });
     try {
       const uId   = selectedUser.Id;
       const opts  = { headers: authHeaders() };
-      const fields = FIELDS;
 
       // Dispatch order is deliberate. Views + Resume go on the wire first — they release the UI and
       // keep their priority on an HTTP/1.1 connection pool. Directly after them, still BEFORE the
@@ -662,7 +725,7 @@
       // progress — an audiobook or an e-book read in another Jellyfin app landed in Continue
       // watching with a play button that did nothing (§66). Jellyfin's own row asks the same; Video
       // and not Movie,Episode, so a half-watched extra still comes back.
-      const pResume       = fetch(`${session.serverUrl}/UserItems/Resume?UserId=${uId}&MediaTypes=Video&Limit=${ROW_LIMIT}&Fields=${fields}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts);
+      const pResume       = fetch(`${session.serverUrl}/UserItems/Resume?UserId=${uId}&MediaTypes=Video&Limit=${ROW_LIMIT}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&EnableTotalRecordCount=false`, opts);
       const asked = askedRows();   // rows switched off ask nothing (§186)
       const none = noRow();
       heroForYouPending = asked.hero;
@@ -676,8 +739,8 @@
         .catch(() => { heroForYouPending = false; if (!heroBuilt) buildHero(); });
       // Derive recommendations ("Because you watched X") from recently watched — independent of
       // Views/Resume, so it also goes out before the await.
-      const cache = myCache = { libraries: [], continueWatching: [], nextUp: [], latestMovies: [], latestSeries: [], recentlyWatched: [], recommendations: [], collections: [], heroItems: [], answered: {}, asked };
-      const pRecs = (asked.recs ? loadRecommendations(uId, opts, fields, cache, pPlayed, asked.recs) : Promise.resolve()).then(() => answer('recommendations'));
+      const cache = myCache = { libraries: [], continueWatching: [], nextUp: [], latestMovies: [], latestSeries: [], recentlyWatched: [], recommendations: [], collections: [], heroItems: [], answered: {}, asked, made: listAddCount('boxsets') };
+      const pRecs = (asked.recs ? loadRecommendations(uId, opts, cache, pPlayed, asked.recs) : Promise.resolve()).then(() => answer('recommendations'));
       const pNextUp       = asked.nextUp ? askNextUp(uId, opts) : none;
       // Both "recently added" rows ask by DateCreated rather than through /Items/Latest. Measured
       // against a real library, that endpoint answers in 504 ms for Movie but 9951 ms for Series —
@@ -701,7 +764,7 @@
       const pLatestSeries = asked.latest ? fetch(latestQuery('Series'), opts) : none;
       const pHistory      = asked.history ? askHistory(uId, opts) : none;
       // Collections (BoxSets)
-      const pCollections  = asked.collections ? fetch(`${session.serverUrl}/Items?UserId=${uId}&IncludeItemTypes=BoxSet&Recursive=true&SortBy=SortName&Fields=ChildCount&ImageTypeLimit=1&Limit=50&EnableTotalRecordCount=false`, opts) : none;
+      const pCollections  = asked.collections ? askCollections(uId, opts) : none;
 
       // Priority: Views + Resume → release the UI immediately
       const [resViews, resResume] = await Promise.all([pViews, pResume]);
@@ -731,43 +794,37 @@
       rowsShown = true;
 
       // Load collections independently
-      const pCols = pCollections.then(r => r.json()).then(d => {
-        // ChildCount only comes when asked for (Fields above) — without it this filter saw undefined
-        // and let a collection through that is empty for this profile (e.g. by its age limit).
-        collections = (d.Items || []).filter(c => c.ChildCount !== 0);
-        cache.collections = collections;
-      }).catch(() => {}).then(() => answer('collections'));
+      const pCols = fill('collections', () => askCollections(uId, opts), d => takeCollections(d, cache), pCollections).then(() => answer('collections'));
 
 
-      const pHist = pHistory.then(r => takeHistory(r, uId, opts, cache)).catch(() => {}).then(() => answer('history'));
+      const pHist = fill('history', () => askHistory(uId, opts), d => takeHistory(d, uId, opts, cache), pHistory).then(() => answer('history'));
 
       // Update secondary sections independently — the fastest comes first; each has its own
-      // .catch so a single error doesn't block the rest.
-      const pNext = pNextUp.then(r => r.json()).then(d => {
+      // .catch (fill) so a single error doesn't block the rest.
+      const pNext = fill('nextUp', () => askNextUp(uId, opts), d => {
+        if (shows.nextUp) return;   // a mark's refresh was quicker than this answer from before it (§260)
         const raw = d.Items || [];
         // Exclude in-progress titles (already in "Continue Watching") — like the Jellyfin app.
+        const refocus = holdFocus();   // past HOLD_MAX it can take the focused series out of "Recently watched" (§260)
         nextUp = filterNextUp(raw);
         cache.nextUp = nextUp;
-      }).catch(() => {}).then(() => answer('nextUp'));
+        tick().then(refocus);
+      }, pNextUp).then(() => answer('nextUp'));
 
       // Process the latest fetches INDEPENDENTLY: each row fills immediately, and the hero is
       // built as soon as the FIRST usable data is there — not only when the slower
       // of the two fetches returns (that was the actual skeleton bottleneck).
-      const pm = pLatestMovies.then(r => r.json()).catch(() => ({}));
-      const ps = pLatestSeries.then(r => r.json()).catch(() => ({}));
-      const pmDone = pm.then(d => {
+      const pmDone = fill('latestMovies', () => fetch(latestQuery('Movie'), opts), d => {
         latestMovies = d.Items || [];
         cache.latestMovies = latestMovies;
-        buildHero();
-      });
-      const psDone = ps.then(d => {
+      }, pLatestMovies).then(buildHero);
+      const psDone = fill('latestSeries', () => fetch(latestQuery('Series'), opts), d => {
         latestSeries = d.Items || [];
         cache.latestSeries = latestSeries;
-        buildHero();
-      });
+      }, pLatestSeries).then(buildHero);
       // Safety net: end the skeleton only once Latest AND "For You" have decided
       // (otherwise the placeholder would vanish while the For-You fetch is still running → gap/jump).
-      Promise.all([pm, ps, pHeroForYou]).then(() => { heroLoading = false; });
+      Promise.all([pmDone, psDone, pHeroForYou]).then(() => { heroLoading = false; });
       Promise.allSettled([pmDone, psDone]).then(() => answer('latest'));
       // Everything that still fills this cache — a dashboard mounted before it is done takes over.
       cache.loading = Promise.allSettled([pmDone, psDone, pHeroForYou, pNext, pHist, pRecs, pCols]).then(() => { cache.loading = null; });
@@ -811,7 +868,6 @@
         };
       }
       out.push(entry);
-      if (out.length >= 16) break;
     }
     return out;
   }
@@ -845,7 +901,9 @@
       <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-transparent to-gray-900/60"></div>
     </div>
   {/if}
-  <div class="relative z-10 px-10 pt-16 pb-20 flex flex-col gap-12">
+  <!-- With the banner the page is as high as the banner (48vh) and one screen, or two low rows could not scroll it away:
+       it stood half cut, and the card's backdrop never showed (heroHandoff, §260). -->
+  <div class={['relative z-10 px-10 pt-16 pb-20 flex flex-col gap-12', { 'min-h-[148vh]': heroShown }]}>
 
   <!-- Reusable card snippets (instead of 8 nearly identical blocks) -->
   <!-- Continue watching and Next up: OK plays (§237, the banner's playFromCard and its way back), the title page is in
@@ -1008,7 +1066,7 @@
            tile below it instead, so a session opens on a library rather than on a rotating title.
            48vh (and the skeleton's) is the ceiling: the most at which the first row still fits below the whole banner
            at every UI size — Continue watching first at 120 % with 13 px to spare; any more and the start scrolls the
-           banner away (heroHandoff, §146). -->
+           banner away (heroHandoff, §146). The page's min-h-[148vh] above goes with it. -->
       <!-- -ml-34: the page's own padding AND the rail's (§217) — the picture runs to the screen's edge, under the sidebar's
            icons; the left gradient starts a little short of opaque there, so it shows through dimly, and the text keeps its
            place (left-24). -->
@@ -1127,6 +1185,11 @@
          on screen (style: not the first child → hidden), so the first paint's skeleton carries on
          when the row that opens the page is a slow one. -->
     {#if holding}<div class="home-skel flex flex-col gap-12">{@render rowSkeletons()}</div>{/if}
+    <!-- A profile without a library the app shows (a new user, a server with music alone) had a blank page (§260). Like the
+         placeholders only while no row stands above. -->
+    {#if !libraries.length && !loadFailed && !heroShown && !heroLoading && homeRows.every(rowReady)}
+      <div class="home-none"><PageNote icon="folder" text={i18n.t.homeNoLibraries} class="py-24" /></div>
+    {/if}
     </div>
 
   {/if}
@@ -1135,7 +1198,7 @@
 
 <style>
   /* Placeholder rows only while no real row precedes them (comments of Svelte's blocks do not count). */
-  .home-rows > .home-skel:not(:first-child) { display: none; }
+  .home-rows > .home-skel:not(:first-child), .home-rows > .home-none:not(:first-child) { display: none; }
   /* Backdrop preview: fade in gently instead of switching hard ({#key} remounts the <img>) */
   .preview-fade { animation: previewFadeIn 0.5s ease-out; }
   @keyframes previewFadeIn { from { opacity: 0; } to { opacity: 1; } }

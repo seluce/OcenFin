@@ -21,6 +21,8 @@ export default {
     backToServers: "선택 화면으로",
     switchServer: "다른 서버 선택",
     connectedServer: "연결된 서버",
+    removeServerTitle: "이 서버를 제거할까요?",
+    removeServerText: "이 서버 프로필의 저장된 로그인, 설정, 검색 기록이 이 TV에서 삭제됩니다.",
 
     // Login
     selectUser: "누가 시청하나요?",
@@ -50,7 +52,7 @@ export default {
     latestMovies: "최근 추가된 영화",
     latestSeries: "최근 추가된 시리즈",
     becauseSeen: "{x} 시청 기반 추천",
-    today: "오늘",
+    today: "현재",
     remaining: "남음",
 
     // Library / Filter
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "아직 컬렉션이 없습니다.",
     loadFailed: "이 페이지를 불러올 수 없습니다.",
     homeRowsFailed: "일부 줄을 불러오지 못했습니다.",
+    homeNoLibraries: "이 프로필에는 영화나 시리즈가 있는 라이브러리가 없습니다.",
     goToShow: "시리즈로 이동",
     status: "상태",
     mediaInfo: "미디어 정보",
@@ -97,6 +100,7 @@ export default {
     miRange: "다이내믹 레인지",
     miBitDepth: "비트 심도",
     miSampleRate: "샘플링 레이트",
+    miBitrate: "비트레이트",
     miFile: "파일",
     miInterlaced: "인터레이스",
     miPlayback: "재생",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { other: "에피소드 {n}개" },
     seasonCount: { other: "시즌 {n}개" },
     mins: "분",
+    secs: "{n}초",
 
     // Player
     unknown: "알 수 없음",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "기기 승인",
     qcSuccess: "기기가 승인되었습니다!",
     qcError: "코드가 잘못되었거나 만료되었습니다.",
+    qcOff: "이 서버에서는 퀵 커넥트가 꺼져 있습니다.",
     qcDesc: "6자리 코드로 다른 기기를 승인합니다.",
     qcPlaceholder: "예: 123456",
 

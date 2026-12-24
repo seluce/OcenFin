@@ -1,15 +1,15 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, isShown, DIALOG } from './utils.js';
+  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, noteListAdd, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, isShown, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
-  import { setPlayed, titleChanged } from './marks.js';
+  import { setPlayed, titleChanged, holdsTitles, marksAt, markedSince } from './marks.js';
   import { session } from './session.svelte.js';
-  import { initWatchlist, handlePlaylistDeleted, handlePlaylistItemsChanged } from './watchlist.svelte.js';
+  import { watchlist, initWatchlist, handlePlaylistDeleted, handlePlaylistItemsChanged } from './watchlist.svelte.js';
   import { APP_VERSION } from './version.js';
-  import { createFocusManager } from './spatialnav.js';
+  import { createFocusManager, sidebarFrom } from './spatialnav.js';
   import { lookahead } from './lookahead.js';
   import { askOnRest, titleText } from './ahead.js';
   import { i18n, setLang, detectUiLang } from './i18n.svelte.js';
@@ -29,7 +29,7 @@
   import { registerSession, listSyncGroups, createSyncGroup, joinSyncGroup, leaveSyncGroup, syncSocketUrl, setSyncIgnoreWait, measureClockOffset } from './syncplay.js';
   import { suppressTheme } from './thememusic.js';
   import { setTrackMemoryUser } from './trackmemory.js';
-  import { parental, needsPin, isKidProfile, noteProfileEntered } from './parentalpin.svelte.js';
+  import { parental, needsPin, isKidProfile, ageLimit, noteProfileEntered } from './parentalpin.svelte.js';
 
   // Lazy-loaded views (Vite code-splitting): loaded only on first open, then cached.
   // Keeps the cold-start bundle small — especially the Player pulls the heavy deps (hls.js, libbitsub, JASSUB) only on
@@ -50,7 +50,7 @@
   // ============================================================
   let appPhase = $state('servers');   // current step in the onboarding flow
 
-  // The home screen, Search and Library stay mounted while inactive. Any document-wide lookup
+  // The home screen, Search, Library and a kept list view stay mounted while inactive. Any document-wide lookup
   // therefore also sees THEIR cards — which cannot take focus (so focusing one fails silently)
   // and, worse, would be counted in the card occurrence index and shift it. Every focus lookup in
   // this file is filtered through isShown() (utils.js).
@@ -65,13 +65,15 @@
   // throws and nothing gets focus): at app start anything already focused wins,
   // while a sidebar selection has to take focus OUT of the sidebar and may only stop for focus that
   // has gone somewhere else entirely.
-  function focusContent({ why, heldByOther, maxTries = 12, gap = 100, onGiveUp }) {
+  function focusContent({ why, heldByOther, maxTries = 12, gap = 100, onGiveUp, patient = !onGiveUp }) {
     let done = false, tries = 0, timer = 0, frame = 0, watcher = null;
+    const from = document.activeElement;
     const stop = () => { done = true; clearTimeout(timer); cancelAnimationFrame(frame); watcher?.disconnect(); };
     const attempt = () => {
       if (done) return;
       const active = document.activeElement;
-      if (heldByOther(active)) {
+      // Past the usual wait anything a key press has reached since counts, the sidebar too: nobody is pulled out of it so late
+      if (heldByOther(active) || (tries >= maxTries && active && active !== document.body && active !== from)) {
         stop();
         dlog('[focus]', why, '· stood down, already on', (active.textContent || '').trim().slice(0, 24));
         return;
@@ -95,7 +97,11 @@
     const step = () => {
       attempt();
       if (done) return;
-      if (++tries < maxTries) { timer = setTimeout(step, gap); return; }
+      // A home screen that loads afresh says so (aria-busy) and is waited for as long as a request may take (§157, §260): given
+      // up after the usual wait, its rows came to a page with nothing focused. Not the start: it has the sidebar to fall back on.
+      if (++tries < maxTries || (patient && tries < 300 && document.querySelector('[data-focus-group="main"] [aria-busy="true"]'))) {
+        timer = setTimeout(step, gap); return;
+      }
       stop();
       onGiveUp?.();
     };
@@ -118,7 +124,7 @@
   }
 
   // Stand-down rule for everything except the app start. A HIDDEN element never counts as holding
-  // focus: Library and Search stay mounted while hidden, and until style is recomputed the
+  // focus: some views stay mounted while hidden, and until style is recomputed the
   // browser still reports the element they had — without isShown() a return to the dashboard would
   // stand down for a card that cannot be focused at all.
   const heldOutsideSidebar = (a) =>
@@ -161,30 +167,37 @@
   });
   let initializing = $state(true);    // splash screen until auto-login/startup is done
   let dashboardReloadKey = $state(0); // incrementing forces a fresh reload of the dashboard
-  let resumeStale = $state(false);    // after playback: dashboard fetches Resume/NextUp fresh (cache stays otherwise)
+  let resumeStale = $state(0);        // counted up by playback and marks: dashboard fetches Resume/NextUp fresh (cache stays otherwise)
   let currentLibrary     = $state(null);  // { Id, Name, CollectionType } — active library (to Library.svelte)
   let libraryReloadKey   = $state(0);     // increment → Library discards its view cache + reloads
+  let libraryOld         = false;         // an hour in the background on another page (§260): raised at its next open
   let libraryFocusFirst  = $state(false); // set on every explicit open (navigateToLibrary): Library focuses its first card
   let librarySharedOn    = $state(false); // "watch together" active (reported by Library)
   let libraryMounted     = $state(false); // permanently mounted from the first library visit on (state persists)
   let searchMounted      = $state(false); // same for Search — mounted from its first visit on
   let searchRef          = $state();      // bind:this → reset() on a fresh open, restoreView() on the way back
   let libraryRef = $state();              // bind:this → restoreView / grid mutations
+  let dashboardRef = $state();            // bind:this → takeLibraries
 
   // The home screen built anew: its cache dropped, the {#key} around it bumped. Its boundary's and its note's Retry, and
   // the home screen itself when it is shown again on a cache that went old meanwhile (onStale, §227).
   function reloadHome() {
     apiCache.dashboard = null;
     dashboardReloadKey++;
+    // "For you both" is App's own: its scan failed with the rest, and Retry changes no view (§260)
+    if (_sugMissed) { sharedSugDoneKey = ''; scanShared(); }
   }
 
   // Clear cache (settings): discard the in-memory cache and reload the dashboard fresh.
   function clearCache() {
+    libraryOld = false;
     apiCache.dashboard = null;
     partnersPlayedCache = {};
+    forgetSharedSuggestions();
     libraryReloadKey++;        // Library discards its own view cache + reloads
     dashboardReloadKey++;
     viewState = 'dashboard';
+    scanShared();              // from here: on the home screen already, no view changes and its effect stays still (§260)
   }
 
   // ============================================================
@@ -287,7 +300,9 @@
     const v = i18n.lang;
     if (!prefsReady || applyingPrefs) return;
     storeLocal('app_language', v);   // device language for pre-login screens
-    saveUserPrefs();                            // + save in the active profile
+    // + save in the active profile. untrack: every setting and the chosen server became dependencies, so signing out
+    // and picking another server saved the old profile again, as that server's (§260).
+    untrack(saveUserPrefs);
   });
 
   // 12h/24h format for both clocks (top right + screensaver).
@@ -309,6 +324,7 @@
     if (!activeUserId || applyingPrefs) return;
     storeLocal(userPrefsKey(activeUserId), JSON.stringify({
       serverId: selectedServer?.id,   // which saved server entry wrote this — see forgetServerProfiles
+      serverIds: profileServers,
       language: i18n.lang,
       displaySettings,
       playbackPrefs,
@@ -319,6 +335,11 @@
       screensaver: screensaverSettings
     }));
   }
+
+  // The saved server entries a profile was used through: one server can be saved under two addresses, and removing one of
+  // them must not cost what is kept under the other (§260). Stored prefs may name the last one alone.
+  const serversOf = (p) => [p.serverId, ...asArray(p.serverIds)];
+  let profileServers = [];   // the active profile's
 
   // On login, apply the profile's settings (or keep the device defaults)
   function applyUserPrefs(userId) {
@@ -358,6 +379,11 @@
     partnersPlayedIds = null;
     partnersPlayedCache = {};   // partner cache belongs to the old session
     applyingPrefs = false;
+    // Signing in saves nothing by itself, but two things have to be known from here on (§260): which server entries the
+    // profile was used through (forgetServerProfiles) and its language, or it takes the next profile's.
+    profileServers = savedServers.map(s => s.id).filter(id => id === selectedServer?.id || serversOf(p).includes(id));
+    if (p.serverId !== selectedServer?.id || !p.language)
+      storeLocal(userPrefsKey(userId), JSON.stringify({ ...p, serverId: selectedServer?.id, serverIds: profileServers, language: i18n.lang }));
   }
 
   $effect.pre(() => {
@@ -409,6 +435,7 @@
     librarySorts     = {};
     libraryFilters   = {};
     libraryMounted   = false;
+    librarySharedOn  = false;   // the fresh library starts with "New for us" off
     saveUserPrefs();
   }
 
@@ -433,13 +460,15 @@
   $effect(() => { suppressTheme('screensaver', showScreensaver); });
   let screensaverTimer    = null;
   let playerPlaying       = $state(false);   // reported by the Player; true ONLY during active playback
+  let trailerPlaying      = $state(false);   // a trailer in the title page's own window (Details)
 
   // Schedules the screensaver: show after `timeout` s of inactivity. Blocked only when it's off, not in
   // app operation, or the video is CURRENTLY PLAYING. Paused player, details, dashboard etc. → allowed
-  // (important on OLED in particular: still images must not burn in).
+  // (important on OLED in particular: still images must not burn in). Not behind another app either (§260): back from
+  // a trailer in the YouTube app, the screensaver lay over the title page and took the first key press.
   function scheduleScreensaver() {
     if (screensaverTimer) { clearTimeout(screensaverTimer); screensaverTimer = null; }
-    if (!screensaverSettings.enabled || appPhase !== 'app' || playerPlaying) { showScreensaver = false; return; }
+    if (!screensaverSettings.enabled || appPhase !== 'app' || playerPlaying || trailerPlaying || document.hidden) { showScreensaver = false; return; }
     screensaverTimer = setTimeout(() => { showScreensaver = true; screensaverShownAt = Date.now(); }, screensaverSettings.timeout * 1000);
   }
 
@@ -462,7 +491,7 @@
       const a = document.activeElement;
       dlog('[screensaver] dismissed after', Math.round((Date.now() - screensaverShownAt) / 1000), 's',
            '· view', viewState, '· playing', playerPlaying, '· focus',
-           !a || a === document.body ? '<BODY — nothing focused>'
+           !a || a === document.body ? '<BODY — nothing focused>' : a.closest('[data-secret]') ? 'PIN key'
              : (a.getAttribute?.('aria-label') || a.textContent || a.tagName || '').trim().slice(0, 30));
       showScreensaver = false;
     }
@@ -495,10 +524,27 @@
       screensaverShownAt = Date.now();
     }, 0);
   }
-  function pointerActivity() {
+  function pointerActivity(e) {
     if (showScreensaver && performance.now() < screensaverPointerQuietUntil) return;
+    if (showScreensaver && e?.type === 'pointermove') swallowPress();
     wakeCheck();
     resetActivity();
+  }
+
+  // The Magic Remote's pointer trembles in the hand that presses OK: the movement woke the screen, and the click of the
+  // same press opened the card that lay unseen under the pointer (§260). A press begun within half a second of waking
+  // belongs to it, up to its click.
+  function swallowPress() {
+    const parts = ['pointerdown', 'mousedown', 'pointerup', 'click'];
+    const off = () => { for (const p of parts) window.removeEventListener(p, hold, true); };
+    let timer = setTimeout(off, 500);
+    const hold = (e) => {
+      e.stopImmediatePropagation();
+      if (e.type === 'mousedown' || e.type === 'click') e.preventDefault();   // no focus, no press
+      clearTimeout(timer);
+      if (e.type === 'pointerup' || e.type === 'click') timer = setTimeout(off);   // its click comes before that
+    };
+    for (const p of parts) window.addEventListener(p, hold, true);
   }
 
   function onScreensaverSettingsChange(v) {
@@ -523,6 +569,7 @@
     if (homeView === 'dashboard' && v !== 'dashboard') {
       homeTop = document.querySelector('[data-focus-group="main"]')?.scrollTop ?? 0;
       homeSpot = detailsReturnEl ? { el: detailsReturnEl, spot: gridSpot(detailsReturnEl) } : null;
+      if (_sugMissed) scanShared();   // now, not at the next visit: above the card Back lands on, the late row pushed it down (§260)
     } else if (v === 'dashboard') homeSpot = null;   // arrived (returnFromDetails read it before this flush) — hold no card
     homeView = v;
   });
@@ -538,12 +585,12 @@
   function newListView(view) { listRun[view]++; if (under === view) under = null; }
   // Back onto a list view: the card and the offset it is to land on, and the view does the rest — at once where it was
   // kept (restoreView), else at the end of its own load.
-  function backOnto(view, id, scrollTop) {
+  function backOnto(view, id, scrollTop, nth = 0) {
     pendingCardFocusId = id; pendingCardScrollTop = scrollTop;
     const kept = under === view ? { favorites: favoritesRef, person: personRef, collection: collectionRef }[view] : null;
     under = null;
     viewState = view;
-    kept?.restoreView();
+    kept?.restoreView(nth);
   }
   $effect(() => { if (!LIST_VIEWS.includes(viewState) && viewState !== 'details' && viewState !== 'player') under = null; });
   let currentDetailItem  = $state(null);
@@ -555,8 +602,7 @@
   let activeSubtitleIndex = $state(-1);
   let activeMediaSourceId = $state(null);   // chosen version (FullHD/4K), from Details
   // true: nobody chose tracks for this title, so the Player picks them by the same rule Details
-  // preselects with (trackmemory.js). Only Details' own play button chooses (see carryOrPickTracks
-  // for the next episode).
+  // preselects with (trackmemory.js). Only Details' own play button chooses, for the title it starts.
   let activePickTracks    = $state(false);
   let autoPlayStreak = $state(0);           // "still watching?": episodes auto-played in a row without interaction
 
@@ -577,9 +623,9 @@
   // such logic of its own and is served directly by focusCardAgain().
   let pendingCardFocusId = $state(null);
   let pendingCardScrollTop = $state(0);
-  // Favourites and Collection each own a scroll container that unmounts WITH the view, so unlike
+  // Favourites and Collection each own a scroll container that can unmount WITH the view, so unlike
   // Library (which keeps its savedScroll internally) their offset has to be remembered out here.
-  // The dashboard needs none: it scrolls in the persistent main container.
+  // The dashboard scrolls in main, whose offset is gone once another view is up: homeTop above keeps it (§227).
   function scrollTopOf(el) {
     for (let n = el?.parentElement; n; n = n.parentElement) {
       const oy = getComputedStyle(n).overflowY;
@@ -622,24 +668,36 @@
     const sid = selectedServer?.id;
     return m && (sharedTokens[sid]?.[m.id] || savedTokens[sid]?.[m.id]);
   }
-  // Provide the profile list for setup if not loaded yet. ONE SHOT per settings visit:
+  // The profile list for setup, afresh — an age limit set or a profile added on the server since the start counts for
+  // the parental PIN's card and the pickers (§260); the old list stays until the answer. ONE SHOT per settings visit:
   // fetchUsers() reassigns `users`, and a server that hides all public users returns [] —
   // without the latch the effect would re-fire on the fresh empty array (new reference,
   // same length) and hammer /Users/Public in an endless loop while Settings is open.
   let usersFetchTried = false;
   $effect(() => {
     if (viewState !== 'settings') { usersFetchTried = false; return; }
-    if (users.length === 0 && session.serverUrl && !usersFetchTried) { usersFetchTried = true; fetchUsers(); }
+    if (session.serverUrl && !usersFetchTried) { usersFetchTried = true; fetchUsers(); }
   });
 
   // ── Shared suggestions (dashboard row "For you both") ──────────────────────
   let sharedSuggestions = $state([]);
   let _loadedSugKey     = null;
+  let _sugMissed        = false;        // its scan failed: asked again as the home screen is left, or by Retry
+  let _sugSeq           = 0;            // only the scan asked last writes
   let sharedSugDoneKey  = $state('');   // the members the row was computed for — the dashboard holds the rows below it until it matches (§106)
   let sharedSugKey = $derived((sharedReady && displaySettings.sharedSuggestions)
                     ? sharedProfile.members.filter(m => m?.id).map(m => m.id).join('|') : '');
-  $effect(() => { if (!sharedSugKey && sharedSuggestions.length) sharedSuggestions = []; });
-  $effect(() => { if (viewState === 'dashboard' && sharedSugKey && sharedSugKey !== _loadedSugKey) loadSharedSuggestions(); });
+  // Switched off: what was loaded is forgotten too, or switched on again nothing asked for the row (§260)
+  $effect(() => { if (!sharedSugKey) forgetSharedSuggestions(); });
+  // Not on the profile picker, where the old profile's members still stand
+  $effect(() => { if (appPhase === 'app' && viewState === 'dashboard' && sharedSugKey && sharedSugKey !== _loadedSugKey) scanShared(); });
+  function forgetSharedSuggestions() { sharedSuggestions = []; _loadedSugKey = null; _sugMissed = false; sharedSugDoneKey = ''; }
+  // A tick later, once the view that comes up has sent its own requests: the scan is the slowest thing the app asks and
+  // takes three of the six connections (§260)
+  async function scanShared() {
+    await tick();
+    if (sharedSugKey && (_sugMissed || sharedSugKey !== _loadedSugKey)) loadSharedSuggestions();
+  }
 
   // ── SyncPlay (group playback): groups ───────────────────────────────────────
   let showSyncPlay = $state(false);
@@ -671,7 +729,17 @@
   }
   function dismissRemoteMessage() { if (remoteMessageTimer) clearTimeout(remoteMessageTimer); remoteMessage = null; }
   let _lastSyncQueueItem = null;   // last auto-opened group item (no re-opening after leaving)
-  let _syncOpeningId = null;       // currently opening (prevents double open)
+  let openRun = 0;                 // openItemInPlayer(): the title asked for last wins, a profile switch ends one still out (§260)
+  // Whether the group waits for this TV (§260). Out of the player it must not: every jump and every new start then held the
+  // others up for a Ready nobody here could give. Opening a title — by hand or for the group — it counts again.
+  let syncIgnored = false;         // what the server was told last
+  function syncFollow(on) {
+    if (!syncJoined || syncIgnored === !on) return;
+    syncIgnored = !on;
+    setSyncIgnoreWait(session.serverUrl, session.token, syncIgnored);
+  }
+  let playerWasUp = false;
+  $effect(() => { const up = viewState === 'player'; if (up !== playerWasUp) { playerWasUp = up; untrack(() => syncFollow(up)); } });
   // §198: the 4 s poll asks only while no list request is out — against a slow server the interval collected one
   // every 4 s, up to the request bound — and only the request asked LAST writes, so an older answer cannot put a
   // group back that this session has just joined or left.
@@ -688,12 +756,16 @@
     syncListOut--;
     if (ask !== syncListAsked) return;
     syncLoading = false;
+    if (!all) return;   // no answer: the last known state stays — one lost request took this TV out of its group (§260)
     // My group = the one THIS session joined (by GroupId) — NOT by profile name,
     // since the same user can be a member on multiple devices at once.
     const mine = (syncJoined && syncMyGroupId) ? all.find(g => g.GroupId === syncMyGroupId) || null : null;
+    if (syncJoined && syncMyGroupId && !mine) syncGone();   // answered without it: the group ended without a word
     syncMyGroup = mine;
     syncGroups  = all.filter(g => g.GroupId !== syncMyGroupId);
   }
+  // This session is in no group any more. syncCommand goes with the group: a Player mounted later must not find its last command.
+  function syncGone() { syncJoined = false; syncMyGroup = null; syncMyGroupId = null; syncQueue = null; syncCommand = null; _lastSyncQueueItem = null; }
   // Focus return for the SyncPlay modal, same rule as the context menu: back onto the element that
   // opened it. Opened from the Player this is redundant (the Player restores its own controlOpener,
   // which is the very same button), but from the SIDEBAR nothing restored the focus at all: the
@@ -703,10 +775,12 @@
   function openSyncPlay() {
     const el = document.activeElement;
     if (el instanceof HTMLElement) syncReturnEl = el;
+    syncError = '';
     showSyncPlay = true;
     syncRefresh();
     if (syncPollTimer) clearInterval(syncPollTimer);
-    syncPollTimer = setInterval(() => syncRefresh(true), 4000);   // keep members live-updated while open (silent)
+    // keep members live-updated while open (silent) — and seen: not under the screensaver or behind another app (§190)
+    syncPollTimer = setInterval(() => { if (!showScreensaver && !document.hidden) syncRefresh(true); }, 4000);
   }
   function closeSyncPlay() {
     showSyncPlay = false;
@@ -714,8 +788,13 @@
     if (syncPollTimer) { clearInterval(syncPollTimer); syncPollTimer = null; }
     const el = syncReturnEl;
     syncReturnEl = null;
+    if (!el) return;
     // tick() so the modal is really gone — focusing while it still holds the focus would be undone.
-    if (el && document.contains(el)) tick().then(() => { if (document.contains(el)) el.focus(); });
+    tick().then(() => {
+      const held = document.activeElement;
+      if (!el.isConnected && held?.closest('[role="dialog"]')) held.blur();   // still fading out
+      focusAgain(el, 'SyncPlay closed');   // opened over a film that ended meanwhile, its button is gone (§260)
+    });
   }
 
   // ── Auto-reconnect: while the server is unreachable, ping it lightly at regular intervals.
@@ -743,7 +822,9 @@
       clearInterval(reconnectTimer); reconnectTimer = null;
     }
   }
-  $effect(() => { manageReconnect(session.connectionLost); });
+  // Not on the server list, here and for the dialog below (§260): it says itself that a server did not answer, and there
+  // the dialog lay over the way to another server for good — with no server chosen there is nothing to ask again.
+  $effect(() => { manageReconnect(session.connectionLost && appPhase !== 'servers'); });
 
   // Banner buttons. "Try again" checks IMMEDIATELY, without a reload → your spot stays:
   // if the server is back, the banner closes; otherwise it stays (auto-reconnect keeps running).
@@ -763,54 +844,100 @@
   // …and give it back when the banner goes. It closes by itself once the server answers (a Wi-Fi
   // blip, the TV waking up), and its buttons took the focus with them: the next key opened the
   // sidebar instead of continuing where you were.
-  const bannerFocus = makeFocusReturn();
-  let _bannerUp = false;
+  // Back works under it and a page can still open there, so that place may be gone by then: what asks for focus outside
+  // the dialog meanwhile — its trap takes it back at once — is the place to return to (§260).
+  const lostUp = $derived(session.connectionLost && !initializing && appPhase !== 'servers');
+  let lostReturn = null;
+  const inLostDialog = (el) => !!retryBtnEl?.closest('[role="dialog"]')?.contains(el);
   $effect(() => {
-    const up = session.connectionLost && !initializing;
-    if (up && !_bannerUp) { _bannerUp = true; bannerFocus.capture(); tick().then(() => retryBtnEl?.focus()); }
-    else if (!up && _bannerUp) { _bannerUp = false; bannerFocus.restore(); }
+    if (!lostUp) return;
+    lostReturn = document.activeElement;
+    const asks = (e) => { if (!inLostDialog(e.target)) lostReturn = e.target; };
+    window.addEventListener('focusin', asks, true);
+    tick().then(() => retryBtnEl?.focus());
+    return () => {
+      window.removeEventListener('focusin', asks, true);
+      // A menu entry whose press has opened something is no place to return to — one merely stood on is: what the
+      // sidebar was entered from is still on screen then
+      const el = lostReturn?.closest?.('[data-focus-group="sidebar"]') && !sidebarFrom() ? null : lostReturn;
+      lostReturn = null;
+      tick().then(async () => {
+        healHome();   // its old cards go with the flush: focus only after that
+        await tick();
+        if (appPhase === 'app') focusAgain(el, 'reconnected');
+        else if (el?.isConnected && el !== document.body) el.focus();
+        else loginRef?.takeFocus();
+      });
+    };
   });
+  // The home screen's load went down with the server (back after an hour, the Wi-Fi a few seconds late): built anew once it
+  // answers, as the note's Retry does — nothing else would, and its cards are gone, so focus goes into the content, unless
+  // something open over it has just taken it back (§260). At most once a minute: a server that answers this check but drops
+  // the home screen's own requests would be asked in a circle. Then the note stays, with focus on its Retry.
+  let homeHealed = null;
+  function healHome() {
+    if (appPhase !== 'app' || viewState !== 'dashboard' || apiCache.dashboard) return;
+    if (!homeHealed || ageOf(homeHealed) > 60000) { homeHealed = clockMark(); reloadHome(); }
+    refocusAfterDialog();
+  }
   // Create/join can be refused — SyncPlay switched off for this profile on the server is the usual
   // reason (403). The result used to be ignored: the dialog did nothing, and syncJoined claimed a group.
   let syncError = $state('');
   async function syncCreate() {
     syncError = '';
     if (!(await createSyncGroup(session.serverUrl, session.token, selectedUser?.Name || 'OcenFin'))) { syncError = i18n.t.syncPlayFailed; return; }
-    syncJoined = true; measureClockOffset(session.serverUrl, session.token); await setSyncIgnoreWait(session.serverUrl, session.token, false); await syncRefresh();
+    syncJoined = true; syncIgnored = false; measureClockOffset(session.serverUrl, session.token); await setSyncIgnoreWait(session.serverUrl, session.token, false); await syncRefresh();
   }
   async function syncJoin(groupId) {
     syncError = '';
-    if (!(await joinSyncGroup(session.serverUrl, session.token, groupId))) { syncError = i18n.t.syncPlayFailed; return; }
-    syncJoined = true; syncMyGroupId = groupId; measureClockOffset(session.serverUrl, session.token); await setSyncIgnoreWait(session.serverUrl, session.token, false); await syncRefresh();
+    if (!(await joinSyncGroup(session.serverUrl, session.token, groupId))) { syncGone(); syncError = i18n.t.syncPlayFailed; return; }
+    syncJoined = true; syncIgnored = false; syncMyGroupId = groupId; measureClockOffset(session.serverUrl, session.token); await setSyncIgnoreWait(session.serverUrl, session.token, false); await syncRefresh();
   }
-  // syncCommand goes with the group: a Player mounted later must not find the old group's last command.
-  async function syncLeave() { await leaveSyncGroup(session.serverUrl, session.token); syncJoined = false; syncMyGroupId = null; syncQueue = null; syncCommand = null; _lastSyncQueueItem = null; await syncRefresh(); }
+  // The socket was gone for a while (§260). With its last socket the server ends a session and takes it out of its group;
+  // where it did not notice, what the group did meanwhile went nowhere. Join again — for a member that only brings it up to
+  // date. But joining stops the others' film until this TV is ready: with none open here while they watch one, leave; and
+  // behind another app, where the server drops the socket by itself, only once OcenFin is back in front (onVisibility).
+  let syncOut = false;
+  function syncRejoin() {
+    syncOut = document.hidden;
+    if (syncOut || !syncJoined || !syncMyGroupId) return;
+    if (viewState === 'player' || !syncQueue) syncJoin(syncMyGroupId); else syncLeave();
+  }
+  async function syncLeave() { await leaveSyncGroup(session.serverUrl, session.token); syncGone(); await syncRefresh(); }
 
-  // Auto-load: open the item the group is playing programmatically in the Player (jumps to the group position via Ready→Unpause).
+  // Auto-load: open the item the group is playing programmatically in the Player (which starts where the group is, §260).
   // `ticks`: start there instead of at the profile's own resume point ("play on this device" says where).
-  async function openItemInPlayer(itemId, ticks = null) {
-    if (!itemId) return;
+  // `version`: the media source chosen there. → false: not opened (the lock, no answer).
+  async function openItemInPlayer(itemId, ticks = null, version = null) {
+    if (!itemId) return false;
     // Not under the parental PIN's lock (§173): the player opened behind it, sound and all, with nobody known in front
     // of the TV — "play on this device" from a phone, a group's next title. Also checked after the request below.
-    if (pinAsk?.lock) { dlog('[pin] held — the profile is locked:', itemId); return; }
+    if (pinAsk?.lock) { dlog('[pin] held — the profile is locked:', itemId); return false; }
+    const run = ++openRun;
     const norm = (s) => (s || '').replace(/-/g, '');
-    if (viewState === 'player' && norm(currentDetailItem?.Id) === norm(itemId)) return;  // already running
-    if (_syncOpeningId === norm(itemId)) return;                                          // currently opening
-    _syncOpeningId = norm(itemId);
+    if (viewState === 'player' && norm(currentDetailItem?.Id) === norm(itemId)
+        && (!version || norm(version) === norm(activeMediaSourceId ?? currentDetailItem.MediaSources?.[0]?.Id ?? currentDetailItem.Id))) {   // none named = the title's own (§260)
+      // already running: "play on this device" still says from where, and that it plays (§260)
+      if (ticks != null) remoteCommand = { command: 'playfrom', seekTicks: ticks, _seq: ++remoteCmdSeq };
+      return true;
+    }
     try {
       const res = await fetch(`${session.serverUrl}/Items/${itemId}?UserId=${selectedUser.Id}`, { headers: authHeaders() });
       if (res.ok) {
         const item = await res.json();
+        if (run !== openRun) return true;
         if (ticks != null) item.UserData = { ...item.UserData, PlaybackPositionTicks: ticks };
         if (pinAsk?.lock) dlog('[pin] held — the profile is locked:', itemId);
         else {
           if (showSyncPlay) { syncReturnEl = null; closeSyncPlay(); }   // it would lie over the player; focus is the player's
-          playFromOutside(item);
+          if (ticks != null) playerRun++;   // a new run also of the title that plays: another version was chosen
+          playFromOutside(item, item.MediaSources?.some(s => s.Id === version) ? version : null);
           dlog('[SyncPlay] auto-load →', currentDetailItem?.Name);
+          return true;
         }
       }
     } catch {}
-    _syncOpeningId = null;
+    return run !== openRun;   // a newer one is on its way instead
   }
 
   // A title the group (SyncPlay) or the server's "play" puts on screen. Nobody chose it on a title
@@ -819,24 +946,26 @@
   // trip: a collection left long ago, a library instead of the dashboard. On a title page it is
   // startPlayback's own case (that page is kept whole, chain included); while a title already plays,
   // only the title changes and the way back stays what it was.
-  function playFromOutside(item) {
+  function playFromOutside(item, version) {
+    if (appPhase !== 'app') return;   // the profile was left while the title was asked for — its picker may hold a PIN pad
     if (viewState === 'player') {
       currentDetailItem   = item;
       activeAudioIndex    = -1;
       activeSubtitleIndex = -1;
-      activeMediaSourceId = null;
+      activeMediaSourceId = version;
       activePickTracks    = true;
       return;
     }
-    if (viewState !== 'details') {
-      beginChainIfRoot();
-      detailsOrigin       = viewState;
-      detailsReturnId     = null;
-      detailsReturnEl     = document.activeElement;
-      detailsReturnNth    = 0;
-      detailsReturnScroll = scrollTopOf(detailsReturnEl);
-    }
-    startPlayback({ item, audioIndex: -1, subtitleIndex: -1 });
+    // An open card menu or its picker, the exit question, a PIN pad: they lay under or over the film and kept the keys —
+    // OK marked another title watched, unseen (§260). They go, as under the PIN's lock, and the way back is the card
+    // they were opened from — from the sidebar (the SyncPlay panel is opened there), the card that was entered from.
+    const held = contextReturnEl ?? exitFocus.cancel() ?? pinFocus.cancel() ?? lostReturn ?? document.activeElement;
+    const el = sidebarFrom() ?? held;
+    contextStarting(); contextPickerMode = null; contextPickerItem = null; showExitConfirm = false; pinAsk = null;
+    libraryRef?.closeFilterMenu();
+    const id = el?.getAttribute?.('data-item-id');
+    if (viewState !== 'details') wayBackToCard(id ? { Id: id } : null, el, cardOrdinal(el, id));
+    startPlayback({ item, audioIndex: -1, subtitleIndex: -1, mediaSourceId: version, card: el, outside: true });
   }
 
   // ── SyncPlay WebSocket ─────────────────────────────────────────────────────
@@ -855,13 +984,18 @@
     try { ws = new WebSocket(syncSocketUrl(session.serverUrl, session.token, deviceIdFor(selectedUser?.Name))); }
     catch (e) { console.warn('[SyncPlay] socket could not be opened', e); return; }
     syncSocket = ws;
+    let greeted = false;
     ws.onopen = () => {
       dlog('[SyncPlay] socket connected');
+      registerSession(session.serverUrl, session.token);   // register the session as controllable (for SyncPlay)
       if (syncKeepAlive) clearInterval(syncKeepAlive);
       syncKeepAlive = setInterval(() => { try { ws.send(JSON.stringify({ MessageType: 'KeepAlive' })); } catch {} }, 30000);
     };
     ws.onmessage = (ev) => {
       let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      // Only now, not in onopen: the server greets a socket once it belongs to the session, and what it sends before that
+      // is lost — the group's queue, with everybody waiting for this TV.
+      if (!greeted) { greeted = true; syncRejoin(); }
       handleSyncMessage(msg);
     };
     ws.onclose = () => {
@@ -873,6 +1007,7 @@
       // path clears the timers itself and wants no reconnect, so returning early is correct there.
       if (ws !== syncSocket) { dlog('[SyncPlay] a superseded socket closed'); return; }
       if (syncKeepAlive) { clearInterval(syncKeepAlive); syncKeepAlive = null; }
+      syncOut = false;   // the next socket sees to it
       dlog('[SyncPlay] socket disconnected');
       if (syncSocketWanted) { clearTimeout(syncReconnect); syncReconnect = setTimeout(connectSyncSocket, 5000); }
     };
@@ -890,23 +1025,32 @@
       const type = msg.Data?.Type;
       // Anchor my own membership authoritatively on the socket (GroupId), not on the name.
       if (type === 'GroupJoined') { syncJoined = true; syncMyGroupId = msg.Data?.GroupId || syncMyGroupId; measureClockOffset(session.serverUrl, session.token); syncRefresh(); }
-      else if (['GroupLeft', 'NotInGroup', 'GroupDoesNotExist'].includes(type)) { syncJoined = false; syncMyGroupId = null; syncQueue = null; syncCommand = null; _lastSyncQueueItem = null; syncRefresh(); }
+      else if (['GroupLeft', 'NotInGroup', 'GroupDoesNotExist'].includes(type)) { syncGone(); syncRefresh(); }
       else if (['UserJoined', 'UserLeft'].includes(type)) syncRefresh();
       else if (type === 'PlayQueue') {
         // Current group queue state (which item, which position) → passed on to the Player.
         const q = msg.Data?.Data;
         const entry = q?.Playlist?.[q?.PlayingItemIndex ?? 0];
+        // `starts`: the group begins this entry, from positionTicks, and waits for everybody's Ready — the other reasons
+        // only change the list around it. The last command was then for what was on before (§260).
+        const starts = ['NewPlaylist', 'SetCurrentItem', 'NextItem', 'PreviousItem'].includes(q?.Reason);
+        if (starts) syncCommand = null;
         syncQueue = entry
-          ? { itemId: entry.ItemId, playlistItemId: entry.PlaylistItemId, positionTicks: q.StartPositionTicks || 0, isPlaying: !!q.IsPlaying }
+          ? { itemId: entry.ItemId, playlistItemId: entry.PlaylistItemId, positionTicks: q.StartPositionTicks || 0, isPlaying: !!q.IsPlaying, starts }
           : null;
         dlog('[SyncPlay] PlayQueue', syncQueue);
         // New group item → open automatically (only once per item; not again after manually leaving). syncJoined, not
         // syncMyGroup: this comes right behind GroupJoined, before the group list is here — joining a group that was
         // already playing opened nothing, and the group waited for this TV (§207).
         const qid = syncQueue?.itemId || null;
-        if (syncJoined && qid && qid !== _lastSyncQueueItem && !pinAsk?.lock) {   // under the lock: not taken (§173)
-          _lastSyncQueueItem = qid;
-          openItemInPlayer(qid);
+        if (syncJoined && qid && qid !== _lastSyncQueueItem) {
+          if (pinAsk?.lock) syncFollow(false);   // under the lock: not taken (§173)
+          else {
+            _lastSyncQueueItem = qid;
+            syncFollow(true);
+            // Not opened: the group must not wait for it, and its next word on this title may try again (§260)
+            openItemInPlayer(qid).then((ok) => { if (!ok) { syncFollow(false); if (_lastSyncQueueItem === qid) _lastSyncQueueItem = null; } });
+          }
         }
       }
     } else if (msg.MessageType === 'SyncPlayCommand') {
@@ -929,15 +1073,14 @@
     } else if (msg.MessageType === 'Play') {
       // "Play on this device" (another Jellyfin app, the dashboard): the chosen title, from where it says — no position
       // means from the beginning. "Add to queue" must not cut off what is playing; there is no queue to add to.
-      const { ItemIds, StartIndex, StartPositionTicks, PlayCommand } = msg.Data || {};
+      const { ItemIds, StartIndex, StartPositionTicks, PlayCommand, MediaSourceId } = msg.Data || {};
       const itemId = ItemIds?.[StartIndex || 0];
       if (viewState === 'player' && ['PlayNext', 'PlayLast'].includes(PlayCommand)) dlog('[remote] not supported while playing:', PlayCommand);
-      else if (itemId) openItemInPlayer(itemId, StartPositionTicks || 0);
+      else if (itemId) openItemInPlayer(itemId, StartPositionTicks || 0, MediaSourceId);
     }
   }
   // Open the socket once logged in — covers regular login AND auto-recovery on reload.
   $effect(() => { if (isLoggedIn && session.token && session.serverUrl && !syncSocketWanted) {
-    registerSession(session.serverUrl, session.token);   // register the session as controllable (for SyncPlay)
     connectSyncSocket();                        // open the SyncPlay real-time channel
   } });
 
@@ -945,8 +1088,12 @@
   // Cancel took the dialog's buttons away with nothing to land on, so the next key opened the
   // sidebar instead of returning to the tile Back was pressed on.
   const exitFocus = makeFocusReturn();
-  function openExitConfirm()  { exitFocus.capture(); showExitConfirm = true; }
-  function closeExitConfirm() { showExitConfirm = false; exitFocus.restore(); }
+  function openExitConfirm()  { exitFocus.capture(lostReturn); showExitConfirm = true; }   // lostReturn: over the connection dialog
+  function closeExitConfirm() {
+    showExitConfirm = false; exitFocus.restore();
+    // Asked while a slow home screen had nothing focused yet: its wait stood down for the dialog, so it starts again (§260)
+    if (appPhase === 'app' && viewState === 'dashboard') refocusAfterDialog();
+  }
   let librarySorts = $state({});   // remembered sort per library (saved in the profile)
   let libraryFilters = $state({}); // remembered filters per library (likewise; only libraries with one set)
   let apiCache = { dashboard: null };   // dashboard only now; the library cache lives in Library.svelte
@@ -993,6 +1140,7 @@
   function tokenStillKept(sid, token) {
     if (!token) return true;
     if (token === session.token) return true;                       // the running session uses it
+    if (token === loadCurrentSession().token) return true;          // the next start signs in with it
     return Object.values(savedTokens[sid]  || {}).includes(token)
         || Object.values(sharedTokens[sid] || {}).includes(token);
   }
@@ -1009,12 +1157,17 @@
 
   function saveCurrentSession() {
     if (selectedServer && selectedUser && session.token) {
+      const old = loadCurrentSession();   // only there if the start could not check it (server away) and it was kept
       storeLocal('current_session', JSON.stringify({
         serverId: selectedServer.id,
         userId:   selectedUser.Id,
         token:    session.token
       }));
+      if (!tokenStillKept(old.serverId, old.token)) revokeToken(savedServers.find(s => s.id === old.serverId)?.url, old.token);
     }
+  }
+  function loadCurrentSession() {
+    try { return asObject(JSON.parse(localStorage.getItem('current_session') || '{}')); } catch { return {}; }
   }
   function clearCurrentSession() {
     localStorage.removeItem('current_session');
@@ -1026,11 +1179,12 @@
 
   // Top level on purpose: inside onMount's async callback an effect only works while no await
   // precedes it.
-  // Session died server-side (see session.svelte.js). Drop the token that just proved invalid —
-  // otherwise auto-login reuses it on the next start, collects another 401 and bounces straight
-  // back here — then run the normal profile teardown. No banner on purpose: the profile picker
-  // says it better than any message could. Token revoked → the profile is still listed and you
-  // sign in again; account deleted → it is simply gone.
+  // Session died server-side (see session.svelte.js): the normal profile teardown, which also clears
+  // current_session, or auto-login would collect another 401 on the next start. An entry of "save
+  // password" stays, as on the picker (Login's handleUserClick): it is the wish to save, and the next
+  // password sign-in renews it — deleting it switched the option off without a word (§260). No banner
+  // on purpose: the profile picker says it better than any message could. Token revoked → the profile
+  // is still listed and you sign in again; account deleted → it is simply gone.
   let _authTeardownRunning = false;
   $effect(() => {
     if (!session.authLost) return;
@@ -1043,17 +1197,22 @@
     session.authLost = false;   // consume; the confirmation probe below decides
     (async () => {
       // CONFIRM before the destructive teardown. A single sporadic 401 — a reverse proxy reloading,
-      // an auth_request backend flapping, an injected 401 on a plain-HTTP setup — must not delete
-      // the saved token and force a password re-entry on the TV remote. Re-check the same token
+      // an auth_request backend flapping, an injected 401 on a plain-HTTP setup — must not
+      // end the session and force a password re-entry on the TV remote. Re-check the same token
       // once; only tear down if it is genuinely rejected again.
-      const stillValid = await validateToken(session.token, session.serverUrl);
-      if (stillValid === false && appPhase === 'app') {   // null = no verdict (network) → stay
-        const sid = selectedServer?.id, uid = selectedUser?.Id;
-        if (sid && uid && savedTokens[sid]?.[uid]) { delete savedTokens[sid][uid]; persistSavedTokens(); }
+      const token = session.token;   // the verdict is about this one, not whoever is signed in by then (§260)
+      const stillValid = await validateToken(token, session.serverUrl);
+      if (session.token !== token) {
+        dlog('[auth] the profile changed while its 401 was checked — nothing to do');
+      } else if (stillValid === false && appPhase === 'app') {   // null = no verdict (network) → stay
         dlog('[auth] server rejected our token (confirmed) — returning to the profile selection');
         handleSwitchUser();
       } else {
         dlog('[auth] 401 not confirmed —', stillValid === null ? 'server unreachable, no verdict' : 'token still valid', '— staying put');
+        // A library on screen that still answers 401 with a good token: access to it was withdrawn. The sidebar follows
+        // now, the home screen at its next visit — before, both kept offering it until a restart (§260). Awaited: this
+        // request may answer 401 too, and that one must not start the check over again, without end.
+        if (stillValid && viewState === 'library') { apiCache.dashboard = null; await refreshLibraries(); }
       }
       _authTeardownRunning = false;
     })();
@@ -1129,8 +1288,9 @@
           if (res?.state !== 'Active') { dlog('[Screensaver] Luna registered, returnValue=', res?.returnValue); return; }
           // Decline only while OcenFin's saver can actually take over: outside the app phase
           // (server/user selection) scheduleScreensaver refuses to run, so declining would leave
-          // the static login screen with NO screensaver at all — the opposite of OLED protection.
-          const decline = screensaverSettings.enabled && appPhase === 'app';
+          // the static login screen with NO screensaver at all — the opposite of OLED protection. Nor in the
+          // background, where another app's picture is on screen (§260).
+          const decline = screensaverSettings.enabled && appPhase === 'app' && !document.hidden;
           dlog('[Screensaver] webOS request →', decline ? 'declined (ack:false)' : 'allowed (ack:true)');
           window.webOS.service.request('luna://com.webos.service.tvpower', {
             method: 'power/responseScreenSaverRequest',
@@ -1162,15 +1322,15 @@
             // swallows packets — each attempt hanging until the connect timeout — is not waited out
             // several times over.
             const tValidate = performance.now();
-            let valid = await validateToken(saved.token, server.url);
+            let valid = await validateToken(saved.token, server.url, 'refused');
             while (valid === null && performance.now() - tValidate < 6000) {
               await new Promise(r => setTimeout(r, 1500));
-              valid = await validateToken(saved.token, server.url);
+              valid = await validateToken(saved.token, server.url, 'refused');
             }
-            if (valid === null) {
-              // Only a REJECTION may cost the saved session. Kept, so the next start signs in by
+            if (valid === null || valid === 'refused') {
+              // Only a REJECTED token may cost the saved session. Kept, so the next start signs in by
               // itself again; until then the profile selection of this server.
-              dlog('[restore] server unreachable → user screen, saved session kept');
+              dlog('[restore]', valid ? 'account not let in right now' : 'server unreachable', '→ user screen, saved session kept');
               appPhase = 'users';
               return;
             }
@@ -1191,7 +1351,9 @@
                 isLoggedIn   = true;
                 appPhase     = 'app';
                 applyUserPrefs(selectedUser.Id);   // load profile settings
-                if (!lockProfile('switched on')) viewerUnknown = false;   // after the prefs: the profile's language
+                // after the prefs: the profile's language. Its limit is noted as at a sign-in — it may have been set on
+                // the server since, and the picker went by the old one, without a single lock (§260).
+                if (!lockProfile('switched on')) { viewerUnknown = false; noteProfileEntered(selectedUser); }
                 fetchUsers(); // in the background for user switching
                 scheduleScreensaver();
                 dlog('[restore] auto-login successful:', selectedUser.Name);
@@ -1225,24 +1387,22 @@
 
   // A removed server's profiles leave their settings, search history and track memory behind, under
   // keys nothing can reach any more — they go with the server (Ferris, 2026-09-30). Which profiles:
-  // those this entry holds a token for, and those whose settings were last saved through it. The
-  // same Jellyfin server can be saved twice (LAN and remote address) with the same user IDs, so a
-  // profile that another entry still holds a token for, or whose settings were last saved through
-  // another entry, keeps its data. Settings from before the tag existed count as this entry's.
+  // those this entry holds a token for, and those used through it. The same Jellyfin server can be
+  // saved twice (LAN and remote address) with the same user IDs, so a profile that another saved entry
+  // still holds a token for, or that was ever used through one (§260: not only the last), keeps its
+  // data. Settings from before the tag existed count as this entry's.
   function forgetServerProfiles(id) {
-    const tagOf = (uid) => loadUserPrefs(uid).serverId;
+    const usedThrough = (uid, sid) => serversOf(loadUserPrefs(uid)).includes(sid);
     const uids = new Set([...Object.keys(savedTokens[id] || {}), ...Object.keys(sharedTokens[id] || {})]);
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k?.startsWith('user_prefs_') && tagOf(k.slice('user_prefs_'.length)) === id) uids.add(k.slice('user_prefs_'.length));
+        if (k?.startsWith('user_prefs_') && usedThrough(k.slice('user_prefs_'.length), id)) uids.add(k.slice('user_prefs_'.length));
       }
     } catch { /* storage unavailable — nothing to tidy */ }
     let n = 0;
     for (const uid of uids) {
-      const tag = tagOf(uid);
-      if (tag && tag !== id) continue;
-      if (savedServers.some(s => s.id !== id && (savedTokens[s.id]?.[uid] || sharedTokens[s.id]?.[uid]))) continue;
+      if (savedServers.some(s => s.id !== id && (usedThrough(uid, s.id) || savedTokens[s.id]?.[uid] || sharedTokens[s.id]?.[uid]))) continue;
       try {
         localStorage.removeItem(userPrefsKey(uid));
         localStorage.removeItem(`search_history_${uid}`);
@@ -1259,10 +1419,13 @@
     // Capture before deleting: the URL to send the revocations to, and every token this server
     // holds in either store. Nothing else can be keeping them — the server entry itself is going.
     const baseUrl = savedServers.find(s => s.id === id)?.url;
+    const kept    = loadCurrentSession();   // a sign-in the start could not check (§260)
     const doomed  = [...new Set([
       ...Object.values(savedTokens[id]  || {}),
       ...Object.values(sharedTokens[id] || {}),
+      ...(kept.serverId === id ? [kept.token] : []),
     ])].filter(t => t && t !== session.token);
+    if (kept.serverId === id) clearCurrentSession();
     savedServers = savedServers.filter(s => s.id !== id);
     persistSavedServers();
     // Remove tokens for this server — BOTH stores. The quick-switch tokens and the watch-together
@@ -1286,12 +1449,17 @@
   // ============================================================
 
 
+  // Resolves to whether the server sent a list (Login asks again otherwise, §260) — an empty one counts.
   async function fetchUsers() {
+    const url = session.serverUrl;
     try {
-      const res = await fetch(`${session.serverUrl}/Users/Public`);
-      if (res.ok) users = await res.json();
-      else console.warn('[Server] user list HTTP', res.status);
+      const res = await fetch(`${url}/Users/Public`);
+      const list = res.ok ? await res.json() : null;
+      if (session.serverUrl !== url) return false;   // another server chosen meanwhile
+      if (list) { users = list; return true; }
+      console.warn('[Server] user list HTTP', res.status);
     } catch (e) { console.warn('[Server] could not load user list:', e); }
+    return false;
   }
 
   // The profile picker, made ready while the way there is open — the profile menu, Settings' Profile & Account (§183):
@@ -1327,11 +1495,14 @@
   // the token IS the proof. Everything after the acquisition is shared with the password path.
   async function setSharedMember(slot, user, pw = null, presetToken = null) {
     if (!user || !selectedServer) return 'error';
-    const sid = selectedServer.id;
+    const sid = selectedServer.id, url = selectedServer.url, mine = session.token;
     // With Quick Connect the account is only known AFTER confirmation — whoever approves the code
     // decides it — so the "not yourself, not the other slot" rule cannot be enforced by filtering
     // the list beforehand and has to be checked here.
-    const otherId = sharedProfile.members[slot === 0 ? 1 : 0]?.id;
+    const other = sharedProfile.members[slot === 0 ? 1 : 0], otherId = other?.id;
+    // A name typed by hand has no Id yet, so it is compared BEFORE the sign-in: one's own name would get this session's
+    // DeviceId, and the server then signs this session out (§260).
+    if (!user.Id && [selectedUser?.Name, other?.name].some(n => n && n.toLowerCase() === user.Name?.toLowerCase())) return 'sameUser';
     if (user.Id && (user.Id === selectedUser?.Id || user.Id === otherId)) {
       if (presetToken) {
         // A Quick Connect token for someone who cannot take this slot must not linger as a live
@@ -1351,8 +1522,10 @@
     }
     // Reuse an existing token (own store or self-enabled quick switch).
     let token = presetToken || (user.Id ? (sharedTokens[sid]?.[user.Id] || savedTokens[sid]?.[user.Id]) : null);
-    if (token) {
+    // Not the preset one: the server has only just issued it, and a hiccup of this check dropped it, still valid there (§260).
+    if (token && !presetToken) {
       const valid = await validateToken(token);
+      if (session.token !== mine) return 'error';   // the profile was switched meanwhile: not for the next one's list (§260)
       // No verdict: neither trust a token that could not be checked nor ask for a password over it.
       if (valid === null) return 'offline';
       if (valid === false) token = null;   // expired → re-authenticate
@@ -1375,18 +1548,23 @@
         if (!res.ok) return 'error';
         const data = await res.json();
         token = data.AccessToken;
+        if (session.token !== mine) { revokeToken(url, token); return 'error'; }   // as above
         // A hand-typed profile (hidden ones are absent from /Users/Public) has no Id yet — take
         // the identity the server just confirmed rather than anything the user typed.
         if (!user.Id && data.User?.Id) user = { Id: data.User.Id, Name: data.User.Name };
         if (!user.Id) return 'error';
+        // The server may know them under another spelling than the one on screen (an LDAP login)
+        if (user.Id === selectedUser?.Id || user.Id === otherId) { revokeToken(session.serverUrl, token); return 'sameUser'; }
       } catch { return 'error'; }
     }
     // Store the token ONLY in the own shared store — NEVER in savedTokens. The quick switch
     // thus stays controllable solely via the profile switch (decided per user themselves).
     if (!sharedTokens[sid]) sharedTokens[sid] = {};
+    const old = sharedTokens[sid][user.Id];   // another profile's watch together may have kept one (memberElsewhere)
     sharedTokens[sid][user.Id] = token;
     sharedTokens = { ...sharedTokens };
     persistSharedTokens();
+    if (old && old !== token && !tokenStillKept(sid, old)) revokeToken(url, old);   // as in refreshSharedMemberToken
     const members = [sharedProfile.members[0] || null, sharedProfile.members[1] || null];
     members[slot] = { id: user.Id, name: user.Name };
     sharedProfile = { ...sharedProfile, members };
@@ -1416,16 +1594,23 @@
       const res = await fetch(`${session.serverUrl}/Items/${it.Id}?UserId=${user}`, { headers: authHeaders() });
       const ud = res.ok ? (await res.json()).UserData : null;
       if (!ud?.Played || activeUserId !== user) return;
-      // The card it was opened from shows it at once, "Für uns neu" leaves it out, "For you both" at its next refresh
-      for (const s of sharedSuggestions) if (s.Id === it.Id) s.UserData = ud;
-      if (currentDetailItem?.Id === it.Id) currentDetailItem.UserData = ud;
+      // The cards get the mark through onStopped (titleChanged), which keeps the focus: written into the card here, a library
+      // with "watch together" on dropped it from under the focus (§260)
       if (!sharedProfile.markWatched || !members.length) return;
       const ok = await Promise.all(members.map(m => setPlayed(it, m.id, true, memberToken(m))));
       partnersPlayedCache = {};   // the members' watched lists changed
       dlog('[Shared] finished', it.Name, '→ marked for', members.filter((m, i) => ok[i]).map(m => m.name).join(', ') || 'nobody');
+      // A member whose sign-in has expired is named, as by the library filter — film after film went unmarked in silence (§260)
+      for (const m of members.filter((m, i) => !ok[i]))
+        if ((await validateToken(memberToken(m))) === false && activeUserId === user) warnSharedMember(m);
     } catch (e) { dlog('[Shared] finished — no mark:', e?.message); }
   }
 
+  // Is this account in another profile's watch together too? Its token is kept once per server, for all of them (§260).
+  function memberElsewhere(id) {
+    return Object.keys(localStorage).some(k => k.startsWith('user_prefs_') && k !== userPrefsKey(activeUserId)
+      && asArray(loadUserPrefs(k.slice('user_prefs_'.length)).sharedProfile?.members).some(m => m?.id === id));
+  }
   function removeSharedMember(slot) {
     const members = [sharedProfile.members[0] || null, sharedProfile.members[1] || null];
     const removed = members[slot];
@@ -1433,7 +1618,7 @@
     sharedProfile = { ...sharedProfile, members };
     // Remove only the own shared token — the quick-switch token (savedTokens) stays untouched.
     const sid = selectedServer?.id;
-    if (removed?.id && sid && sharedTokens[sid]?.[removed.id]) {
+    if (removed?.id && sid && sharedTokens[sid]?.[removed.id] && !memberElsewhere(removed.id)) {
       const tok = sharedTokens[sid][removed.id];
       delete sharedTokens[sid][removed.id];
       sharedTokens = { ...sharedTokens };
@@ -1466,6 +1651,14 @@
     _sharedWarned.add(m.id);
     showRemoteMessage(i18n.t.sharedWatching, `${m.name}: ${i18n.t.sharedNeedsLogin}`, 9000);
   }
+  // Members' tokens the server turned away (§260): the settings' slot asks for a sign-in then instead of saying "Ready".
+  // Kept by token, so a member signed in anew is not meant. A 401 alone is no verdict — see loadPartnersPlayedIds.
+  let rejectedTokens = $state([]);
+  async function memberTokenDied(token) {
+    if ((await validateToken(token)) !== false) return false;
+    if (!rejectedTokens.includes(token)) rejectedTokens.push(token);
+    return true;
+  }
 
   let partnersPlayedCache = {};   // libraryId → { ids: Set, at: timestamp }
   const PARTNERS_CACHE_TTL = 10 * 60 * 1000;
@@ -1493,6 +1686,7 @@
       return;
     }
     const ids = new Set();
+    let missed = false;   // a member's list did not come but may the next time — not one a sign-in is refused (401, 403)
     const tAll = Date.now();
     // Side by side, not one after the other: two profiles are two independent catalogue scans, and
     // awaiting them in sequence simply doubled the wait before the library could be filtered.
@@ -1515,19 +1709,20 @@
           // Only a token the server rejects outright needs signing in; otherwise that member simply
           // has nothing in this library to hide.
           if (res.status === 401 || res.status === 403) {
-            if ((await validateToken(token)) === false) warnSharedMember(m);   // that member's token died
+            if (await memberTokenDied(token)) warnSharedMember(m);
             else dlog('[Shared]', m.name, 'has no access to this library — nothing to hide for them');
-          }
+          } else missed = true;
           return;
         }
         const list = (await res.json()).Items || [];
         for (const i of list) ids.add(i.Id);
         // How many and how long — what settles on the TV whether the filter costs anything.
         dlog('[Shared]', m.name, '→', list.length, 'titles watched ·', Date.now() - t0, 'ms');
-      } catch (e) { console.warn('[Shared] error for', m.name, e); }
+      } catch (e) { missed = true; console.warn('[Shared] error for', m.name, e); }
     }));
     dlog('[Shared] library filter scanned in', Date.now() - tAll, 'ms (members in parallel)');
-    myCache[libraryId] = { ids, at: clockMark() };   // cache stays valid for ITS library
+    // Cache stays valid for ITS library. A member missing: this visit filters by the other one, the next asks again (§260)
+    if (!missed) myCache[libraryId] = { ids, at: clockMark() };
     if (seq !== _partnersSeq) return;   // library switched while fetching → don't publish stale IDs
     partnersPlayedIds = ids;
   }
@@ -1547,6 +1742,9 @@
   async function loadSharedSuggestions() {
     if (!sharedSugKey) { sharedSuggestions = []; return; }
     _loadedSugKey = sharedSugKey;   // claim the key in advance → no double fetch
+    const seq = ++_sugSeq;
+    _sugMissed = false;
+    let missed = false;             // a list did not come but may the next time — not one a sign-in is refused (401, 403)
     // What comes back belongs to THIS profile and these members: after a profile switch (or a member
     // change) it is dropped, and the partner cache it fills is the one of this session —
     // applyUserPrefs gives the next one a fresh object.
@@ -1555,14 +1753,20 @@
     // The whole address at every call, not pieced together in here: the api-audit reads only literal
     // addresses, and a parameter Jellyfin 13 drops must show up there (§197).
     const ask = async (m, what, url) => {   // m null = this profile
-      const t0 = Date.now(), who = m?.name ?? selectedUser?.Name;
+      const t0 = Date.now(), who = m?.name ?? selectedUser?.Name, token = m ? memberToken(m) : undefined;
       try {
-        const res = await fetch(url, { headers: authHeaders(m ? memberToken(m) : undefined) });
-        if (!res.ok) { dlog('[Shared]', what, who, '· HTTP', res.status); return null; }
+        const res = await fetch(url, { headers: authHeaders(token) });
+        if (!res.ok) {
+          dlog('[Shared]', what, who, '· HTTP', res.status);
+          const refused = res.status === 401 || res.status === 403;
+          if (m && refused) memberTokenDied(token);   // not awaited: only the settings read it
+          missed ||= !m || !refused;
+          return null;
+        }
         const items = (await res.json()).Items || [];
         dlog('[Shared]', what, who, '→', items.length, 'titles ·', Date.now() - t0, 'ms');
         return items;
-      } catch { return null; }
+      } catch { missed = true; return null; }
     };
     // The pool: THIS profile's unwatched titles, with the poster the card shows — what the two watched together here is
     // out, and only what this profile may open is in (§208; it was the first member's). Started ones stay in it on
@@ -1583,8 +1787,10 @@
       }
       return { genreCount, watched };
     });
-    if (_loadedSugKey !== myKey || activeUserId !== myUser) return;   // superseded meanwhile
-    if (!pool || !memberData.length) { sharedSuggestions = []; sharedSugDoneKey = myKey; return; }
+    if (seq !== _sugSeq || _loadedSugKey !== myKey || activeUserId !== myUser) return;   // superseded meanwhile
+    // One of them missing: no row rather than one with what that member has seen, and asked again (§260)
+    _sugMissed = missed;
+    if (missed || !pool || !memberData.length) { sharedSuggestions = []; sharedSugDoneKey = myKey; return; }
 
     // Genre weights: genres that ALL members have watched (product of the counts → "both like it").
     const allGenres = new Set();
@@ -1628,12 +1834,14 @@
   // a Wi-Fi that is not up yet after standby, or a NAS still waking, used to count as "rejected" and
   // cost the saved sign-in. Valid comes back as the token's UserDto (/Users/Me builds it the same way as
   // /Users/{id}, §129) — true only if its body could not be read; every caller tests truthiness or === false/null.
-  async function validateToken(token, baseUrl = session.serverUrl) {
+  // `on403`: what a refusal of the ACCOUNT counts as (outside its access times, no remote access) — the token itself is
+  // good, and the start keeps the saved session over it (§260).
+  async function validateToken(token, baseUrl = session.serverUrl, on403 = false) {
     try {
       const res = await fetch(`${baseUrl}/Users/Me`, { headers: authHeaders(token) });
       if (!res.ok) dlog('[auth] token validation failed — HTTP', res.status);
       if (res.ok) return (await res.json().catch(() => null)) || true;
-      return (res.status === 401 || res.status === 403) ? false : null;
+      return res.status === 403 ? on403 : res.status === 401 ? false : null;
     } catch (e) { dlog('[auth] token validation — network error:', e?.message || e); return null; }
   }
 
@@ -1644,6 +1852,7 @@
     appPhase     = 'app';
     noteProfileEntered(user);   // the parental PIN's lock follows the profile entered last (§151)
     viewerUnknown = false;
+    pinForgotten = false;
     applyUserPrefs(user.Id);   // load profile settings
     saveCurrentSession();
     scheduleScreensaver();
@@ -1679,7 +1888,9 @@
   function enterProfile(user, token, how) {
     if (!needsPin(user, viewerUnknown)) return finishLogin(user, token);
     if (how === 'password' || how === 'quickconnect') {
-      if (!pinForgotten) return finishLogin(user, token);
+      // A new PIN is offered only to a profile without an age limit: a child's own password opens its own profile, never
+      // the lock of the others (§260).
+      if (!pinForgotten || ageLimit(user) != null) return finishLogin(user, token);
       pinForgotten = false;
       const go = () => leavePin(() => finishLogin(user, token));
       askPin({ mode: 'set', reason: i18n.t.pinWhyReset, onDone: go, onCancel: go });
@@ -1718,21 +1929,39 @@
   }
   function onVisibility() {
     suppressTheme('background', document.hidden);   // another app in front: the title page's theme pauses (§195)
+    scheduleScreensaver();                          // … and the screensaver, whose time starts again on the way back
     if (document.hidden) { hiddenSince = clockMark(); return; }
     const away = hiddenSince ? ageOf(hiddenSince) : 0;
     if (away >= PAUSE_LOCK_MS) lockProfile('back from the background');
     // An hour or more behind another app: the home screen and the library still stood as they were left, without what was
     // added or watched elsewhere since — for days, as long as the TV kept the app (§207). On the home screen both load
-    // afresh; from any other page the home screen does at its next visit.
+    // afresh; from any other page each does at its next visit — the library when it is opened, not on Back to a card in it.
     if (away >= CONTENT_OLD_MS && appPhase === 'app') {
       dlog('[Lifecycle] back after', Math.round(away / 60000), 'min → content afresh');
-      sharedSuggestions = []; _loadedSugKey = null; sharedSugDoneKey = '';   // "For you both" too
-      if (viewState === 'dashboard') { clearCache(); refocusView(); } else apiCache.dashboard = null;
+      forgetSharedSuggestions();   // "For you both" too
+      if (viewState === 'dashboard') { clearCache(); refocusView(); } else { apiCache.dashboard = null; libraryOld = true; }
     }
+    pageAfresh();
     hiddenSince = null;
     quietSince = clockMark();
     // In a group: the server's clock afresh — syncNow()'s clock may have stood still while the TV slept (§245)
     if (syncJoined && session.serverUrl) measureClockOffset(session.serverUrl, session.token);
+    if (syncOut) syncRejoin();
+  }
+
+  // The title page on screen asks the server again: watched further on the phone meanwhile, Play went on from the old place
+  // and wrote it over the new one (§260). Only once the server answers, and quietly: just switched on, the TV has its
+  // network a moment later, and asking at once brought up "Server not reachable".
+  let afresh = 0;
+  async function pageAfresh() {
+    const my = ++afresh, wanted = () => my === afresh && viewState === 'details' && !document.hidden;
+    for (let i = 0; i < 15 && wanted(); i++) {
+      try {
+        const r = await fetch(`${session.serverUrl}/System/Info/Public`, { cache: 'no-store', timeout: 5000, quiet: true });
+        if (r.ok) { if (wanted()) detailsRef?.askPage(); return; }
+      } catch { /* not there yet */ }
+      await new Promise(done => setTimeout(done, 2000));
+    }
   }
 
   // Over everything, opaque — what the profile shows stays hidden. Back does nothing: "Switch user" ends this profile's
@@ -1740,13 +1969,20 @@
   // way out), and what listens on the window goes too: the card menu, the SyncPlay panel, the exit question.
   function lockProfile(why) {
     viewerUnknown = true;
-    if (appPhase !== 'app' || !selectedUser || pinAsk?.lock || !needsPin(selectedUser, true)) return false;
+    if (appPhase !== 'app' || !selectedUser || pinAsk?.lock) return false;
+    // A child's profile itself stays open, but not its settings once opened with the PIN (§260): locked again and left
+    const relocked = settingsUnlocked && parental.hasPin;
+    if (relocked) { settingsUnlocked = false; backToDashboard('settings'); }
+    if (!needsPin(selectedUser, true)) return relocked;
     dlog('[pin] the profile asks for the PIN —', why);
     if (viewState === 'player') returnFromPlayer();
+    // The place a dialog lies over, not its own button: the menu and the question go here, the connection dialog maybe
+    // while the pad is up, and the place was lost after the PIN (§260)
+    const behind = contextReturnEl ?? exitFocus.cancel() ?? detailsRef?.dropTrailer() ?? lostReturn;
     contextItem = null; contextPickerMode = null; contextPickerItem = null;
-    showExitConfirm = false; exitFocus.cancel();
+    showExitConfirm = false;
     if (showSyncPlay) closeSyncPlay();
-    lockReturn = pinAsk ? null : document.activeElement;   // an open pad (the settings') goes, with its own return
+    lockReturn = pinAsk ? null : behind ?? document.activeElement;   // an open pad (the settings') goes, with its own return
     pinFocus.cancel();
     pinAsk = { lock: true, mode: 'check', user: selectedUser, reason: i18n.t.pinWhyStart,
                onDone: unlockProfile, onCancel: () => lockSwitch(false), onForgot: () => lockSwitch(true) };
@@ -1757,14 +1993,21 @@
   }
   function unlockProfile() {
     viewerUnknown = false;
+    noteProfileEntered(selectedUser);
     const el = lockReturn; lockReturn = null;
-    leavePin(() => {
-      if (el?.isConnected && isShown(el)) { el.focus(); return; }
-      // Nothing yet (the start) or gone (the player that was left): Details' play button, else the content
-      const play = viewState === 'details' ? document.querySelector('[data-primary-action]') : null;
-      if (isShown(play)) { play.focus(); return; }
-      focusContent({ why: 'unlocked', heldByOther: (a) => !!a && a !== document.body && isShown(a) });
-    });
+    leavePin(() => focusAgain(el, 'unlocked'));
+  }
+  // Focus back onto `el` once a dialog of the app's own has gone
+  function focusAgain(el, why) {
+    if (el?.isConnected && isShown(el)) { el.focus(); return; }
+    // The skip prompt or the next episode's card went meanwhile: the player's keys come through its container
+    if (viewState === 'player') { document.querySelector('[data-player-layer] [data-focus-trap]')?.focus(); return; }
+    // Nothing yet (the start) or gone (the player that was left): Details' play button, else the content
+    const play = viewState === 'details' ? document.querySelector('[data-primary-action]') : null;
+    if (isShown(play)) { play.focus(); return; }
+    const held = document.activeElement;
+    if (inLostDialog(held)) held.blur();   // still fading out
+    focusContent({ why, heldByOther: (a) => !!a && a !== document.body && isShown(a) });
   }
   // "Switch user" and "Forgot the PIN?": to the profile picker at once, in the same flush — a fade over the profile
   // would show it. "Forgot" opens its password form there (Login may still be loading: bounded retries).
@@ -1785,7 +2028,8 @@
     tick().then(ask);
   }
 
-  // A child's profile's settings: the PIN once per visit, open until Settings is left again (§151).
+  // A child's profile's settings: the PIN once per visit, open until Settings is left again (§151) — a pause leaves
+  // them too (lockProfile).
   let settingsUnlocked = $state(false);
   $effect(() => { if (viewState !== 'settings' && settingsUnlocked) settingsUnlocked = false; });
   function openSettings() {
@@ -1805,10 +2049,13 @@
   function refreshSharedMemberToken(userId, token) {
     const sid = selectedServer?.id;
     if (!sid || !token) return;
-    if (sharedTokens[sid]?.[userId] && sharedTokens[sid][userId] !== token) {
+    const old = sharedTokens[sid]?.[userId];
+    if (old && old !== token) {
       sharedTokens[sid][userId] = token;
       sharedTokens = { ...sharedTokens };
       persistSharedTokens();
+      // Still alive where the two sign-ins had different DeviceIds (Quick Connect has its own, §260)
+      if (!tokenStillKept(sid, old)) revokeToken(session.serverUrl, old);
     }
   }
 
@@ -1844,13 +2091,13 @@
   function handleSwitchUser() {
     // Capture before the teardown clears them. Revoke AFTER session.token is empty, so the
     // connection guard cannot mistake the revocation's own response for our session dying.
-    const _sid = selectedServer?.id, _url = session.serverUrl, _tok = session.token;
+    const _sid = selectedServer?.id, _url = session.serverUrl, _tok = session.token, _in = isLoggedIn;
     isLoggedIn       = false;
     selectedUser     = null;
     session.token      = '';
     disconnectSyncSocket();              // close the SyncPlay socket
     closeSyncPlay(); syncMyGroup = null; syncGroups = []; syncQueue = null; syncCommand = null; _lastSyncQueueItem = null; syncJoined = false; syncMyGroupId = null;   // reset group state
-    remoteCommand = null; dismissRemoteMessage();   // discard admin remote control/message
+    remoteCommand = null; openRun++; dismissRemoteMessage();   // discard admin remote control/message
     // Overlays and watch-together results of the old profile. None of these is tied to the app
     // phase: a context menu or picker stayed open over the profile selection (its trap included,
     // its actions now without a token), and "For you both" showed the old profile's row on the next
@@ -1858,7 +2105,7 @@
     contextItem = null; contextPickerMode = null; contextPickerItem = null;
     showExitConfirm = false; exitFocus.cancel();
     pinAsk = null; pinFocus.cancel(); settingsUnlocked = false;   // a PIN pad open for the settings goes with the profile
-    sharedSuggestions = []; _loadedSugKey = null; sharedSugDoneKey = '';
+    forgetSharedSuggestions();
     _partnersSeq++; partnersPlayedIds = null;   // an in-flight library scan must not publish
     viewState = 'dashboard';
     apiCache.dashboard = null;   // clear cache (property mutation instead of reassignment → shared reference stays)
@@ -1870,14 +2117,20 @@
     libraryMounted = false; searchMounted = false;
     collectionStack = []; personReturnDetails = null; collectionReturnDetails = null; detailsResume = null;
     collectionTrips = []; personTrips = []; playReturnDetails = null;
+    detailsReturnEl = null; collectionReturnEl = null; personReturnEl = null;
     libraryReturnId = null; libraryReturnEl = null; libraryReturnNth = 0;
-    clearCurrentSession();
+    // Back from the profile picker comes through here too, with nobody signed in: a sign-in the start could not check
+    // (server away) stays for the next start — only a sign-out or a rejection ends it (§260).
+    if (_in) clearCurrentSession();
     // Only if nothing keeps it: with "remember me" on, the token stays in savedTokens for the
     // quick switch and must remain valid. Without it, this was the last reference — and leaving it
     // alive would strand a working key on the server for good.
     if (!tokenStillKept(_sid, _tok)) revokeToken(_url, _tok);
     // Back to the user screen, server stays connected
     appPhase = 'users';
+    // The list on screen may be days old (§260): asked again behind it. Not on the way out to the servers
+    // (handleLogout), and an empty one Login asks for itself.
+    tick().then(() => { if (appPhase === 'users' && users.length) fetchUsers(); });
   }
 
   /** Fully sign out + disconnect from the server */
@@ -1903,6 +2156,12 @@
   // After Retry on a failed view (ViewBoundary, §155): its button is gone, so into the content again — unless the
   // view, built anew, has taken focus itself (Details' play button, the Library's first card).
   const refocusView = () => focusContent({ why: 'view retry', heldByOther: (a) => !!a && a !== document.body });
+  // … after a dialog: the button of the closing one still holds focus, which refocusView() would stand down for
+  function refocusAfterDialog() {
+    const held = document.activeElement;
+    if (held?.closest('[role="dialog"]')) held.blur();
+    refocusView();
+  }
 
   function backToDashboard(from) {
     viewState = 'dashboard';
@@ -1918,6 +2177,12 @@
     if (initializing) return;    // splash: nothing on screen to go back from yet
     // Confirmation dialog open → Back cancels it (instead of closing) — in every phase that asks
     if (showExitConfirm) { closeExitConfirm(); e.preventDefault(); return; }
+    // The connection dialog is no step of its own: a dialog it lies over gets the key as it did before (§260)
+    if (lostReturn?.isConnected && lostReturn !== e.target && lostReturn.closest('[data-focus-trap]')) {
+      e.preventDefault();
+      lostReturn.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, keyCode: e.keyCode, bubbles: true, cancelable: true }));
+      return;
+    }
     if (appPhase === 'servers') {
       // The first screen: Back closes what is open there (the add-server panel, a connect error),
       // otherwise asks before leaving like the dashboard does. It used to do nothing at all — with
@@ -1961,7 +2226,7 @@
     const media = mediaKey(e);
     if (media !== 'play' && media !== 'playpause') return;
     if (initializing || appPhase !== 'app' || viewState === 'player' || pinAsk || contextItem || showSyncPlay || showExitConfirm) return;
-    if (document.querySelector('[data-focus-trap]')) return;
+    if (document.querySelector('[data-focus-trap]:not([data-away] *)')) return;   // a kept page's dialog is not on screen (§260)
     e.preventDefault();
     const card = document.activeElement?.closest?.('[data-focus-group="main"] [data-item-id]');
     if (!card) {
@@ -1971,7 +2236,7 @@
     }
     if (playKeyBusy || e.repeat) return;
     playKeyBusy = true;
-    const id = card.dataset.itemId, user = activeUserId;
+    const id = card.dataset.opens || card.dataset.itemId, user = activeUserId;
     try {
       const text = await titleText(id, user);
       const item = text ? JSON.parse(text) : null;
@@ -1995,23 +2260,15 @@
 
   // The Player sends { episode, resetStreak }. resetStreak=true → the user was awake (manual/interaction),
   // counter to 0; otherwise increment (for the "still watching?" sleep protection).
-  // Next/previous title. An episode of the SAME series goes on the way the first one started: tracks
-  // chosen in Details are handed on as before (activeAudioIndex is the START choice — the Player's
-  // own switches reach the next episode through the per-series memory), and a picked start picks
-  // again by the rule. Anything else — the next film of a play-all queue — is picked afresh: its
-  // stream indexes mean something else entirely, so carrying "track 2" over would pick at random.
-  function carryOrPickTracks(nextItem) {
-    const sameSeries = !!nextItem?.SeriesId && nextItem.SeriesId === currentDetailItem?.SeriesId;
-    if (sameSeries) return;
-    activePickTracks = true; activeAudioIndex = -1; activeSubtitleIndex = -1;
-  }
-
+  // Next/previous title: its tracks are picked afresh by the rule, never carried over by number — in the next file, an
+  // episode of the same series included, "track 3" can be another language (§260). What was picked by hand, here or on
+  // the title page, reaches the next episode through the per-series memory.
   function handleNextEpisode(detail) {
     const episodeItem = detail?.episode;
     if (!episodeItem) return;
     autoPlayStreak = detail?.resetStreak ? 0 : autoPlayStreak + 1;
     activeMediaSourceId = null;   // new episode → its own default version, not the previous one's
-    carryOrPickTracks(episodeItem);
+    activePickTracks = true; activeAudioIndex = -1; activeSubtitleIndex = -1;
     currentDetailItem = episodeItem;
     playerRun++;
     syncQueueIndex(episodeItem, +1);
@@ -2022,7 +2279,7 @@
     if (!episodeItem) return;
     autoPlayStreak = 0;   // going back is a deliberate action → reset the counter
     activeMediaSourceId = null;
-    carryOrPickTracks(episodeItem);
+    activePickTracks = true; activeAudioIndex = -1; activeSubtitleIndex = -1;
     currentDetailItem = episodeItem;
     playerRun++;
     syncQueueIndex(episodeItem, -1);
@@ -2056,6 +2313,9 @@
   const TRIPS_MAX = 20;
   const isSubView = (v) => v === 'details' || v === 'collection' || v === 'person';
   function beginChainIfRoot() { if (!isSubView(viewState)) { collectionTrips = []; personTrips = []; } }
+  // The way back holds a card's ELEMENT only where Back focuses that very one: on the home screen. Elsewhere its id does,
+  // and one card kept its whole old page in memory with it, a page more with every step film → actor → film (§260).
+  const homeCard = (el) => viewState === 'dashboard' ? el : null;
   function pushTrip(stack, slots) { stack.push(slots); if (stack.length > TRIPS_MAX) stack.shift(); }
   function restoreCollectionTrip() {
     const t = collectionTrips.pop();
@@ -2115,9 +2375,10 @@
       newListView('collection');
     }
     collectionReturnId  = boxSet?.Id ?? null;
-    collectionReturnEl  = document.activeElement;
-    collectionReturnNth = cardOrdinal(collectionReturnEl, collectionReturnId);
-    collectionReturnScroll = scrollTopOf(collectionReturnEl);
+    const el = document.activeElement;
+    collectionReturnEl  = homeCard(el);
+    collectionReturnNth = cardOrdinal(el, collectionReturnId);
+    collectionReturnScroll = scrollTopOf(el);
     pendingCardFocusId  = null;
     currentCollection    = boxSet;
     viewState            = 'collection';
@@ -2147,13 +2408,13 @@
     collectionReturnDetails = null;
     // Same split as returnFromDetails: Library restores itself, the self-focusing views (Details
     // among them, back onto the "Included in" card) take the id, and the dashboard is focused directly.
-    if (LIST_VIEWS.includes(collectionReturnView)) backOnto(collectionReturnView, id, sc);
+    if (LIST_VIEWS.includes(collectionReturnView)) backOnto(collectionReturnView, id, sc, nth);
     else viewState = collectionReturnView;
     if (collectionReturnView === 'search') searchRef?.restoreView();
     else if (collectionReturnView === 'library') {
       libraryRef?.restoreView();
       // The collection's heart (§179), as returnFromDetails does for a title's: out of a favourites-filtered grid
-      if (currentCollection && libraryRef && !libraryRef.matchesStatusFilters(currentCollection)) libraryRef.removeItem(currentCollection.Id);
+      if (currentCollection && libraryRef && !markOut() && !libraryRef.matchesStatusFilters(currentCollection)) libraryRef.removeItem(currentCollection.Id);
     }
     else if (collectionReturnView === 'details') { pendingCardFocusId = id; pendingCardScrollTop = sc; }
     else if (collectionReturnView === 'dashboard') focusCardAgain(id, el, '(back from collection)', nth);
@@ -2167,24 +2428,27 @@
     handlePlaylistItemsChanged(id);            // watchlist edited in the playlist view → re-sync
     libraryRef?.updateChildCount(id, count);
   }
-  function onCollectionRenamed(id, name) { libraryRef?.renamePlaylist(id, name); refreshLibraries(); }
-  async function onCollectionDeleted(id) {
+  // noteListAdd: with another library open by the time the server answered, "Playlists" showed it as before (§260)
+  function onCollectionRenamed(id, name) { libraryRef?.renamePlaylist(id, name); noteListAdd('playlists'); refreshLibraries(); }
+  function onCollectionDeleted(id) {
     handlePlaylistDeleted(id);    // if it was the watchlist: clear its in-memory state
+    noteListAdd('playlists');
+    const onTile = viewState === 'library' && document.activeElement?.dataset.itemId === id;
     libraryRef?.removeItem(id);   // immediately out of the grid
-    await refreshLibraries();   // reload sidebar/menu (playlist disappears)
-    // If it was the last playlist, Jellyfin removes the whole "Playlists" library.
-    const playlistsLibGone = !navLibraries.some(l => l.CollectionType === 'playlists');
-    if (playlistsLibGone) {
-      // The dashboard keeps its library list cached — otherwise the "Playlists" folder would stay
-      // in the "My Media" area. Discard the cache: the home screen, kept under this view, builds itself anew when it is
-      // shown again (§227) — not now, hidden, in the middle of this one.
-      apiCache.dashboard = null;
-    }
-    if (collectionStack.length) { popCollectionLevel(false); }   // its card is gone → first one
-    else if (collectionReturnView === 'library' && playlistsLibGone) {
+    if (onTile) libraryRef.restoreView();   // Back was quicker and put the focus on its tile: the card at its place takes it (§260)
+    // Reload sidebar/menu and the home screen's "My media" (playlist disappears) — behind the way back (§260): nothing was
+    // focused until it had its answer.
+    refreshLibraries().then(() => {
+      // If it was the last playlist, Jellyfin removes the whole "Playlists" library.
+      if (navLibraries.some(l => l.CollectionType === 'playlists')) return;
+      if (viewState === 'dashboard') { refocusView(); return; }   // Back was quicker: its tile may have held focus
+      if (viewState !== 'library' || currentLibrary?.CollectionType !== 'playlists') return;
       currentLibrary = null; viewState = 'dashboard';
       focusContent({ why: 'playlist deleted, playlists library gone', heldByOther: heldOutsideSidebar });
-    }
+    });
+    // Left while the server was at it, or another list opened: the user stays where they are (§260)
+    if (viewState !== 'collection' || currentCollection?.Id !== id) return;
+    if (collectionStack.length) { popCollectionLevel(false); }   // its card is gone → first one
     else {
       // Back onto the title page it was opened from — but its card is gone, so onto the page itself.
       if (collectionReturnView === 'details' && collectionReturnDetails) {
@@ -2198,19 +2462,27 @@
       // The two views that restore nothing of their own on this way back — focus was left on
       // nothing and the next key opened the sidebar. The card is gone: the Library takes the one
       // that moved into its place (restoreView keeps the position), the dashboard its first card.
-      if (viewState === 'library') libraryRef?.restoreView();
+      // The last playlist leaves the library without a card: its buttons then, until the answer above goes home.
+      if (viewState === 'library') libraryRef?.restoreView().then(() => { if (document.activeElement === document.body) focusMain(); });
       else if (viewState === 'dashboard') focusCardAgain(id, null, '(playlist deleted)');
     }
   }
 
   // After creating a playlist/collection a new library view may appear server-side
-  // (e.g. "Playlists") – update the sidebar/menu immediately instead of only on restart.
-  async function refreshLibraries() {
+  // (e.g. "Playlists") – update the sidebar/menu and the home screen immediately instead of only on restart.
+  // made: 'collection' or 'playlist', when one was (AddToPicker).
+  async function refreshLibraries(made) {
+    const token = session.token;   // a late answer is not for the profile switched to meanwhile (§260)
     try {
       const res = await fetch(`${session.serverUrl}/UserViews?UserId=${selectedUser.Id}`, { headers: authHeaders() });
-      if (res.ok) navLibraries = (await res.json()).Items || [];
+      const libs = res.ok ? (await res.json()).Items || [] : null;
+      if (!libs || session.token !== token) return;
+      navLibraries = libs;
+      dashboardRef?.takeLibraries(navLibraries, made);
     } catch { }
   }
+  // The first bookmark makes a playlist too, the watchlist (§260)
+  $effect(() => { if (watchlist.made) untrack(() => refreshLibraries('playlist')); });
 
   // Opens a person's filmography (from search, the cast in Details, or favorites).
   // Only sets the return view + seed person; Person.svelte loads person details + filmography itself.
@@ -2229,10 +2501,11 @@
     // `resume` is the page as it stood: the entry alone brought back the title the chain STARTED
     // at, so A → Similar → B → actor → Back landed on A with the chain gone (§37).
     personReturnDetails = viewState === 'details' ? detailsWay() : null;
-    personReturnId     = document.activeElement?.getAttribute?.('data-item-id') ?? null;
-    personReturnEl     = document.activeElement;
-    personReturnNth    = cardOrdinal(personReturnEl, personReturnId);
-    personReturnScroll = scrollTopOf(personReturnEl);
+    const el = document.activeElement;
+    personReturnId     = el?.getAttribute?.('data-item-id') ?? null;
+    personReturnEl     = homeCard(el);
+    personReturnNth    = cardOrdinal(el, personReturnId);
+    personReturnScroll = scrollTopOf(el);
     pendingCardFocusId = null;
     keepUnder();
     newListView('person');
@@ -2248,7 +2521,7 @@
     // currentDetailItem, and detailsOrigin is what its own Back will read next.
     if (personReturnView === 'details' && personReturnDetails) restoreDetailsFrom(personReturnDetails);
     personReturnDetails = null;
-    if (LIST_VIEWS.includes(personReturnView)) backOnto(personReturnView, id, sc);
+    if (LIST_VIEWS.includes(personReturnView)) backOnto(personReturnView, id, sc, nth);
     else viewState = personReturnView;
     if (personReturnView === 'search') searchRef?.restoreView();
     else if (personReturnView === 'library') libraryRef?.restoreView();
@@ -2269,14 +2542,21 @@
   // no button at all. Choosing Settings from the menu therefore never got focus, not even on the
   // second open, because import() always resolves asynchronously.
   function focusMain() {
-    focusContent({ why: 'sidebar \u2192 content', heldByOther: heldOutsideSidebar });
+    focusContent({ why: 'sidebar \u2192 content', heldByOther: heldOutsideSidebar, patient: true,
+      // Nothing to focus there, and nothing focused at all — Back onto favourites that are empty by now (§260): the menu
+      onGiveUp: () => { if (document.activeElement === document.body) document.querySelector('[data-focus-group="sidebar"] [data-group-current]')?.focus(); } });
   }
 
   // Reloads the user object (e.g. after a profile-picture upload) → the avatar updates everywhere.
+  // The profile picker reads its own list: it kept the old picture, from the cache, for as long as the app ran (§260).
   async function refreshSelectedUser() {
+    const token = session.token;   // as above
     try {
       const res = await fetch(`${session.serverUrl}/Users/${selectedUser.Id}`, { headers: authHeaders() });
-      if (res.ok) selectedUser = await res.json();
+      const user = res.ok ? await res.json() : null;
+      if (!user || session.token !== token) return;
+      selectedUser = user;
+      users = users.map(u => u.Id === user.Id ? { ...u, PrimaryImageTag: user.PrimaryImageTag } : u);
     } catch { /* ignore */ }
   }
 
@@ -2291,6 +2571,7 @@
     libraryReturnId  = from?.getAttribute?.('data-item-id') ?? null;
     libraryReturnEl  = libraryReturnId ? from : null;
     libraryReturnNth = cardOrdinal(libraryReturnEl, libraryReturnId);
+    if (libraryOld) { libraryOld = false; libraryReloadKey++; }
     libraryMounted = true;                  // from now on Library stays mounted (scroll/items survive Details)
     libraryFocusFirst = focusFirstCard;     // Library focuses the first card itself after loading
     currentLibrary = { Id: lib.Id, Name: lib.Name, CollectionType: lib.CollectionType };
@@ -2310,9 +2591,10 @@
     else {
       detailsOrigin   = viewState;
       detailsReturnId  = item?.Id ?? null;
-      detailsReturnEl  = document.activeElement;
-      detailsReturnNth = cardOrdinal(detailsReturnEl, detailsReturnId);
-      detailsReturnScroll = scrollTopOf(detailsReturnEl);
+      const el = document.activeElement;
+      detailsReturnEl  = homeCard(el);
+      detailsReturnNth = cardOrdinal(el, detailsReturnId);
+      detailsReturnScroll = scrollTopOf(el);
     }
     keepUnder();
     currentDetailItem = item;
@@ -2375,7 +2657,7 @@
       // isShown as well: an element of a hidden view can still be reported as the active element
       // until style is recomputed, and standing down for a card that cannot be focused would leave
       // the page with no focus at all.
-      if (active && active !== document.body && isShown(active)) {
+      if (active && active !== document.body && isShown(active) && !inLostDialog(active)) {
         // Stood down — something else restored focus first. Logged with the reason, because that is
         // how we tell a needed call from a redundant one: every view but the dashboard owns this.
         dlog('[focus] card restore', why, '· stood down, already on',
@@ -2383,7 +2665,7 @@
         return;
       }
       if (el && document.contains(el) && isShown(el) && typeof el.focus === 'function') {
-        el.focus(); dlog('[focus] card restore', why, '· live element'); return;
+        focusInPlace(el); dlog('[focus] card restore', why, '· live element'); return;
       }
       // The card left a grid that is still on screen (§169): taken out of what that grid lists, not reloaded — so the
       // card now at its place, at once. Waiting for it to come back only ended on the page's first card, 0.6 s later
@@ -2392,7 +2674,7 @@
         const own = spot.grid.isConnected, grid = own ? spot.grid : spot.beside;
         const cards = grid?.isConnected && isShown(grid) ? [...grid.querySelectorAll(':scope > [data-item-id]')] : [];
         const next = cards[own ? Math.min(spot.index, cards.length - 1) : 0];
-        if (next) { next.focus(); dlog('[focus] card restore', why, own ? '· the card now at its place' : '· the next row'); return; }
+        if (next) { focusInPlace(next); dlog('[focus] card restore', why, own ? '· the card now at its place' : '· the next row'); return; }
       }
       const matches = id ? [...document.querySelectorAll(`[data-item-id="${id}"]`)].filter(isShown) : [];
       if (matches.length > nth) {
@@ -2402,17 +2684,32 @@
       }
       // Fewer occurrences than remembered: either rows are still coming in, or the one it sat in is
       // gone (row switched off, watchlist changed). Wait the window out before settling for another.
-      // wait up to ~600 ms for the reload — up to 3 s for a home screen that loads afresh
-      if (++tries < 12 || (tries < 60 && document.querySelector('[data-focus-group="main"] [aria-busy="true"]'))) { setTimeout(attempt, 50); return; }
+      // wait up to ~600 ms for the reload — for a home screen that loads afresh as long as focusContent() does (§260)
+      if (++tries < 12 || (tries < 600 && document.querySelector('[data-focus-group="main"] [aria-busy="true"]'))) { setTimeout(attempt, 50); return; }
       if (matches.length) {
         matches[0].focus();
         dlog('[focus] card restore', why, '· occurrence', nth, 'gone, took the first of', matches.length);
         return;
       }
       dlog('[focus] card restore', why, '· fell back to the first card');
-      [...document.querySelectorAll('[data-item-id]')].find(isShown)?.focus();
+      const first = [...document.querySelectorAll('[data-item-id]')].find(isShown);
+      // No card at all (§260): a chip, Back, the Retry of a home screen that could not be loaded, else the menu — never nothing
+      if (first) first.focus(); else focusMain();
     };
     tick().then(attempt);
+  }
+
+  // Whole on screen already, a card is focused without scrolling: scrolled there with the wheel, it can stand nearer to
+  // the edge than the scroll padding lets a focus go, and the page came back shifted (§260, as cardsteps' land()).
+  function focusInPlace(card) {
+    const at = card.getBoundingClientRect();
+    let whole = true;
+    for (let n = card.parentElement; n && whole; n = n.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(n).overflow)) continue;
+      const box = n.getBoundingClientRect();
+      whole = at.top >= box.top && at.bottom <= box.bottom && at.left >= box.left && at.right <= box.right;
+    }
+    card.focus({ preventScroll: whole });
   }
 
   // After closing both the context menu AND the picker, put focus back on the card.
@@ -2423,6 +2720,7 @@
     // button of the closing dialog still holds focus then, which it would take for "already restored" — let go first.
     const held = document.activeElement;
     if (held?.closest('[role="dialog"]')) held.blur();
+    untrack(() => { if (viewState === 'library') libraryRef?.dropStrays(); });   // a mark made in the menu: its card goes now
     focusCardAgain(id, el, '(context menu)', nth, spot);
   }
   $effect(() => { if (!contextItem && !contextPickerMode && (contextReturnId || contextReturnEl)) restoreContextFocus(); });
@@ -2431,11 +2729,10 @@
     // The ContextMenu already mutated item.UserData in place → deep reactivity updates
     // badges/progress immediately, without a full reload (no reshuffle, no focus loss).
     // Library: if the changed item no longer matches the active status filter, it's removed
-    // from the list specifically (the server-loaded list stays untouched otherwise → no mismatch risk).
+    // from the list specifically (the server-loaded list stays untouched otherwise → no mismatch risk) — as the menu
+    // closes (restoreContextFocus), or a mark taken back in the same menu left the title missing (§260).
     // Dashboard/collection need no action (no membership-relevant status filter).
-    if (viewState === 'library' && contextItem && libraryRef && !libraryRef.matchesStatusFilters(contextItem)) {
-      libraryRef.removeItem(contextItem.Id);
-    }
+    if (viewState === 'library' && changed) libraryRef?.cardMarked(changed.Id);
     // A card of a title page (§238): the page follows — its own title's marks, the next episode Play names, the
     // earlier episodes "mark earlier" took
     if (viewState === 'details' && changed) detailsRef?.cardChanged?.(changed, marked);
@@ -2457,18 +2754,21 @@
     if (viewState !== from || activeUserId !== user || !wanted()) return true;   // moved on while it resolved
     if (!target) return false;
     starting();
-    if (from !== 'details') {
-      beginChainIfRoot();
-      detailsOrigin       = from;
-      detailsReturnId     = item.Id;
-      detailsReturnEl     = el;
-      detailsReturnNth    = nth;
-      detailsReturnScroll = scrollTopOf(el);
-      if (from === 'library') libraryRef?.rememberSpot(item, el);
-      if (from === 'search')  searchRef?.rememberSpot(item);    // Search restores itself, as from Details (§174)
-    }
+    if (from !== 'details') wayBackToCard(item, el, nth);
     startPlayback({ item: target, audioIndex: -1, subtitleIndex: -1, card: el });
     return true;
+  }
+  // Playback that starts from a card (its title, or null) without the title page in between: the way back is set up like
+  // a trip into Details from it.
+  function wayBackToCard(item, el, nth) {
+    beginChainIfRoot();
+    detailsOrigin       = viewState;
+    detailsReturnId     = item?.Id ?? null;
+    detailsReturnEl     = homeCard(el);
+    detailsReturnNth    = nth;
+    detailsReturnScroll = scrollTopOf(el);
+    if (viewState === 'library') libraryRef?.rememberSpot(item, el);
+    if (viewState === 'search')  searchRef?.rememberSpot(item);    // Search restores itself, as from Details (§174)
   }
   // The card menu's Play and "Play all" keep the menu up while they look up what to play (§177) — a series' next
   // episode, a playlist's queue. It closed at once: focus was nowhere meanwhile (a key press opened the sidebar), and
@@ -2501,9 +2801,10 @@
     contextItem = null;
     if (viewState === 'library') libraryRef?.rememberSpot(card, el);
     if (viewState === 'search')  searchRef?.rememberSpot(card);
+    const home = homeCard(el);
     showItemDetails(item);   // a playlist or collection opens as one instead — same correction there
-    if (el && viewState === 'details')    { detailsReturnEl = el; detailsReturnNth = nth; detailsReturnScroll = scrollTopOf(el); }
-    if (el && viewState === 'collection') { collectionReturnEl = el; collectionReturnNth = nth; collectionReturnScroll = scrollTopOf(el); }
+    if (el && viewState === 'details')    { detailsReturnEl = home; detailsReturnNth = nth; detailsReturnScroll = scrollTopOf(el); }
+    if (el && viewState === 'collection') { collectionReturnEl = home; collectionReturnNth = nth; collectionReturnScroll = scrollTopOf(el); }
   }
   // "Go to the show" on an episode's or a season's card (§179): the series' page, the way back still the CARD — its id,
   // not the series': on the home screen the series can stand in another row too, and Back landed there. The title page
@@ -2536,17 +2837,26 @@
     if (viewState !== from || activeUserId !== user || !wanted()) return true;
     if (!queue) return false;
     if (!queue.length) return 'empty';
+    const el = contextReturnEl, nth = contextReturnNth;   // the playlist's card is the way back, as in playFromCard
     contextStarting();
-    detailsOrigin = from;
+    if (from !== 'details') wayBackToCard(item, el, nth);
     playQueue = { items: queue, index: 0 };
-    startPlayback({ item: queue[0], audioIndex: -1, subtitleIndex: -1 });
+    startPlayback({ item: queue[0], audioIndex: -1, subtitleIndex: -1, card: el });
     return true;
+  }
+
+  // "Play all" and Shuffle on a collection's or playlist's page: the way back is the page, not a card — the slots still
+  // held an earlier trip's, and Back put the list to that one's scroll offset (§260)
+  function fromListButton() {
+    detailsOrigin = 'collection';
+    detailsReturnId = null; detailsReturnEl = null; detailsReturnNth = 0; detailsReturnScroll = 0;
   }
 
   // "Play all" (collection/playlist): an ordered playback queue. Lives only while the
   // Player is open — it's cleared on leaving so later normal playbacks
   // don't accidentally advance.
   let playQueue = $state(null);   // { items: [...], index }
+  holdsTitles(() => playQueue ? [playQueue.items] : []);   // where a title was left: "previous" goes on there (marks.js, §260)
   let queueNext = $derived(playQueue && playQueue.index < playQueue.items.length - 1 ? playQueue.items[playQueue.index + 1] : null);
   let queuePrev = $derived(playQueue && playQueue.index > 0 ? playQueue.items[playQueue.index - 1] : null);
   $effect(() => { if (viewState !== 'player' && playQueue) playQueue = null; });
@@ -2565,11 +2875,18 @@
   // hold one twice) still remounts it: keyed on the id alone nothing changed, and the Player stayed
   // in its handing-off state with every key but Back dead.
   let playerRun = $state(0);
+  const nothingOver = () => !showExitConfirm && !contextItem && !contextPickerMode && !showSyncPlay && !pinAsk;
   function startPlayback(p) {
     // Already playing: a second press of a series' Play (its Next Up request was still running) came
     // here again — and on the way through set playReturnDetails to null, since the view was no longer
     // the title page. Back from the player then lost the page it was started from.
     if (viewState === 'player') return;
+    // A series' next episode still being looked up when the profile was switched: the answer came on the profile picker,
+    // and the next profile opened straight into the player with it (§260). The same for a title page's or a playlist's
+    // Play while a card menu was opened over the page: the film ran under the menu, which kept the keys.
+    if (appPhase !== 'app' || !nothingOver()) return;
+    // The group's Stop from before this press is not meant for it (§260); one that comes while a title of its own loads is
+    if (!p.outside && syncCommand?.Command === 'Stop') syncCommand.over = true;
     // Starting playback by hand is a deliberate action → the "still watching?" counter starts over.
     // Without this a stale streak from an earlier series session would carry into the new one and
     // could trigger the prompt far too early. Auto-advance never comes through here (it goes via
@@ -2586,7 +2903,8 @@
     activeAudioIndex    = p.audioIndex    ?? -1;
     activeSubtitleIndex = p.subtitleIndex ?? -1;
     activeMediaSourceId = p.mediaSourceId ?? null;
-    activePickTracks    = !p.tracksChosen;   // only Details' play button hands over chosen tracks
+    // only Details' play button hands over chosen tracks; 'card' (playFromCard): the position is the card's, maybe an old one (§260)
+    activePickTracks    = p.tracksChosen ? false : 'card' in p ? 'card' : true;
     // Every start is a new run: Back then OK within the player's 150 ms fade-out reversed the fade, and the
     // same {#key} (same title) kept the OLD Player — still playing, focus on <body>, deaf to every key but
     // Back (its keys come through its own container). A new key mounts a fresh one (§244).
@@ -2602,12 +2920,12 @@
   // Except when an EPISODE page simply played on through its series (6 → 7 → Back): the last episode
   // replaces the first one rather than stacking on it — Back from 7 goes where 6 would have gone,
   // not back to 6 (Ferris, 2026-09-25). A series page stays a step: that is where you started.
-  // Safe to reassign currentDetailItem here although the Player's own teardown still reads `item`
-  // for its Stopped report: inside a teardown Svelte returns a signal's value from BEFORE this flush
-  // (old_values in runtime.js) — the same thing the next-episode handoff has always relied on.
+  // currentDetailItem is reassigned here while the Player still fades: leaving() keeps the title it reports (§260). Only a
+  // teardown in this very flush — the next-episode handoff — still reads the old one (old_values in Svelte's runtime.js).
   let playReturnDetails = null;
-  let playerRef = $state();   // bind:this → leaving()
+  let playerRef = $state();   // bind:this → leftAt(), leaving()
   function returnFromPlayer() {
+    const left = playerRef?.leftAt?.();
     playerRef?.leaving?.();
     // The player fades out (150 ms) and still holds focus meanwhile: the title page's restoreSpot() takes that for "focus
     // moved on" and stands down — nothing focused, the next key opened the sidebar (§249). Let go first, as
@@ -2632,19 +2950,25 @@
       } else if (focusId) { pendingCardFocusId = focusId; pendingCardScrollTop = scrollTop; }   // the page's own title, from its card
     }
     if (detailsResume) detailsResume.played = true;   // its marks are asked again once the player has reported (onStopped)
+    if (left) detailsResume = { ...detailsResume, left };   // until then: where it was left (§260) — alone where no page is handed back
     dlog('[player] → details', { played: played?.Id, startedOn: d?.resume?.id ?? '(no page)',
          shows: detailsResume?.id ?? currentDetailItem?.Id, backSteps: detailsResume?.stack?.length ?? 0 });
     viewState = 'details';
-    resumeStale = true;
+    resumeStale++;
   }
 
+  // A mark still on its way takes nothing out of a filtered library yet (§260): refused, the title was gone all the same.
+  // Taken, its card goes with the answer (Library's holdsTitles).
+  const markOut = () => markedSince(marksAt());
   function returnFromDetails() {
     const backId = detailsReturnId, backEl = detailsReturnEl, backNth = detailsReturnNth;
     const backScroll = detailsReturnScroll;
     detailsReturnId = null; detailsReturnEl = null; detailsReturnNth = 0; detailsReturnScroll = 0;
     // Favourites, Collection and Person: kept under the title page (§256) or built anew from their page memory, they land
     // on the card themselves — and ask the server again behind it, so a favourite taken out in Details is gone there.
-    if (LIST_VIEWS.includes(detailsOrigin)) { backOnto(detailsOrigin, backId, backScroll); return; }
+    if (LIST_VIEWS.includes(detailsOrigin)) { backOnto(detailsOrigin, backId, backScroll, backNth); return; }
+    // A child's settings, open with the PIN as the title was started from outside: left since, so locked again (§260)
+    if (detailsOrigin === 'settings' && parental.hasPin && isKidProfile(selectedUser)) { backToDashboard('settings'); return; }
     viewState = detailsOrigin;
     if (detailsOrigin === 'library') {
       libraryRef?.restoreView();
@@ -2653,7 +2977,7 @@
       // (e.g. favorites filter on + favorite removed in Details), it's removed specifically from
       // the loaded list — instead of a full reload, so scroll position and focus are preserved.
       // Only when the page was the card's own title — "go to the show" (§179) opened another one.
-      if (currentDetailItem && (!backId || currentDetailItem.Id === backId) && libraryRef
+      if (currentDetailItem && (!backId || currentDetailItem.Id === backId) && libraryRef && !markOut()
           && !libraryRef.matchesStatusFilters(currentDetailItem)) {
         libraryRef.removeItem(currentDetailItem.Id);
       }
@@ -2664,6 +2988,7 @@
     // The dashboard is kept under Details (§227) and puts back main's offset as it was left before this runs, so the
     // card is on screen where it was; on a home screen built anew the browser scrolls the focused card into view.
     if (detailsOrigin === 'search') searchRef?.restoreView();
+    else if (detailsOrigin === 'settings') focusMain();   // a title started from outside while they were open (playFromOutside)
     else if (detailsOrigin === 'dashboard') {
       const spot = homeSpot?.el === backEl ? homeSpot.spot : null;   // its row and place as the home screen was left (§229)
       homeSpot = null;
@@ -2675,8 +3000,8 @@
 
 <svelte:window
   onkeydown={resetActivity}
-  onmousemove={pointerActivity}
   onpointermove={pointerActivity}
+  onwheel={pointerActivity}
   onclick={resetActivity}
 />
 
@@ -2811,55 +3136,6 @@
     </div>
   {/if}
 
-  {#if session.connectionLost && !initializing}
-    <!-- Server not reachable (§220): a dialog like the others, no longer a red strip across the top. It goes by itself
-         once the server answers (asked every 5 s, manageReconnect) and says so; Back is App's, as before. -->
-    <Dialog z="z-[500]">
-      <div class="{DIALOG.panel} p-8 w-full max-w-xl mx-6 flex flex-col gap-7">
-        <div class="flex items-start gap-5">
-          <svg class="w-12 h-12 shrink-0 text-red-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728m-3.536-3.536a4 4 0 010-5.656M12 12h.01M5.636 5.636a9 9 0 000 12.728M3 3l18 18"/></svg>
-          <div class="min-w-0">
-            <h2 class={DIALOG.title}>{i18n.t.connectionLostMsg}</h2>
-            {#if selectedServer?.name}<p class="text-lg text-gray-400 mt-1 truncate">{selectedServer.name}</p>{/if}
-            <p class="text-lg text-gray-300 mt-3">{i18n.t.connectionRetrying}</p>
-          </div>
-        </div>
-        <div class="flex gap-3">
-          <button onclick={retryNow} bind:this={retryBtnEl}
-            class="{DIALOG.primary} flex-1 text-lg py-3.5 {retrying ? 'opacity-60' : ''}">
-            {i18n.t.retry}
-          </button>
-          <button onclick={() => { bannerFocus.cancel(); session.connectionLost = false; handleLogout(); }}
-            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
-            {i18n.t.switchServer}
-          </button>
-        </div>
-      </div>
-    </Dialog>
-  {/if}
-
-  <!-- Exit-app confirmation (Back at the dashboard) -->
-  {#if showExitConfirm}
-    <Dialog z="z-[600]" onBackdrop={closeExitConfirm}>
-      <div class="{DIALOG.panel} p-8 w-full max-w-lg mx-6 flex flex-col gap-7">
-        <div>
-          <h2 class={DIALOG.title}>{i18n.t.exitTitle}</h2>
-          <p class="text-gray-400 text-lg mt-2">{i18n.t.exitMessage}</p>
-        </div>
-        <div class="flex gap-3">
-          <button onclick={closeExitConfirm} {@attach focusOnMount()}
-            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
-            {i18n.t.cancel}
-          </button>
-          <button onclick={exitApp}
-            class="flex-1 bg-red-600 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-red-500">
-            {i18n.t.exitConfirm}
-          </button>
-        </div>
-      </div>
-    </Dialog>
-  {/if}
-
   <!-- ============================================================
        PHASE: LOGIN — server selection + profile selection.
        Lazy-loaded, and only once the start has decided (!initializing, §184): appPhase starts as 'servers', so behind
@@ -2879,9 +3155,13 @@
         {savedServers}
         clientAuthHeader={CLIENT_AUTH_HEADER}
         {authHeaderFor}
-        getStoredToken={(sid, uid) => savedTokens[sid]?.[uid]}
+        getStoredToken={(sid, uid) => {
+          // …or the sign-in the start could not check, the server being away (§260)
+          const kept = loadCurrentSession();
+          return savedTokens[sid]?.[uid] ?? (kept.serverId === sid && kept.userId === uid ? kept.token : undefined);
+        }}
         onValidateToken={(t) => validateToken(t)}
-        onServerConnected={(s) => { selectedServer = s; }}
+        onServerConnected={(s) => { selectedServer = s; users = []; }}
         onFetchUsers={fetchUsers}
         onSaveServer={(s) => { savedServers = [...savedServers, s]; persistSavedServers(); }}
         onRemoveServer={removeServer}
@@ -2894,6 +3174,7 @@
           // Only refresh if the user has enabled saving (entry exists)
           if (savedTokens[sid]?.[uid]) { savedTokens[sid][uid] = token; persistSavedTokens(); }
         }}
+        onSignInLeft={(srv, token) => { if (!tokenStillKept(srv?.id, token)) revokeToken(srv?.url, token); }}
         onSwitchServer={handleLogout}
         pinAsks={(u) => needsPin(u, viewerUnknown)}
         onDone={enterProfile}
@@ -2921,7 +3202,12 @@
           // Search from the menu is always a FRESH search — mount it on first use, then clear it.
           if (target === 'search') { searchMounted = true; viewState = target; tick().then(() => searchRef?.reset()); return; }
           if (target === 'settings') { openSettings(); return; }
-          if (target === 'favorites' && viewState !== 'favorites') { under = null; newListView('favorites'); }   // a fresh one, never the kept one
+          // A fresh one, never the kept one — nor the one on screen: it takes the focus only where it loads. One still
+          // loading does that by itself; anew for every repeat of a held OK, it asked the server each time (§260)
+          if (target === 'favorites') {
+            if (viewState === target && favoritesRef?.busy()) return;
+            under = null; newListView('favorites');
+          }
           viewState = target;
           if (target !== 'favorites') focusMain();
         }}
@@ -2946,19 +3232,19 @@
         {#key dashboardReloadKey}
           <div class={{ hidden: viewState !== 'dashboard' }}>
           <ViewBoundary name="dashboard" onRetry={reloadHome} onRetried={refocusView} shown={viewState === 'dashboard'}>
-          <Dashboard
+          <Dashboard bind:this={dashboardRef}
             shown={viewState === 'dashboard'} keptTop={() => homeTop} onStale={reloadHome}
             {selectedUser} {apiCache} {reduceAnimations}
             {resumeStale}
-            onResumeRefreshed={() => {
-              resumeStale = false;
+            onResumeRefreshed={(upTo) => {
+              if (resumeStale === upTo) resumeStale = 0;   // more came meanwhile: asked again (§260)
               // A title of "For you both" marked as watched (card menu, title page, played to the end) leaves the row
               // HERE, in the home screen's own refresh, which hands focus to the neighbour (§208). Taken out at once,
               // Back from its page found no card and fell to the banner.
               if (sharedSuggestions.some(s => s.UserData?.Played)) sharedSuggestions = sharedSuggestions.filter(s => !s.UserData?.Played);
             }}
             showHero={displaySettings.hero}
-            paused={showScreensaver}
+            paused={showScreensaver || !!pinAsk?.lock}
             dashboardBackdrop={displaySettings.dashboardBackdrop}
             showLibraries={displaySettings.libraries}
             showHistory={displaySettings.history}
@@ -2980,7 +3266,7 @@
             onOpenDetails={(item) => showItemDetails(item)}
             onOpenCollection={(col) => openCollection(col)}
             onOpenContext={(item) => openContextMenu(item)}
-            onPlay={(item, el) => playFromCard(item, el, cardOrdinal(el, item.Id))}
+            onPlay={(item, el) => playFromCard(item, el, cardOrdinal(el, item.Id), nothingOver)}
             navIcons={displaySettings.navIcons}
             onRetry={() => { reloadHome(); refocusView(); }}
           />
@@ -2998,7 +3284,7 @@
             {screensaverSettings} {reduceAnimations} {displaySettings} {playbackPrefs}
             {serverVersion} onAskServerVersion={askServerVersion}
             libraries={navLibraries}
-            publicUsers={users} {sharedProfile} {sharedTokens}
+            publicUsers={users} {sharedProfile} {sharedTokens} {rejectedTokens}
             clientAuthHeader={SHARED_QC_AUTH_HEADER}
             onSharedToggle={toggleSharedEnabled}
             onSharedMarkToggle={toggleSharedMark}
@@ -3015,7 +3301,7 @@
             onReorderingChange={(v) => navReordering = v}
             onProfileImageChanged={refreshSelectedUser}
             onPlaybackPrefsChange={onPlaybackPrefsChange}
-            onClearCache={clearCache}
+            onClearCache={() => { clearCache(); refocusView(); }}
             onResetPrefs={resetUserPrefs}
           />
           {/await}
@@ -3034,9 +3320,10 @@
             onOpenPerson={(person) => openPerson(person)}
             onOpenCollection={(col) => openCollection(col)}
             onLibChanged={refreshLibraries}
-            onProgressChanged={() => resumeStale = true}
+            onProgressChanged={() => resumeStale++}
             onPlayVideo={startPlayback}
             onContextMenu={openContextMenu}
+            onTrailerPlaying={(p) => trailerPlaying = p}
           />
           </ViewBoundary>
 
@@ -3078,8 +3365,8 @@
             onBack={returnFromCollection}
             onOpenDetails={showItemDetails} onContextMenu={openContextMenu}
             onChildCountChanged={onCollectionChildCount}
-            onPlayVideo={(p) => { detailsOrigin = 'collection'; startPlayback(p); }}
-            onPlayQueue={(qItems) => { playQueue = { items: qItems, index: 0 }; detailsOrigin = 'collection'; startPlayback({ item: qItems[0], audioIndex: -1, subtitleIndex: -1 }); }}
+            onPlayVideo={(p) => { fromListButton(); startPlayback(p); }}
+            onPlayQueue={(qItems) => { playQueue = { items: qItems, index: 0 }; fromListButton(); startPlayback({ item: qItems[0], audioIndex: -1, subtitleIndex: -1 }); }}
             onPlaylistRenamed={onCollectionRenamed}
             onPlaylistDeleted={onCollectionDeleted} />
           </ViewBoundary>
@@ -3115,7 +3402,7 @@
               {selectedUser} library={currentLibrary} reloadKey={libraryReloadKey}
               focusFirstOnLoad={libraryFocusFirst}
               sharedReady={sharedReady} partnerPlayedIds={partnersPlayedIds}
-              {librarySorts} {libraryFilters} {displaySettings}
+              {librarySorts} {libraryFilters} {displaySettings} cardMenuOpen={!!contextItem} paused={showScreensaver}
               onOpenDetails={(item) => showItemDetails(item)}
               onContextMenu={(item) => openContextMenu(item)}
               onSortPersist={(libId, sort) => { librarySorts[libId] = sort; saveUserPrefs(); }}
@@ -3153,7 +3440,7 @@
           pickTracks={activePickTracks}
           {autoPlayStreak}
           syncPlayOpen={showSyncPlay}
-          inSyncGroup={!!syncMyGroup}
+          inSyncGroup={syncJoined}
           {syncCommand}
           {remoteCommand}
           {syncQueue}
@@ -3166,7 +3453,7 @@
           onNext={(payload) => handleNextEpisode(payload)}
           onPrev={(episode) => handlePrevEpisode(episode)}
           onSyncplay={openSyncPlay}
-          onStopped={(it) => { titleChanged(it, selectedUser?.Id); detailsRef?.refresh?.(); }}
+          onStopped={(it) => { titleChanged(it, selectedUser?.Id); detailsRef?.refresh?.(); resumeStale++; }}
           onFinished={onPlayerFinished}
           spoilerProtection={displaySettings.spoilerProtection}
         />
@@ -3200,7 +3487,7 @@
       userId={activeUserId}
       onClose={() => contextItem = null}
       onChanged={onContextChanged}
-      onProgressChanged={() => resumeStale = true}
+      onProgressChanged={() => resumeStale++}
       onOpenDetails={contextOpenDetails}
       onOpenShow={contextOpenShow}
       onPlay={contextPlay}
@@ -3215,6 +3502,58 @@
   <AddToPicker mode={contextPickerMode} item={contextPickerItem} {selectedUser}
     onCreated={refreshLibraries} onClose={() => contextPickerMode = null} />
 
+  <!-- The connection dialog and the exit question lie over everything above, so they stand after it: spatialnav confines
+       focus to the last trap in document order. Before the views, focus stayed in the card menu or the Player beneath,
+       and the arrows and OK worked in there unseen (§260). -->
+  {#if lostUp}
+    <!-- Server not reachable (§220): a dialog like the others, no longer a red strip across the top. It goes by itself
+         once the server answers (asked every 5 s, manageReconnect) and says so; Back is App's, as before. -->
+    <Dialog z="z-[500]">
+      <div class="{DIALOG.panel} p-8 w-full max-w-xl mx-6 flex flex-col gap-7">
+        <div class="flex items-start gap-5">
+          <svg class="w-12 h-12 shrink-0 text-red-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728m-3.536-3.536a4 4 0 010-5.656M12 12h.01M5.636 5.636a9 9 0 000 12.728M3 3l18 18"/></svg>
+          <div class="min-w-0">
+            <h2 class={DIALOG.title}>{i18n.t.connectionLostMsg}</h2>
+            {#if selectedServer?.name}<p class="text-lg text-gray-400 mt-1 truncate">{selectedServer.name}</p>{/if}
+            <p class="text-lg text-gray-300 mt-3">{i18n.t.connectionRetrying}</p>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <button onclick={retryNow} bind:this={retryBtnEl}
+            class="{DIALOG.primary} flex-1 text-lg py-3.5 {retrying ? 'opacity-60' : ''}">
+            {i18n.t.retry}
+          </button>
+          <button onclick={() => { lostReturn = null; session.connectionLost = false; handleLogout(); }}
+            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
+            {i18n.t.switchServer}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  {/if}
+
+  <!-- Exit-app confirmation (Back at the dashboard) -->
+  {#if showExitConfirm}
+    <Dialog z="z-[600]" onBackdrop={closeExitConfirm}>
+      <div class="{DIALOG.panel} p-8 w-full max-w-lg mx-6 flex flex-col gap-7">
+        <div>
+          <h2 class={DIALOG.title}>{i18n.t.exitTitle}</h2>
+          <p class="text-gray-400 text-lg mt-2">{i18n.t.exitMessage}</p>
+        </div>
+        <div class="flex gap-3">
+          <button onclick={closeExitConfirm} {@attach focusOnMount()}
+            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
+            {i18n.t.cancel}
+          </button>
+          <button onclick={exitApp}
+            class="flex-1 bg-red-600 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-red-500">
+            {i18n.t.exitConfirm}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  {/if}
+
   <!-- CLOCK — top right in the app views. In the Player NOT this overlay: the Player brings
        its OWN clock in the HUD (only when the controls are shown, saves OLED), so it's excluded
        here via viewState !== 'player'. -->
@@ -3222,9 +3561,10 @@
     <Clock {viewState} {use24h} />
   {/if}
 
-  <!-- ADMIN MESSAGE — sent from the Jellyfin dashboard (DisplayMessage). Fades itself out. -->
+  <!-- ADMIN MESSAGE — sent from the Jellyfin dashboard (DisplayMessage). Fades itself out. Over the screensaver too (§260):
+       under it the message was gone before anybody woke the TV. -->
   {#if remoteMessage}
-    <div role="status" class="fixed top-8 left-1/2 -translate-x-1/2 z-[200] w-[90%] max-w-xl pointer-events-none">
+    <div role="status" class="fixed top-8 left-1/2 -translate-x-1/2 z-[750] w-[90%] max-w-xl pointer-events-none">
       <div class="bg-gray-900/95 border border-gray-600 rounded-2xl shadow-2xl px-6 py-5 flex items-start gap-4">
         <svg class="w-7 h-7 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.86 9.86 0 01-4-.8L3 20l1.3-3.9A7.96 7.96 0 013 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
@@ -3243,8 +3583,9 @@
        SCREENSAVER — topmost layer
   ============================================================ -->
   {#if showScreensaver}
+    <!-- Over the lock only the clock: the gallery is the locked profile's own titles (§260) -->
     <Screensaver {use24h} userId={activeUserId}
-      mode={screensaverSettings.mode} artSource={screensaverSettings.artSource} brightness={screensaverSettings.brightness}
+      mode={pinAsk?.lock ? 'clock' : screensaverSettings.mode} artSource={screensaverSettings.artSource} brightness={screensaverSettings.brightness}
       onDismiss={pointerActivity} />
   {/if}
 

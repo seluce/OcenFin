@@ -119,7 +119,7 @@ export function needsPin(user, unknown = false) {
   return unknown && parental.atStart && !childLimit(to);
 }
 
-/** Every profile that is entered (App's finishLogin) leaves its limit behind. */
+/** Every profile that is entered leaves its limit behind (App: finishLogin, the auto-login start, the lock opened). */
 export function noteProfileEntered(user) {
   const r = read(), l = ageLimit(user);
   if (r && r.last !== l) write({ ...r, last: l });

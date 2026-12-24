@@ -26,6 +26,7 @@
   export function rememberSpot(item) {
     savedScroll   = scrollEl?.scrollTop || 0;
     lastFocusedId = item?.Id ?? null;
+    typed = ''; saveToHistory(shownTerm); typed = '';   // the term it was found by, a step back to a shorter one too (§260)
   }
 
   // Called from App when the view is shown again after Details/a person page.
@@ -44,7 +45,7 @@
   // a debounce that may still be pending, which would otherwise fire into a discarded state.
   export function reset() {
     clearTimeout(searchTimeout); clearTimeout(revealTimer);
-    query = ''; askedTerm = ''; results = []; people = []; isLoading = false; searchFailed = false; rowOrder = ROWS;
+    query = ''; askedTerm = ''; typed = ''; results = []; people = []; isLoading = false; searchFailed = false; rowOrder = ROWS;
     savedScroll = 0; lastFocusedId = null; focusResults = false;
     personHasTitles.clear();
     searchToken++;                 // any response still in flight is discarded
@@ -53,7 +54,7 @@
 
   let query   = $state("");
   let results = $state([]);
-  holdsTitles(() => [results]);   // a mark made elsewhere reaches the titles found (§257)
+  holdsTitles(() => [results]);   // a mark made elsewhere reaches the titles found (§258)
   let isLoading = $state(false);
   // The search did not go through (§172) — the titles did not come, or none came and the people did not either. It used
   // to say "No results" then, and a failed title request left the previous term's titles under the new one.
@@ -78,18 +79,22 @@
 
   onDestroy(() => clearTimeout(searchTimeout));
 
+  // One word typed with pauses is one entry (§260): every step that found something went in, and a word spelled out on
+  // the remote pushed out most of the eight. `typed` is what this typing put in, `before` the history without it: a longer
+  // word takes its place, a step back adds nothing. An emptied field, a pick and a title opened start afresh.
+  let typed = '', before = [];
+  let shownTerm = '';   // the term the titles on screen were found by
   function saveToHistory(term) {
-    const trimmed = term.trim();
-    if (trimmed.length < 2) return;
-    searchHistory = searchHistory.filter(t => t.toLowerCase() !== trimmed.toLowerCase());
-    searchHistory.unshift(trimmed);
-    if (searchHistory.length > MAX_HISTORY) searchHistory.pop();
-    searchHistory = [...searchHistory];
+    const trimmed = term.trim(), word = trimmed.toLowerCase();
+    if (trimmed.length < 2 || typed.startsWith(word)) return;
+    if (!typed || !word.startsWith(typed)) before = searchHistory;
+    typed = word;
+    searchHistory = [trimmed, ...before.filter(t => t.toLowerCase() !== word)].slice(0, MAX_HISTORY);
     storeLocal(`search_history_${selectedUser.Id}`, JSON.stringify(searchHistory));
   }
 
   function clearHistory() {
-    searchHistory = [];
+    searchHistory = []; typed = '';
     localStorage.removeItem(`search_history_${selectedUser.Id}`);
     // The button that was just pressed sits INSIDE the block this empties, so it dies with it and
     // the view is left without focus. The field is where a cleared history leaves you anyway.
@@ -98,14 +103,17 @@
 
   // Picking a term hides the history block (it is gated on a query shorter than two characters),
   // so the focused pill is gone the moment the query is set — and the results that replace it are
-  // not there yet. The search hands focus on when it lands; see performSearch.
+  // not there yet. The spinner in their place holds focus until then (§260: with nothing focused, the next key opened
+  // the sidebar) — not the field, which brings up the keyboard. The search hands focus on when it lands; see performSearch.
   let focusResults = false;
+  let waitEl = $state();
   function useHistory(term) {
-    query = term;
+    query = term; typed = '';
     clearTimeout(searchTimeout);
     isLoading = true;
     focusResults = true;
     performSearch();
+    tick().then(() => waitEl?.focus());
   }
 
   let movies   = $derived(results.filter(r => r.Type === 'Movie'));
@@ -144,7 +152,7 @@
     const term = query.trim();
     if (term === askedTerm) return;   // only spaces changed: the search for this term is pending, running or shown
     clearTimeout(searchTimeout); clearTimeout(revealTimer);
-    if (term.length < 2) { askedTerm = ''; searchToken++; results = []; people = []; isLoading = false; searchFailed = false; return; }
+    if (term.length < 2) { askedTerm = ''; typed = ''; searchToken++; results = []; people = []; isLoading = false; searchFailed = false; return; }
     askedTerm = term;
     isLoading = true;
     searchTimeout = setTimeout(performSearch, 600);
@@ -168,7 +176,11 @@
     // `withPeople`: the people are in and take their place by their best hit; otherwise they will come below the rest.
     const show = (withPeople = peopleOk) => {
       if (shown || stale()) return;
-      shown = true;
+      // The next letter is typed already and its search about to start (§260): what this one found shows meanwhile, but
+      // the search goes on — and nothing found, or a failure, is no answer to the word now in the field.
+      const older = term !== askedTerm;
+      if (older && !titles.length && !persons.length) return;
+      shown = true; shownTerm = term;
       clearTimeout(revealTimer);
       const names = (type) => titles.filter(r => r.Type === type).map(r => r.Name);
       const order = rankRows([
@@ -180,7 +192,7 @@
       // goes to its neighbour, and with nothing left to Retry or the field. From the field the new list starts at its top.
       const inList = !!scrollEl?.contains(document.activeElement);
       holdCardFocus(scrollEl, { focus: () => (retryBtn || searchInput)?.focus() }, () => {
-        results = titles; people = withPeople ? persons : []; rowOrder = order; searchFailed = failed; isLoading = false;
+        results = titles; people = withPeople ? persons : []; rowOrder = order; searchFailed = failed; isLoading = older;
       });
       tick().then(() => {
         if (stale() || !scrollEl) return;
@@ -378,7 +390,7 @@
 
   <!-- RESULTS -->
   {#if isLoading && !standing}
-    <div class="flex-1 flex justify-center mt-20">
+    <div bind:this={waitEl} tabindex="-1" role="status" aria-label={i18n.t.loading} class="flex-1 flex justify-center mt-20 focus:outline-none">
       <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
     </div>
 

@@ -1,7 +1,8 @@
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
   import { isBackKey, focusOnMount, authHeaders, popIcon, DIALOG } from '../utils.js';
-  import { setPlayed, setFavorite } from '../marks.js';
+  import { setPlayed, setFavorite, askBehind } from '../marks.js';
+  import { askAhead } from '../ahead.js';
   import Dialog from './Dialog.svelte';
   import { session } from '../session.svelte.js';
   import { toggleWatchlist, inWatchlist, listLabel } from '../watchlist.svelte.js';
@@ -23,6 +24,16 @@
   let hasResume = $state(untrack(() => (item?.UserData?.PlaybackPositionTicks || 0) > 0
                   && item?.Type !== 'Series' && item?.Type !== 'Season'));
 
+  // A series in the home screen's watchlist row stands there for one of its episodes and brings no marks (§260): asked for
+  // here, mostly already on its way since the focus came to rest on the card.
+  let gone = false;
+  onDestroy(() => { gone = true; });
+  if (untrack(() => item && !item.UserData && item.Type !== 'Playlist'))
+    askBehind(() => askAhead(item.Id, userId), () => !gone).then((text) => {
+      const marks = JSON.parse(text)?.UserData;
+      if (marks) { sure.played = played = !!marks.Played; sure.favorite = favorite = !!marks.IsFavorite; }
+    }).catch(() => { /* a proxy's page: as the card has it */ });
+
   // "Arming": if the menu is opened by holding OK long, the key is still
   // pressed. We only accept input AFTER release (keyup or pointerup) —
   // no matter how long it's held — so the held key doesn't trigger the first entry.
@@ -39,45 +50,50 @@
   });
 
   // Each action below changes the card optimistically and puts it back when the server did not take
-  // it (setPlayed/setFavorite resolve to that — an error ANSWER counts as a refusal).
+  // it (setPlayed/setFavorite resolve to that — an error ANSWER counts as a refusal). Back to what the server is known to
+  // have, and only once the last press is answered: a mark made and taken back at once, both refused, went back to what the
+  // first press had only assumed (§260).
+  let sure = untrack(() => ({ played, hasResume, favorite,
+    marks: { Played: played, PlaybackPositionTicks: item?.UserData?.PlaybackPositionTicks, PlayedPercentage: item?.UserData?.PlayedPercentage } }));
+  let seenPress = 0, heartPress = 0;
 
-  async function toggleWatched(e) {
-    if (!armed) return;
-    const next = !played, hadResume = hasResume, was = item.UserData ? { ...item.UserData } : null;
-    if (next) popIcon(e?.currentTarget);
-    played = next;                         // toggle optimistically
-    hasResume = false;
+  function showSeen(s) {
+    ({ played, hasResume } = s);
+    if (item.UserData) Object.assign(item.UserData, s.marks);
+  }
+  async function markSeen(next) {
     // The server drops the position either way (resetProgress below relies on it, "mark earlier" writes it too, §168):
     // a started title marked watched showed its tick AND its bar until the list was asked again
-    if (item.UserData) { item.UserData.Played = next; item.UserData.PlaybackPositionTicks = 0; }
-    if (!(await setPlayed(item, userId, next))) {
-      played = !next; hasResume = hadResume;
-      if (was) Object.assign(item.UserData, was);
-    } else onProgressChanged?.();   // a series' episode leaves Continue watching, Up next moves on (§140)
+    const press = ++seenPress, now = { played: next, hasResume: false, marks: { Played: next, PlaybackPositionTicks: 0, PlayedPercentage: 0 } };
+    showSeen(now);                   // toggle optimistically
+    if (await setPlayed(item, userId, next)) {
+      Object.assign(sure, now);
+      onProgressChanged?.();         // a series' episode leaves Continue watching, Up next moves on (§140)
+    } else if (press === seenPress) showSeen(sure);
     onChanged?.(item);               // reload only AFTER the server write (otherwise a race: reload reads stale data)
+  }
+  function toggleWatched(e) {
+    if (!armed) return;
+    if (!played) popIcon(e?.currentTarget);
+    markSeen(!played);
   }
   async function toggleFavorite(e) {
     if (!armed) return;
-    const next = !favorite;
+    const next = !favorite, press = ++heartPress;
     if (next) popIcon(e?.currentTarget);
     favorite = next;
     if (item.UserData) item.UserData.IsFavorite = next;
-    if (!(await setFavorite(item, userId, next))) {
-      favorite = !next;
-      if (item.UserData) item.UserData.IsFavorite = !next;
+    if (await setFavorite(item, userId, next)) sure.favorite = next;
+    else if (press === heartPress) {
+      favorite = sure.favorite;
+      if (item.UserData) item.UserData.IsFavorite = favorite;
     }
     onChanged?.(item);
   }
-  async function resetProgress() {
+  function resetProgress(e) {
     if (!armed) return;
-    const was = { hasResume, played, data: item.UserData ? { ...item.UserData } : null };
-    hasResume = false; played = false;     // out of "Continue Watching"
-    if (item.UserData) { item.UserData.Played = false; item.UserData.PlaybackPositionTicks = 0; }
-    if (!(await setPlayed(item, userId, false))) {
-      hasResume = was.hasResume; played = was.played;
-      if (was.data) Object.assign(item.UserData, was.data);
-    } else onProgressChanged?.();
-    onChanged?.(item);
+    e?.currentTarget.nextElementSibling?.focus();   // this entry goes with the position — the next one takes the focus (§260)
+    markSeen(false);                 // out of "Continue Watching"
   }
   // "Mark earlier episodes as watched" (playback.js). The entry reports in place what it did — how many,
   // or that everything before was watched already — and stays inert after that. If the list could not
@@ -134,7 +150,7 @@
     bookmark: 'M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z',
     reset: 'M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99',
     list: 'M3.75 6.75h10.5M3.75 12h10.5M3.75 17.25h6M18 14.25v6M15 17.25h6',
-    folder: 'M12 10.5v6m3-3H9m4.06-7.19l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z',
+    collection: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10',
     show: 'M6 20.25h12m-7.5-3v3m3-3v3m-10.125-3h17.25c.621 0 1.125-.504 1.125-1.125V4.875c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125z',
   };
   const takeFocus = focusOnMount();   // the first entry takes focus — see the snippet
@@ -145,7 +161,8 @@
 <!-- One menu entry (§142: eleven buttons spelled this out). `tint` colours the icon by state, `solid` = filled without
      an outline (play), `filled` = filled AND outlined (favourite, watchlist when set), `busy` dims it while it works.
      `focus` is the ONE attachment made in the script, never a factory called here: an attachment is rebuilt when its
-     function changes, and building one runs it — a fresh focusOnMount() per label change would pull focus back. -->
+     function changes, and building one runs it — a fresh focusOnMount() per label change would pull focus back.
+     A held OK repeats the click: the toggles changed their mark once per repeat (§260). -->
 {#snippet entry(onclick, label, d, { tint = 'text-gray-400', solid = false, filled = false, busy = false, focus = false } = {})}
   <button {onclick} {@attach focus}
     class="flex items-center gap-4 px-4 py-3.5 rounded-xl text-left text-white text-lg
@@ -160,8 +177,9 @@
 <!-- A click on the darkening closes it too (pointer only); Back is handled on the window, above. At most as high as the
      screen, scrolling in itself beyond (§179): an episode's menu has ten entries, and at UI size 120 a label that wraps
      (eight languages wrap "mark earlier episodes") made it 1105 px — cut off at both ends, the focused first entry too.
-     Where it fits it looks as before: the frame's padding may still be used, only the screen's edge may not. -->
-<Dialog z="z-[90]" onBackdrop={onClose}>
+     Where it fits it looks as before: the frame's padding may still be used, only the screen's edge may not.
+     Its layer: over the clock (90), so that dims too, under the player's (100). -->
+<Dialog z="z-[95]" onBackdrop={onClose}>
 
   <div class="{DIALOG.panel} w-full max-w-md max-h-[calc(100vh-0.5rem)] overflow-y-auto hide-scrollbar">
     <!-- Header: the title alone (§220 — the "Options" overline went with the frame line) -->
@@ -190,14 +208,16 @@
         {/if}
         {@render entry(toggleFavorite, favorite ? i18n.t.removeFavorite : i18n.t.addFavorite, ICON.heart,
           { tint: favorite ? 'text-red-500' : 'text-gray-400', filled: favorite })}
-        {@render entry((e) => { if (!armed) return; if (!inWatchlist(item.Id)) popIcon(e.currentTarget); toggleWatchlist(item); }, inWatchlist(item.Id) ? i18n.t.removeFromWatchlist : i18n.t.addToWatchlist, ICON.bookmark,
-          { tint: inWatchlist(item.Id) ? 'text-blue-400' : 'text-gray-400', filled: inWatchlist(item.Id) })}
+        {#if canPlay}   <!-- not for a collection or a folder (§260): the server would put every title in it on the list -->
+          {@render entry((e) => { if (!armed) return; if (!inWatchlist(item.Id)) popIcon(e.currentTarget); toggleWatchlist(item); }, inWatchlist(item.Id) ? i18n.t.removeFromWatchlist : i18n.t.addToWatchlist, ICON.bookmark,
+            { tint: inWatchlist(item.Id) ? 'text-blue-400' : 'text-gray-400', filled: inWatchlist(item.Id) })}
+        {/if}
         {#if hasResume}
           {@render entry(resetProgress, i18n.t.resetProgress, ICON.reset)}
         {/if}
         {@render entry(addToList, i18n.t.addToPlaylist, ICON.list)}
         {#if canManageCollections}
-          {@render entry(addToCollection, i18n.t.addToCollection, ICON.folder)}
+          {@render entry(addToCollection, i18n.t.addToCollection, ICON.collection)}
         {/if}
         {@render entry(openDetails, i18n.t.openDetails, ICON.info)}
         {#if canOpenShow}

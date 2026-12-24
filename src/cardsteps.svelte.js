@@ -41,16 +41,21 @@ export function cardSteps() {
     // into view, a different part of the page than the one left. A fresh open has no offset — one would belong to some
     // earlier view. Only in the view's own scroller: Library and Search stay mounted while hidden, and a document-wide
     // query would match their cards, which cannot take focus. `still()` false = a newer load took over meanwhile. The
-    // view put away by then (§256: it stays mounted under a title page) → nothing; Back lands anew.
-    async land(scroller, { target, list, top = null, still, fallback }) {
+    // view put away by then (§256: it stays mounted under a title page) → nothing; Back lands anew. `nth`: which of them
+    // was left, for a title the list holds twice (§260).
+    async land(scroller, { target, nth = 0, list, top = null, still, fallback }) {
       if (target) reach(list().indexOf(target));
       await tick();
       if (gone || !still()) return;
       const root = scroller();
       if (!isShown(root)) return;
-      const card = (target && root?.querySelector(`[data-item-id="${target.Id}"]`)) || root?.querySelector('[data-item-id]');
-      if (root && top != null) root.scrollTop = top;
-      if (card) card.focus(); else fallback();
+      const copies = target ? root.querySelectorAll(`[data-item-id="${target.Id}"]`) : [];
+      const card = copies[nth] || copies[0] || root.querySelector('[data-item-id]');
+      if (top != null) root.scrollTop = top;
+      // Whole on screen at that offset, it moves nothing: scrolled with the pointer, a card can stand nearer to the edge
+      // than the views' scroll padding lets a focus go, and the page came back shifted (§260)
+      const box = root.getBoundingClientRect(), at = card?.getBoundingClientRect();
+      if (card) card.focus({ preventScroll: top != null && at.top >= box.top && at.bottom <= box.bottom }); else fallback();
       grow(() => list().length);
     },
     slice(groups) {

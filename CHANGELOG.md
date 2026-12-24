@@ -17,6 +17,12 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   so is the start of playback; both used to wait until you pressed OK.
 - **The title page no longer jumps.** On series and episodes the cast appeared first and was then pushed down by the episode
   list; now everything below the episodes waits for them.
+- **Holding OK counts as one press.** Hearts, switches, sorting and every other button react once, however long the key
+  is held; only what should run on does: volume, subtitle size, the ten-second jumps, moving a playlist entry.
+- **Removing a server asks first.** The ✕ beside a saved server used to delete it at one press, with the sign-ins and
+  settings of all its profiles.
+- **The search remembers words, not letters.** A word typed slowly filled the search history with every step on the way;
+  now it is one entry, and "No results" waits until the search is really done.
 
 ### Fixed
 
@@ -30,6 +36,80 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   the card you came from; now the home screen, the library, the search and your lists all follow, a series' count included.
 - **Watching together: episodes that play on.** When the next episode started by itself, the one just finished was not
   marked as watched for the other members; now it is.
+- **Titles go on where you left off.** "Play" right after leaving the player, "previous" in "Play all" or Shuffle, or a
+  film watched further on the phone could start at an older place and save that one on the server; leaving while it
+  still loads no longer touches your place at all.
+- **The tracks you pick are the ones that play.** A second track of the same language, a subtitle without a language or
+  a choice made while the film was still loading could be replaced by another one, and so could your pick in the next
+  episode.
+- **Your languages count everywhere.** Films started without their title page, and next episodes whose file had its
+  tracks in another order, could play in the wrong language.
+- **Videos the TV cannot decode get a second chance.** If the TV refuses the original picture, the server now converts
+  it instead of the app stopping with an error.
+- **A short connection break no longer changes how a film plays.** The film goes on as the original file instead of
+  being converted until you leave the player, and if it does stop, "Retry" can always be reached.
+- **The player's prompts keep out of the way.** The next-episode card, its countdown and the skip button wait while a
+  list is open, "Cancel" holds until the end, and rewinding stops the countdown; a click beside an open list closes it.
+- **OK pauses when it should.** In the first seconds of a title and after a jump back into an intro it did nothing or
+  pressed a hidden button.
+- **The seek preview stays small and on the screen.** On servers with larger preview pictures it covered the film.
+- **Hebrew and Arabic subtitles end where they should.** Question marks and full stops now stand at the correct end of
+  the line.
+- **Watch together stays together.** Everyone starts at the same moment where the group is, nobody's own resume point
+  moves the others, and the group no longer waits for ever after a jump or for a TV that has left the film, nor pauses
+  while you add the film to a list.
+- **Back in the group after a dropped connection.** The TV joins its SyncPlay group again by itself and catches up.
+- **"Play on this device" does what the phone says.** The position and version you sent are used, also for a film that
+  is already playing, and nothing starts in another profile or under an open menu.
+- **Something is always selected.** After a slow answer, an emptied list or a dialog closed or opened at the wrong
+  moment, nothing was selected and the next key opened the menu.
+- **Back lands where you were.** Also when "Continue watching" has changed its order, when a playlist holds a title
+  twice, after "Play all" and when the page takes long to load.
+- **"Server not reachable" holds the remote.** The arrows and OK now work in the message instead of in what lies beneath
+  it, and afterwards you go on where you were.
+- **Calmer with the Magic Remote.** A slight movement while pressing OK no longer swallows the click, a click on empty
+  ground no longer loses your place, the on-screen keyboard stays open on the way to its keys, and waking the
+  screensaver no longer opens the card underneath.
+- **Marks hold on a slow server.** Hearts and ticks no longer disappear again for a moment or come back after you took
+  them off, and one the server refuses goes back to what it was.
+- **No leftover progress bars.** Resetting the progress or taking back "watched" left the blue bar on the card.
+- **The home screen recovers by itself.** Rows the server could not deliver, or a whole page that came up before the
+  network, are asked for again instead of staying away until a restart.
+- **Rows on the home screen are complete again.** Continue watching lists rewatched titles, Recently watched no longer
+  shrinks when many series are in Next Up, and a finished episode no longer stays there.
+- **Libraries keep up.** New playlists and collections, titles marked elsewhere and changes made during a long break
+  show up the next time you open a library.
+- **Random order shows everything.** A library sorted by Random ended before all of its titles had been shown.
+- **Jumping to a letter.** Moving up from there no longer pushes the selected title off the screen, Z also works in Z to
+  A order, and a letter that cannot be loaded says so.
+- **Filtered libraries leave nothing out.** Marking a title while more were loading could skip one, and resetting the
+  filters on a slow server could hide some until a restart.
+- **Title pages on a slow server.** They offer Retry when they cannot load, a season always shows its own episodes, and
+  Play never starts the series from the beginning only because the server did not answer.
+- **Extras and downloaded subtitles.** Back from an extra lands on it again, and after downloading a subtitle the
+  selection stays on the title page.
+- **Trailers in the app's own window.** The screensaver stays away while one plays, and one that cannot be played says
+  so instead of showing a black screen.
+- **The screensaver's clock fits on the screen.** With the 12-hour format it could be cut off at the edge.
+- **Editing playlists is reliable.** Quick changes are sent one after another, and when the server refuses one, the list
+  goes back to what the server really has.
+- **One watchlist, not several.** Quick bookmarks on a new profile, or a server that did not answer at the start, could
+  create a second one.
+- **The sign-in survives when the TV is on before the server.** It is used as soon as the server answers, also after a
+  child's access times, instead of asking for the password.
+- **Signing in on a slow server.** You can see that it is running, Back really goes back, and "Try Again" works for a
+  typed address too.
+- **Nothing carries over between profiles.** Language, marks, lists and a film just requested stay with the profile they
+  belong to, and removing an old server no longer deletes the settings of a profile you use through another one.
+- **The parental PIN is tighter.** A child can no longer set a new one with "Forgot the PIN?", a child's opened settings
+  lock themselves again, age limits changed on the server count without a restart, and after the PIN you are back where
+  you were.
+- **Settings dialogs stay where they are.** A late answer from the server no longer closes the dialog you opened
+  meanwhile, and Back closes only the dialog.
+- **Numbers and words follow your language.** Ratings, percentages, bitrates and track languages are written as your
+  language writes them, and many small wordings were tidied up.
+- **The clock at midnight and noon.** On webOS 25 it could show 24 instead of 00, or 00 instead of 12 with the 12-hour
+  clock.
 
 ## 2026.12.21
 

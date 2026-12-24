@@ -21,6 +21,8 @@ export default {
     backToServers: "Vissza a választáshoz",
     switchServer: "Másik szerver választása",
     connectedServer: "Csatlakoztatott szerver",
+    removeServerTitle: "Eltávolítod ezt a szervert?",
+    removeServerText: "A profiljai mentett bejelentkezései, beállításai és keresési előzményei törlődnek erről a tévéről.",
 
     // Login
     selectUser: "Ki néz most?",
@@ -50,7 +52,7 @@ export default {
     latestMovies: "Nemrég hozzáadott filmek",
     latestSeries: "Nemrég hozzáadott sorozatok",
     becauseSeen: "Mert megnézted: {x}",
-    today: "Ma",
+    today: "ma",
     remaining: "van hátra",
 
     // Library / Filter
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Még nincs gyűjtemény.",
     loadFailed: "Ezt az oldalt nem sikerült betölteni.",
     homeRowsFailed: "Néhány sort nem sikerült betölteni.",
+    homeNoLibraries: "Ennek a profilnak nincs filmeket vagy sorozatokat tartalmazó könyvtára.",
     goToShow: "Ugrás a sorozatra",
     status: "Állapot",
     mediaInfo: "Médiainformáció",
@@ -97,6 +100,7 @@ export default {
     miRange: "Dinamikatartomány",
     miBitDepth: "Bitmélység",
     miSampleRate: "Mintavételezési frekvencia",
+    miBitrate: "Bitráta",
     miFile: "Fájl",
     miInterlaced: "váltottsoros",
     miPlayback: "Lejátszás",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} epizód", other: "{n} epizód" },
     seasonCount: { one: "{n} évad", other: "{n} évad" },
     mins: "perc",
+    secs: "{n} mp",
 
     // Player
     unknown: "Ismeretlen",
@@ -494,7 +499,7 @@ export default {
     pinKids: "Gyerekprofilok",
     pinUpTo: "Korhatár {n}-ig",
     pinUpToAny: "Bármilyen korhatár",
-    pinKidsNone: "Még egyik látható profilnak sincs korhatára – ezt a Jellyfin irányítópultján lehet beállítani felhasználónként.",
+    pinKidsNone: "Még egyik látható profilnak sincs korhatára – ezt a Jellyfin vezérlőpultján lehet beállítani felhasználónként.",
     pinKidsNoProfile: "Nincs ilyen profil ezen a szerveren",
     pinAtStart: "Bekapcsoláskor is kérje",
     pinAtStartDesc: "Bekapcsolás után és 10 perc szünet után a gyerekprofilokon kívül mind kéri.",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Eszköz engedélyezése",
     qcSuccess: "Az eszköz engedélyezve!",
     qcError: "Érvénytelen vagy lejárt kód.",
+    qcOff: "A gyors csatlakozás ezen a szerveren ki van kapcsolva.",
     qcDesc: "Másik eszköz engedélyezése 6 jegyű kóddal.",
     qcPlaceholder: "pl. 123456",
 

@@ -20,7 +20,7 @@
   // On the way out the trap goes at once (dropTrapOnOutro), so focus can go back to the opener during the fade. The
   // outro starts a moment AFTER the flush that closed the dialog: a focus return that stands down while something else
   // holds focus must let go of a button in here first (App's restoreContextFocus).
-  import { isBackKey, uiFade, dropTrapOnOutro } from '../utils.js';
+  import { isBackKey, uiFade, dropTrapOnOutro, trapOnReopen } from '../utils.js';
 
   let { onBack, onkeydown, onBackdrop, z = 'z-[100]', solid = false, children } = $props();
 
@@ -34,6 +34,7 @@
   function keepFocus(e) {
     if (e.target === e.currentTarget) e.preventDefault();
   }
+  let entry = null;   // what took focus first: where the dialog opens, and where it opens again out of its fade
   // Audio Guidance (§246): the dialog is named by its title, the first heading in it, and a panel that takes focus
   // itself (a text to read, a list still loading) reads as a document under that title — without, the TV announced a
   // bare dialog. Looked up once at mount: the panel and its heading are there by then.
@@ -51,8 +52,8 @@
 </script>
 
 <div data-focus-trap role="dialog" aria-modal="true" tabindex="-1"
-  transition:uiFade onoutrostart={dropTrapOnOutro}
+  transition:uiFade onoutrostart={dropTrapOnOutro} onintrostart={(e) => trapOnReopen(e, entry)}
   class="dialog-frame fixed inset-0 {z} {solid ? 'bg-gray-900' : 'bg-black/90'} flex items-center justify-center p-8"
-  onkeydown={keydown} onclick={click} onmousedown={keepFocus} {@attach named}>
+  onkeydown={keydown} onclick={click} onmousedown={keepFocus} onfocusin={(e) => entry ??= e.target} {@attach named}>
   {@render children()}
 </div>

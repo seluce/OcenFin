@@ -13,7 +13,7 @@
   //   extra  — strings after the running time (the title page: time left, "ends at")
   //   genres — the banner names them at the end of the line; the preview and the title page show them below
   import { plural } from '../i18n.svelte.js';
-  import { getItemSubtitle, runtimeLabel, ratingBadge } from '../utils.js';
+  import { getItemSubtitle, runtimeLabel, ratingBadge, ratingLabel, percentLabel } from '../utils.js';
 
   let { item, class: cls = '', lead = null, extra = null, genres = null } = $props();
 
@@ -49,7 +49,7 @@
         <svg class="w-[1.11em] h-[1.11em] shrink-0 mr-[0.25em] text-yellow-400" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
           <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
         </svg>
-        {item.CommunityRating.toFixed(1)}
+        {ratingLabel(item.CommunityRating)}
       </span>
     {/if}
     {#if item.CriticRating}
@@ -61,7 +61,7 @@
           <ellipse cx="14.5" cy="6.5" rx="2.5" ry="1.3" fill="#22c55e" transform="rotate(25 14.5 6.5)"/>
           <rect x="11.3" y="4.5" width="1.4" height="3" rx="0.7" fill="#22c55e"/>
         </svg>
-        {item.CriticRating}%
+        {percentLabel(item.CriticRating)}
       </span>
     {/if}
     {#if genreList.length}

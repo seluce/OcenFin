@@ -12,7 +12,7 @@
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
   import { dlog, authHeaders, getItemSubtitle, episodeCode, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, answerShape, takeMarks, orderTitles, nextSort, hint, popIcon, DIALOG } from '../utils.js';
-  import { setFavorite, holdsTitles } from '../marks.js';
+  import { setFavorite, holdsTitles, askBehind, marksAt, markedSince, afterMarks } from '../marks.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
@@ -39,7 +39,7 @@
   let items     = $state([]);
   let shape     = '';             // the answers they came from, without the marks (answerShape, utils.js)
   let seriesOf  = $state({});     // guest series as the server has them, by Id (their watched state)
-  holdsTitles(() => [items, Object.values(seriesOf)]);   // a mark made elsewhere (marks.js, §257)
+  holdsTitles(() => [items, Object.values(seriesOf)]);   // a mark made elsewhere (marks.js, §258)
   let isLoading = $state(false);
   let failed    = $state(false);  // the filmography did not come (§166) — "could not be loaded", not "no titles"
 
@@ -238,13 +238,14 @@
       seriesOf  = page?.seriesOf ?? {};
       sort      = page?.sort ?? BY_YEAR;
       hidden    = page?.hidden ?? null;
-      showBio   = false;
-      showShare = false;
-      pick      = null;
       failed    = false;
       isLoading = !hit;
       steps.reset();
     }
+    // On the way back too (§260): playback started from outside leaves a dialog open here. The focus is the card's, so
+    // the button that opened it does not get it back.
+    bioFocus.cancel(); shareFocus.cancel();
+    showBio = false; showShare = false; pick = null; pickEl = null;
     if (hit) land();
     const auth = { headers: authHeaders() };
     const json = (r) => r.ok ? r.json() : null;
@@ -259,11 +260,12 @@
     let main = null, eps = null, p = null, answer = '';
     try {
       const text = (r) => r.ok ? r.text() : null;
-      [main, eps, p] = await Promise.all([
+      const ask = () => Promise.all([
         fetch(`${base}&IncludeItemTypes=Movie,Series&Limit=${MAIN_MAX}`, auth).then(text),
         fetch(`${base}&IncludeItemTypes=Episode&Limit=${EP_MAX}`, auth).then(text),
         personReq,
       ]);
+      [main, eps, p] = (hit ? await askBehind(ask, () => alive && me === loads) : await ask()) || [];
       if (main && eps) { answer = answerShape(main + eps); main = JSON.parse(main); eps = JSON.parse(eps); }
     } catch {
       main = null;
@@ -311,7 +313,7 @@
   // in place — the keyed card stays, and so does the focus. A series not in the answer keeps its tile as it was.
   async function loadGuestSeries(me, ids, key) {
     if (!ids.length) return;
-    const found = {};
+    const found = {}, at = marksAt();
     const asks = [];
     for (let i = 0; i < ids.length; i += 100) {
       asks.push(fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&Ids=${ids.slice(i, i + 100).join(',')}` +
@@ -322,6 +324,7 @@
     }
     await Promise.all(asks);
     if (me !== loads || !Object.keys(found).length) return;
+    if (markedSince(at)) { afterMarks(() => { if (alive) loadGuestSeries(me, ids, key); }); return; }   // from before a mark (askBehind)
     seriesOf = found;
     const page = kept.get(key);
     if (page) page.seriesOf = seriesOf;
@@ -366,7 +369,7 @@
 </script>
 
 <!-- -ml-24 + pl-34: the page and its glow run under the sidebar's rail to the screen's edge (§217) -->
-<div bind:this={scrollEl} class="-ml-24 p-10 pl-34 pt-16 h-full overflow-y-auto hide-scrollbar ambient">
+<div bind:this={scrollEl} class="-ml-24 p-10 pl-34 pt-16 h-full overflow-y-auto hide-scrollbar ambient [scroll-padding-top:4rem]">
 
   <!-- Label under the poster; the card itself is shared (PosterCard). A guest tile names its one episode, or counts
        them. -->
@@ -434,6 +437,8 @@
   {/if}
 
   {#if isLoading}
+    <!-- The bar stands for the first heading, or the cards come in further down than their placeholders (§260) -->
+    <div class="h-8 w-48 bg-gray-800 rounded animate-pulse mb-4"></div>
     <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 pr-4">
       {#each Array(12).fill(0) as _}
         <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg animate-pulse"></div>

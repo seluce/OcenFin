@@ -21,6 +21,8 @@ export default {
     backToServers: "Terug naar selectie",
     switchServer: "Andere server kiezen",
     connectedServer: "Verbonden server",
+    removeServerTitle: "Deze server verwijderen?",
+    removeServerText: "De opgeslagen inloggegevens, instellingen en zoekgeschiedenis van de profielen worden van deze tv gewist.",
 
     // Login
     selectUser: "Wie kijkt er?",
@@ -50,7 +52,7 @@ export default {
     latestMovies: "Onlangs toegevoegde films",
     latestSeries: "Onlangs toegevoegde series",
     becauseSeen: "Omdat je {x} hebt gekeken",
-    today: "Vandaag",
+    today: "heden",
     remaining: "resterend",
 
     // Library / Filter
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Nog geen verzamelingen.",
     loadFailed: "Deze pagina kon niet worden geladen.",
     homeRowsFailed: "Sommige rijen konden niet worden geladen.",
+    homeNoLibraries: "Dit profiel heeft geen bibliotheken met films of series.",
     goToShow: "Naar de serie",
     status: "Status",
     mediaInfo: "Media-info",
@@ -97,6 +100,7 @@ export default {
     miRange: "Dynamisch bereik",
     miBitDepth: "Bitdiepte",
     miSampleRate: "Samplefrequentie",
+    miBitrate: "Bitrate",
     miFile: "Bestand",
     miInterlaced: "geïnterlinieerd",
     miPlayback: "Afspelen",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} aflevering", other: "{n} afleveringen" },
     seasonCount: { one: "{n} seizoen", other: "{n} seizoenen" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Onbekend",
@@ -300,7 +305,7 @@ export default {
     remoteActionAudioMenu: "Audiomenu",
     remoteActionEpisodeList: "Afleveringenlijst",
     remoteActionSubtitleNext: "Volgende ondertitels",
-    remoteActionAudioNext: "Volgend audiospoor",
+    remoteActionAudioNext: "Volgende audiotrack",
     remoteActionPlayPause: "Afspelen/Pauze",
     remoteKeysTitle: "Meer toetsen",
     remoteKeysHoldOk: "OK ingedrukt houden",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Apparaat autoriseren",
     qcSuccess: "Apparaat succesvol geautoriseerd!",
     qcError: "Ongeldige of verlopen code.",
+    qcOff: "Quick Connect is op deze server uitgeschakeld.",
     qcDesc: "Autoriseer een ander apparaat met een 6-cijferige code.",
     qcPlaceholder: "bijv. 123456",
 

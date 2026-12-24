@@ -21,6 +21,8 @@ export default {
     backToServers: "Retour à la sélection",
     switchServer: "Choisir un autre serveur",
     connectedServer: "Serveur connecté",
+    removeServerTitle: "Retirer ce serveur ?",
+    removeServerText: "Les connexions enregistrées, les paramètres et l'historique de recherche de ses profils seront supprimés de ce téléviseur.",
 
     // Login
     selectUser: "Qui regarde ?",
@@ -50,8 +52,8 @@ export default {
     latestMovies: "Films récemment ajoutés",
     latestSeries: "Séries récemment ajoutées",
     becauseSeen: "Parce que vous avez regardé {x}",
-    today: "Aujourd'hui",
-    remaining: "restant",
+    today: "aujourd'hui",
+    remaining: "restantes",
 
     // Library / Filter
     personNoTitles: "Aucun titre avec cette personne.",
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Aucune collection pour l'instant.",
     loadFailed: "Cette page n'a pas pu être chargée.",
     homeRowsFailed: "Certaines rangées n'ont pas pu être chargées.",
+    homeNoLibraries: "Ce profil n'a aucune médiathèque de films ou de séries.",
     goToShow: "Voir la série",
     status: "Statut",
     mediaInfo: "Infos média",
@@ -97,6 +100,7 @@ export default {
     miRange: "Plage dynamique",
     miBitDepth: "Profondeur de bits",
     miSampleRate: "Fréquence d'échantillonnage",
+    miBitrate: "Débit",
     miFile: "Fichier",
     miInterlaced: "entrelacé",
     miPlayback: "Lecture",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} épisode", other: "{n} épisodes" },
     seasonCount: { one: "{n} saison", other: "{n} saisons" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Inconnu",
@@ -503,10 +508,11 @@ export default {
     quickConnect: "Connexion rapide",
     qcInstruction: "Saisissez ce code dans votre application Jellyfin (téléphone/web) sous « Connexion rapide » :",
     qcQrHint: "Scannez avec un téléphone connecté à Jellyfin.",
-    qcAuthInstruction: "Saisissez un code à 6 chiffres depuis un autre appareil pour l'autoriser :",
+    qcAuthInstruction: "Saisissez ici le code à 6 chiffres affiché sur l'autre appareil pour l'autoriser :",
     qcAuthorizeBtn: "Autoriser l'appareil",
     qcSuccess: "Appareil autorisé avec succès !",
     qcError: "Code invalide ou expiré.",
+    qcOff: "La connexion rapide est désactivée sur ce serveur.",
     qcDesc: "Autorisez un autre appareil avec un code à 6 chiffres.",
     qcPlaceholder: "p. ex. 123456",
 
@@ -548,7 +554,7 @@ export default {
     infoDropped: "Images perdues",
 
     trickplay: "Vignettes d'aperçu au défilement",
-    trickplayDesc: "Affiche une vignette de l'instant pendant la recherche (si le serveur les a générées). Désactivé : nom du chapitre et heure uniquement.",
+    trickplayDesc: "Affiche une vignette de l'instant pendant la recherche (si le serveur les a générées). Désactivé : nom du chapitre et position uniquement.",
 
     statusTv: "Téléviseur",
     statusResolution: "Résolution",

@@ -21,6 +21,8 @@ export default {
     backToServers: "Înapoi la selecție",
     switchServer: "Alege alt server",
     connectedServer: "Server conectat",
+    removeServerTitle: "Elimini acest server?",
+    removeServerText: "Autentificările salvate, setările și istoricul căutărilor profilurilor sale se șterg de pe acest televizor.",
 
     // Login
     selectUser: "Cine se uită?",
@@ -50,7 +52,7 @@ export default {
     latestMovies: "Filme adăugate recent",
     latestSeries: "Seriale adăugate recent",
     becauseSeen: "Pentru că ai vizionat {x}",
-    today: "Azi",
+    today: "azi",
     remaining: "până la final",
 
     // Library / Filter
@@ -64,13 +66,14 @@ export default {
     noCollectionsYet: "Încă nu există colecții.",
     loadFailed: "Această pagină nu a putut fi încărcată.",
     homeRowsFailed: "Unele rânduri nu au putut fi încărcate.",
+    homeNoLibraries: "Acest profil nu are biblioteci cu filme sau seriale.",
     goToShow: "Mergi la serial",
     status: "Stare",
     mediaInfo: "Informații media",
     more: "Mai mult",
     addToPlaylist: "Adaugă la playlist",
     addToCollection: "Adaugă la colecție",
-    createNew: "Creează nou…",
+    createNew: "Creează…",
     create: "Creează",
     added: "Adăugat",
     alreadyAdded: "Deja adăugat",
@@ -97,6 +100,7 @@ export default {
     miRange: "Gamă dinamică",
     miBitDepth: "Adâncime de biți",
     miSampleRate: "Rată de eșantionare",
+    miBitrate: "Rată de biți",
     miFile: "Fișier",
     miInterlaced: "întrețesut",
     miPlayback: "Redare",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} episod", few: "{n} episoade", other: "{n} de episoade" },
     seasonCount: { one: "{n} sezon", few: "{n} sezoane", other: "{n} de sezoane" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Necunoscut",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Autorizează dispozitivul",
     qcSuccess: "Dispozitiv autorizat!",
     qcError: "Cod invalid sau expirat.",
+    qcOff: "Conectarea rapidă este dezactivată pe acest server.",
     qcDesc: "Autorizează alt dispozitiv cu un cod de 6 cifre.",
     qcPlaceholder: "ex. 123456",
 
@@ -548,7 +554,7 @@ export default {
     infoDropped: "Cadre pierdute",
 
     trickplay: "Miniaturi la derulare",
-    trickplayDesc: "Afișează o miniatură a momentului în timpul derulării (dacă serverul le-a generat). Oprit: doar numele capitolului și ora.",
+    trickplayDesc: "Afișează o miniatură a momentului în timpul derulării (dacă serverul le-a generat). Oprit: doar numele capitolului și poziția.",
 
     statusTv: "Televizor",
     statusResolution: "Rezoluție",

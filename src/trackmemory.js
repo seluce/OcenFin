@@ -1,7 +1,8 @@
 // Per-series memory of the chosen audio/subtitle LANGUAGE, so consecutive episodes keep the same
 // track choice. Matched by language (robust across episodes where the track order/index differs)
 // and persisted in localStorage. Subtitle "Off" is stored as the string 'off'.
-// Shape: { [seriesId]: { audio: <lang>, subtitle: { lang, forced, sdh } | 'off' } }
+// Shape: { [seriesId]: { audio: <lang>, audioAs: { lang, codec, title }, subtitle: { lang, forced, sdh, codec, title } | 'off' } }
+// Codec and title only tell the tracks of one language apart (likest(), §260); older records have none.
 //
 // PER PROFILE (Ferris, 2026-10-01): one key per user, `ocenfin:trackmem:<userId>`. One key for the
 // whole TV let one profile's choice for a series override the next profile's language settings, since
@@ -36,6 +37,29 @@ export function rememberTrack(seriesId, kind, value) {
   storeLocal(keyFor(_userId), JSON.stringify(data));
 }
 
+// A track without a language tag (many an external .srt) is remembered as that. It used to store nothing, so an older
+// choice for the series came back in the next episode (§260).
+const memoryLang = (s) => s.Language || 'und';
+// The tracks in the remembered language: those with the very code first, then the ones under another of its codes — an
+// MP4 episode says "deu" where the MKV before it said "ger" (§260). Brazilian and European Portuguese stand in for each
+// other only where the file has none of the remembered one.
+function inMemoryLang(streams, type, lang) {
+  const all = streams.filter(s => s.Type === type && langKey(memoryLang(s)) === langKey(lang))
+    .sort((a, b) => (memoryLang(b) === lang) - (memoryLang(a) === lang));
+  const same = all.filter(s => brazilian(s) === brazilian({ Language: lang }));
+  return same.length ? same : all;
+}
+
+const looks = (s) => ({ codec: subCodec(s), title: s.Title || '' });
+// Of the tracks the memory's rule allows, the one most like the track that was picked: its title, then its codec. With the
+// language alone the German PGS picked in one episode came back as the file's first German track in every next one (§260).
+// `usual` is what the rule takes by itself — it stays unless another one is closer (titles may name the episode).
+function likest(tracks, as, usual) {
+  if (as?.codec == null) return usual;   // an older record, or the language is enough
+  const score = (s) => { const l = looks(s); return (l.title !== as.title ? 0 : l.title ? 4 : 1) + (l.codec === as.codec ? 2 : 0); };
+  return tracks.reduce((best, s) => (score(s) > score(best) ? s : best), usual);
+}
+
 // A track picked BY HAND — in the Player's menu or in Details' dropdowns — becomes the series'
 // memory, as far as the profile wants that (rememberAudioTrack / rememberSubtitleTrack). One place
 // for both, so a choice made on the details page is not overruled by an older one from the Player.
@@ -44,13 +68,18 @@ export function rememberChoice(seriesId, kind, index, streams, prefs = {}) {
   if (!seriesId) return;
   if (kind === 'audio') {
     if (!prefs.rememberAudioTrack) return;
-    const lang = streams.find(s => s.Index === index && s.Type === 'Audio')?.Language;
-    if (lang) rememberTrack(seriesId, 'audio', lang);
+    const st = streams.find(s => s.Index === index && s.Type === 'Audio');
+    if (!st) return;
+    const lang = memoryLang(st);
+    rememberTrack(seriesId, 'audio', lang);
+    // The one the language alone leads to needs no more: by its codec an audio description could be the closer one later
+    rememberTrack(seriesId, 'audioAs', { lang });
+    if (matchRememberedAudioIndex(streams, seriesId) !== index) rememberTrack(seriesId, 'audioAs', { lang, ...looks(st) });
   } else if (prefs.rememberSubtitleTrack) {
     if (index === -1) { rememberTrack(seriesId, 'subtitle', 'off'); return; }
     const st = streams.find(s => s.Index === index && s.Type === 'Subtitle');
     // Language + the flags that distinguish same-language variants (Full vs Forced vs SDH).
-    if (st?.Language) rememberTrack(seriesId, 'subtitle', { lang: st.Language, forced: !!st.IsForced, sdh: !!st.IsHearingImpaired });
+    if (st) rememberTrack(seriesId, 'subtitle', { lang: memoryLang(st), forced: !!st.IsForced, sdh: !!st.IsHearingImpaired, ...looks(st) });
   }
 }
 
@@ -60,24 +89,30 @@ export function getRememberedTrack(seriesId, kind) {
   return _load()[seriesId]?.[kind] ?? null;
 }
 
-// Resolve a remembered choice against THIS title's stream list. Audio matches by language alone;
+// Resolve a remembered choice against THIS title's stream list. Audio matches by language;
 // subtitles by language plus the flags that distinguish same-language variants (Full vs Forced vs
-// SDH), falling back to any track of the language. Returns the stream Index, -1 for subtitle
+// SDH), falling back to any track of the language; several that match: likest(). Returns the stream Index, -1 for subtitle
 // 'off', or null when nothing is remembered or nothing matches. Lives here because Player
 // (setupPlayback) and Details (applySourceDefaults) carried token-identical copies whose comments
 // promised they mirror each other exactly — now they provably do.
 export function matchRememberedAudioIndex(streams, seriesId) {
   const remA = getRememberedTrack(seriesId, 'audio');
   if (!remA) return null;
-  const t = streams.find(s => s.Type === 'Audio' && s.Language === remA);
+  const own = inMemoryLang(streams, 'Audio', remA);
+  // Its flagged track, as matchLanguageStream() takes it: a main track picked by hand came back as the audio description
+  // before it (§260).
+  const usual = own.find(s => s.IsDefault && memoryLang(s) === memoryLang(own[0])) ?? own[0];
+  const as = getRememberedTrack(seriesId, 'audioAs');
+  const t = likest(own, as?.lang === remA ? as : null, usual);
   return t ? t.Index : null;
 }
 export function matchRememberedSubtitleIndex(streams, seriesId) {
   const remS = getRememberedTrack(seriesId, 'subtitle');
   if (remS === 'off') return -1;
   if (!remS?.lang) return null;
-  const subs = streams.filter(s => s.Type === 'Subtitle' && s.Language === remS.lang);
-  const t = subs.find(s => !!s.IsForced === remS.forced && !!s.IsHearingImpaired === remS.sdh) || subs[0];
+  const subs = inMemoryLang(streams, 'Subtitle', remS.lang);
+  const same = subs.filter(s => !!s.IsForced === remS.forced && !!s.IsHearingImpaired === remS.sdh);
+  const t = likest(same, remS, same[0]) || subs[0];
   return t ? t.Index : null;
 }
 
@@ -94,7 +129,16 @@ export function matchRememberedSubtitleIndex(streams, seriesId) {
 //             server's default → none
 // Returns stream indexes; -1 means "none" for subtitles and "the file's default" for audio.
 const subCodec = (s) => (s?.Codec || '').toLowerCase();
-const langOf = (s) => s?.Language?.toLowerCase() || null;
+// Brazilian Portuguese as Jellyfin passes it on ("pob" is OpenSubtitles' code). The settings have one Portuguese, so it
+// counts as that — after a "por" track, SDH included, but before a forced one (§260); tracklabel.js names it apart.
+const BRAZILIAN = ['pob', 'pt-br'];
+const brazilian = (s) => BRAZILIAN.includes(s.Language?.toLowerCase());
+// A code's language: the LANGUAGES key that lists it (ger = deu, fre = fra), else the code itself.
+function langKey(code) {
+  code = String(code).toLowerCase();
+  return BRAZILIAN.includes(code) ? 'pt' : LANGUAGES.find(l => l.codes.includes(code))?.key ?? code;
+}
+const langOf = (s) => s?.Language ? langKey(s.Language) : null;
 // Jellyfin's own list of "no language" tags (MediaStreamSelector.IsLanguageUndefined) — the track pick follows the
 // server's. tracklabel.js builds on it for the names.
 export const UNDEFINED_LANGS = ['und', 'unknown', 'undetermined', 'mul', 'zxx'];
@@ -108,13 +152,15 @@ function subtitleAutoEligible(s, prefs) {
   return CLIENT_SUB_CODECS.includes(subCodec(s)) && prefs.pgsRendering !== false;
 }
 
-// First audio stream in the preferred language, or null for 'default' / no match.
+// The audio stream in the preferred language, or null for 'default' / no match. Among several the one the file flags as
+// default, as the server picks — the first may be an audio description or an old stereo dub (§260) — else the first.
 function matchLanguageStream(streams, type, prefKey) {
   if (!prefKey || prefKey === 'default') return null;
   const lang = LANGUAGES.find(l => l.key === prefKey);
   if (!lang) return null;
-  const match = streams.find(s => s.Type === type && s.Language && lang.codes.includes(s.Language.toLowerCase()));
-  return match ? match.Index : null;
+  const own = streams.filter(s => s.Type === type && lang.codes.includes(langOf(s)))
+    .sort((a, b) => brazilian(a) - brazilian(b) || !!b.IsDefault - !!a.IsDefault);
+  return own[0]?.Index ?? null;
 }
 
 // The language of the audio that will play. -1 (the file's own default) is the track flagged
@@ -129,7 +175,7 @@ function audioLanguageOf(streams, audioIndex) {
 // used to win — on many releases that is "Deutsch (Forced)", signs only. Ranked instead: a full track
 // before a forced one, one the app shows without a transcode before one that costs Direct Play,
 // plain before SDH; the file's order among equals. null when the language has no track.
-const subtitleRank = (s, prefs) => (s.IsForced ? 4 : 0) + (subtitleAutoEligible(s, prefs) ? 0 : 2) + (s.IsHearingImpaired ? 1 : 0);
+const subtitleRank = (s, prefs) => (s.IsForced ? 4 : 0) + (subtitleAutoEligible(s, prefs) ? 0 : 2) + (s.IsHearingImpaired ? 1 : 0) + (brazilian(s) ? 1.5 : 0);
 function matchSubtitleLanguage(streams, lang, prefs) {
   let best = null;
   for (const s of streams) {
@@ -204,7 +250,7 @@ export function orderTracks(streams, type, prefs = {}, uiLang = null) {
   const groupOf = (s) => {
     const code = langOf(s);
     if (!code || UNDEFINED_LANGS.includes(code)) return '';
-    return LANGUAGES.find(l => l.codes.includes(code))?.key ?? code;
+    return code;
   };
   const preferred = (type === 'Audio' ? [prefs.audioLanguage, uiLang] : [prefs.subtitleLanguage, uiLang, prefs.audioLanguage])
     .filter(k => k && LANGUAGES.some(l => l.key === k));

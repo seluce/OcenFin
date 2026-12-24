@@ -19,7 +19,8 @@ async function ask(id, userId) {
   const res = await fetch(`${session.serverUrl}/Items/${id}?UserId=${userId}`, { headers: authHeaders() });
   if (res.ok) return res.text();
   console.warn('[title]', id, '→ HTTP', res.status);
-  return null;
+  if (res.status === 404) return null;
+  throw new Error(`HTTP ${res.status}`);
 }
 
 // Resolves to the answer's text, null when it did not come; it stays for whoever opens the title.
@@ -34,8 +35,8 @@ export function askAhead(id, userId) {
   return entry.text;
 }
 
-// The title now: the answer asked ahead, one still on its way included, else asked here. null = an HTTP error; throws as
-// fetch does.
+// The title now: the answer asked ahead, one still on its way included, else asked here. null = the server has no such title;
+// throws when it did not answer or could not.
 export async function titleText(id, userId) {
   const key = keyOf(id, userId), entry = kept.get(key);
   kept.delete(key);
@@ -59,7 +60,7 @@ export function askOnRest(userId) {
       const card = document.activeElement?.closest('[data-item-id][data-type]');
       if (!card || !box.contains(card) || NO_PAGE.has(card.dataset.type)) return;
       out = true;
-      await askAhead(card.dataset.itemId, userId());
+      await askAhead(card.dataset.opens || card.dataset.itemId, userId());
       out = false;
       if (due) { due = false; rested(); }
     };

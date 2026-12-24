@@ -39,8 +39,8 @@
   function moveClock() {
     clockOn = false;                          // fade out
     clockMoveTimeout = setTimeout(() => {
-      posX = 12 + Math.random() * 76;         // move invisibly to a new spot
-      posY = 16 + Math.random() * 64;
+      posX = 4 + Math.random() * 92;          // move invisibly to a new spot
+      posY = 4 + Math.random() * 92;
       clockOn = true;                         // fade back in
     }, 1200);
   }
@@ -105,11 +105,15 @@
     const ids = [...new Set(watchlist.items.map(it => it.SeriesId || it.Id).filter(Boolean))];
     shuffle(ids);
     const [favorites, listed] = await Promise.all([
-      fetchBackdrops('&Filters=IsFavorite'),
-      ids.length ? fetchBackdrops(`&Ids=${ids.slice(0, 80).join(',')}`) : [],
+      orNone(fetchBackdrops('&Filters=IsFavorite')),
+      ids.length ? orNone(fetchBackdrops(`&Ids=${ids.slice(0, 80).join(',')}`)) : [],
     ]);
     return [...favorites, ...listed];
   }
+
+  // One of several requests that dies alone takes nothing from the others' pictures (§260): the clock stood there for
+  // good. With all of them gone the list is empty, and the random request's own failure brings the clock.
+  const orNone = (request) => request.catch(() => []);
 
   // Fisher-Yates, in-place
   function shuffle(arr) {
@@ -127,9 +131,9 @@
         // "Watched / current" = ongoing series (Next Up) + started titles (Resume) + fully
         // watched, merged. The order prioritizes the current, deduplicated by ID.
         const [nextUp, resuming, played] = await Promise.all([
-          fetchNextUp(),
-          fetchBackdrops('&Filters=IsResumable'),
-          fetchBackdrops('&Filters=IsPlayed'),
+          orNone(fetchNextUp()),
+          orNone(fetchBackdrops('&Filters=IsResumable')),
+          orNone(fetchBackdrops('&Filters=IsPlayed')),
         ]);
         // The order prioritizes the current; deduplication is done by the universal pass below.
         list = [...nextUp, ...resuming, ...played];
@@ -258,7 +262,7 @@
     clearTimeout(artWaitCap);
   });
 
-  function dismiss() { onDismiss?.(); }
+  function dismiss(e) { onDismiss?.(e); }
   let useArt = $derived(mode === 'art' && artReady);
 
 </script>
@@ -273,7 +277,7 @@
      away from the view underneath and hand it back nowhere. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="fixed inset-0 bg-black z-[700] cursor-none select-none overflow-hidden"
-     onclick={dismiss} onkeydown={dismiss} onpointermove={(e) => { if (e.target === e.currentTarget) dismiss(); }} tabindex="-1">
+     onclick={dismiss} onkeydown={dismiss} onpointermove={(e) => { if (e.target === e.currentTarget) dismiss(e); }} tabindex="-1">
 
   {#if useArt}
     <!-- The gallery fades in from black once (ss-in: opacity only, on the compositor); then two layers crossfade. -->
@@ -300,8 +304,9 @@
     </div>
 
   {:else if mode !== 'art' || clockFallback}
-    <!-- CLOCK MODE: fades away and reappears at a new spot -->
-    <div class="absolute pointer-events-none ss-clock" style="left:{posX}%; top:{posY}%; opacity:{clockOn ? 1 : 0}">
+    <!-- CLOCK MODE: fades away and reappears at a new spot. posX/posY say how much of the free space lies left of and above
+         the block, so it is whole at every spot, however wide "05:28 AM" and the date are (§260) -->
+    <div class="absolute w-max pointer-events-none ss-clock" style="left:{posX}%; top:{posY}%; transform:translate(-{posX}%, -{posY}%); opacity:{clockOn ? 1 : 0}">
       <p class="text-gray-300 font-thin tabular-nums text-center" style="font-size: clamp(3rem, 8vw, 7rem); letter-spacing:0.15em">{timeString}</p>
       <p class="text-gray-400 text-center text-2xl font-light mt-1 tracking-wider">{dateString}</p>
       <p class="text-gray-600 text-center text-sm mt-3 tracking-widest font-medium">OCENFIN</p>   <!-- not `uppercase`: Turkish would write OCENFİN -->
@@ -311,7 +316,7 @@
 
 <style>
   .ss-fade  { transition: opacity 2s ease-in-out; }
-  .ss-clock { transform: translate(-50%, -50%); transition: opacity 1.1s ease-in-out; }
+  .ss-clock { transition: opacity 1.1s ease-in-out; }
   /* "Reduce animations" zeroes it (App) — then the gallery is simply there, which is its end state anyway. */
   .ss-in    { animation: ss-in 1.2s ease-out; }
   @keyframes ss-in { from { opacity: 0; } to { opacity: 1; } }
