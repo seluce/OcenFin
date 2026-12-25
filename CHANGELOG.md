@@ -88,6 +88,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   Play never starts the series from the beginning only because the server did not answer.
 - **Extras and downloaded subtitles.** Back from an extra lands on it again, and after downloading a subtitle the
   selection stays on the title page.
+- **ASS subtitles with old Chinese or Korean fonts.** Some older fonts that come inside a video file were not used
+  properly, and the text looked wrong; now it is shown as intended.
 - **Trailers in the app's own window.** The screensaver stays away while one plays, and one that cannot be played says
   so instead of showing a black screen.
 - **The screensaver's clock fits on the screen.** With the 12-hour format it could be cut off at the edge.
@@ -110,6 +112,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   language writes them, and many small wordings were tidied up.
 - **The clock at midnight and noon.** On webOS 25 it could show 24 instead of 00, or 00 instead of 12 with the 12-hour
   clock.
+
+### Internal
+
+- **Updated libraries.** JASSUB 2.5.39, the engine for styled subtitles (ASS), is a good deal smaller, and with it the
+  app; Vite 8.4.6 and its Svelte plugin bring bug fixes to the build.
 
 ## 2026.12.21
 

@@ -9,15 +9,15 @@
     "preview": "vite preview"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "svelte": "^5.63.0",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   },
   "dependencies": {
     "hls.js": "^1.7.5",
-    "jassub": "^2.5.38",
+    "jassub": "^2.5.39",
     "libbitsub": "^1.13.3",
     "uqr": "^0.1.3"
   }
