@@ -90,8 +90,9 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   selection stays on the title page.
 - **ASS subtitles with old Chinese or Korean fonts.** Some older fonts that come inside a video file were not used
   properly, and the text looked wrong; now it is shown as intended.
-- **Blu-ray and DVD subtitles.** Long tracks load in one go instead of in many small pieces, and a DVD line no longer
-  stays on the screen when you shift the subtitles to a moment without one.
+- **Blu-ray and DVD subtitles.** Long tracks load in one go instead of in many small pieces, Blu-ray lines already show
+  while the rest is still loading, and a DVD line no longer stays on the screen when you shift the subtitles to a moment
+  without one.
 - **Trailers in the app's own window.** The screensaver stays away while one plays, and one that cannot be played says
   so instead of showing a black screen.
 - **The screensaver's clock fits on the screen.** With the 12-hour format it could be cut off at the edge.
@@ -118,7 +119,7 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 ### Internal
 
 - **Updated libraries.** JASSUB 2.5.39, the engine for styled subtitles (ASS), is a good deal smaller, and with it the
-  app; libbitsub 2.0.0, the one for Blu-ray and DVD subtitles, draws them with less work and memory; Vite 8.4.6 and its
+  app; libbitsub 2.0.2, the one for Blu-ray and DVD subtitles, draws them with less work and memory; Vite 8.4.6 and its
   Svelte plugin bring bug fixes to the build.
 
 ## 2026.12.21

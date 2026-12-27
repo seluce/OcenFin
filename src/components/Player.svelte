@@ -8,8 +8,7 @@
   import { titleText } from '../ahead.js';
   import { getPlaybackInfoFast, prefetchPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
-  import { initWasm, warmup } from 'libbitsub';
-  import { PgsSubtitles, VobSubSubtitles } from '../graphicsubs.js';
+  import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
   import EpisodeCard from './EpisodeCard.svelte';
@@ -1021,7 +1020,7 @@
     }
     // libbitsub looks its cues up at mediaTime + timeOffset, so the SIGN IS INVERTED against our
     // convention. Its setter draws again at once, so an adjustment lands while paused too:
-    // currentTime stays put, the cue moves (or goes, see graphicsubs.js).
+    // currentTime stays put, the cue moves (or goes, since 2.0.1).
     if (graphicRenderer) graphicRenderer.timeOffset = -subtitleOffset;
   }
   // In the app's language: "+0,5 s" in German, "+0.5 s" in English (it used to force the comma).
@@ -1291,11 +1290,9 @@
       // NOTE: our rVFC polyfill would also satisfy the check, but it is installed in the ASS path
       // only — relying on that call order to keep graphic subtitles alive would be fragile.
       frameAwareSync: false,
-      // The whole track first, then the first line. Since 2.0.0 a PGS track shows as soon as its first piece is there, and
-      // the last cue known so far counts as the running one: resumed an hour in, lines from the film's beginning
-      // flickered through until the file was complete (CODE-HEALTH §262). Up to 1.13 it waited by itself.
-      streamingLoad: false,
-      // REQUIRES libbitsub >= 1.11.0. Up to 1.10.2 the worker never came up: its inline glue
+      // REQUIRES libbitsub >= 2.0.1: 2.0.0 flashed lines from the film's beginning while a PGS track was still loading and
+      // left a VobSub line standing after a paused jump into a gap (CODE-HEALTH §262).
+      // And never below 1.11.0: up to 1.10.2 the worker never came up: its inline glue
       // instantiated the WASM with a single `__wbindgen_placeholder__` import while the shipped module
       // needs 10 from './libbitsub_bg.js', the resulting LinkError was swallowed, and the first parse
       // then failed with "reading 'PgsParser'" of null — so every cue was decoded on the main thread,
@@ -1313,20 +1310,20 @@
         if (ev?.type === 'renderer-change') dlog('[OcenFin] libbitsub graphics backend:', ev.renderer);
         else if (ev?.type === 'worker-state') dlog('[OcenFin] libbitsub worker:',
           ev.fallback ? 'main-thread fallback' : (ev.ready ? 'off-main-thread' : 'starting'));
-        else if (ev?.type === 'loaded') {
-          // Once per track, and with streamingLoad off only when all of it is there.
+        // 'loaded' comes once per track, with its first piece: PGS shows while the rest is still loading.
+        else if (ev?.type === 'loaded') dlog('[OcenFin] libbitsub first cues:', ev.format, 'in ' + Math.round(performance.now() - t0) + ' ms');
+        else if (ev?.type === 'indexed' && !ev.partial)
           dlog('[OcenFin] libbitsub complete:', ev.format, 'cues=' + (ev.metadata?.cueCount ?? 0), 'in ' + Math.round(performance.now() - t0) + ' ms');
-        }
       },
     };
     try {
       // The codec is known → pick the explicit renderer (no format auto-detection needed).
       mine = graphicRenderer = PGS_CODECS.includes(codec)
-        ? new PgsSubtitles(opts)
+        ? new PgsRenderer(opts)
         // VobSub is ALWAYS the server's extracted .mks (the profile's Container sees to that). Loading
         // from a URL, libbitsub tells .mks from an .idx/.sub pair by this name alone — and the
         // DeliveryUrl ends in ".dvdsub", which once sent it looking for an .idx ("MISSING_INPUT").
-        : new VobSubSubtitles({ ...opts, fileName: 'track.mks' });
+        : new VobSubRenderer({ ...opts, fileName: 'track.mks' });
       if (subtitleOffset) graphicRenderer.timeOffset = -subtitleOffset;   // kept across a rebuild, sign as in adjustSubtitleOffset
       dlog('[OcenFin] image subtitle via libbitsub:', stream.Index, stream.Codec);
     } catch (e) { dlog('[OcenFin] libbitsub renderer error:', e?.message); disposeGraphic(); }
