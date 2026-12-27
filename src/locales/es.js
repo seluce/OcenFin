@@ -21,6 +21,8 @@ export default {
     backToServers: "Volver a la selección",
     switchServer: "Elegir otro servidor",
     connectedServer: "Servidor conectado",
+    removeServerTitle: "¿Quitar este servidor?",
+    removeServerText: "Se borrarán de este televisor los inicios de sesión guardados, los ajustes y el historial de búsqueda de sus perfiles.",
 
     // Login
     selectUser: "¿Quién está viendo?",
@@ -50,8 +52,8 @@ export default {
     latestMovies: "Películas añadidas recientemente",
     latestSeries: "Series añadidas recientemente",
     becauseSeen: "Porque has visto {x}",
-    today: "Hoy",
-    remaining: "restante",
+    today: "hoy",
+    remaining: "restantes",
 
     // Library / Filter
     personNoTitles: "No hay títulos con esta persona.",
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Aún no hay colecciones.",
     loadFailed: "No se ha podido cargar esta página.",
     homeRowsFailed: "No se han podido cargar algunas filas.",
+    homeNoLibraries: "Este perfil no tiene bibliotecas de películas ni de series.",
     goToShow: "Ir a la serie",
     status: "Estado",
     mediaInfo: "Información del medio",
@@ -97,6 +100,7 @@ export default {
     miRange: "Rango dinámico",
     miBitDepth: "Profundidad de bits",
     miSampleRate: "Frecuencia de muestreo",
+    miBitrate: "Tasa de bits",
     miFile: "Archivo",
     miInterlaced: "entrelazado",
     miPlayback: "Reproducción",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} episodio", other: "{n} episodios" },
     seasonCount: { one: "{n} temporada", other: "{n} temporadas" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Desconocido",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Autorizar dispositivo",
     qcSuccess: "¡Dispositivo autorizado correctamente!",
     qcError: "Código no válido o caducado.",
+    qcOff: "La conexión rápida está desactivada en este servidor.",
     qcDesc: "Autoriza otro dispositivo con un código de 6 dígitos.",
     qcPlaceholder: "p. ej. 123456",
 

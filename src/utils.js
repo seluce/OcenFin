@@ -48,6 +48,17 @@ export function dropTrapOnOutro(e) {
   root.querySelectorAll?.('[data-focus-trap]').forEach((el) => el.removeAttribute('data-focus-trap'));
 }
 
+// Its counterpart: opened again while still fading out, the SAME element's fade turns round — the trap stayed gone and no
+// focusOnMount ran again, so the overlay stood over a page that kept the keys (§260). An ordinary opening still has its
+// trap and is left alone. `entry`: what to focus, else the first button in it, else the panel itself.
+export function trapOnReopen(e, entry) {
+  const root = e?.currentTarget;
+  if (!root || root.hasAttribute('data-focus-trap')) return;
+  root.setAttribute('data-focus-trap', '');
+  if (root.contains(document.activeElement)) return;
+  (root.contains(entry) ? entry : root.querySelector('button:not([disabled]), input:not([disabled])') || root.querySelector('[tabindex]'))?.focus();
+}
+
 // ▲▼ scroll a long text in a dialog (media info, a whole plot or biography) instead of moving focus.
 export function scrollByKey(e, el) {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -81,8 +92,8 @@ export function makeFocusReturn() {
     },
     // The remembered element can stop existing before it is used — a dialog closed because the
     // surface underneath it changed takes its own trigger with it. Only the caller knows what to
-    // land on instead, so it drops the target and decides for itself.
-    cancel() { saved = null; },
+    // land on instead, so it drops the target and decides for itself (it gets it handed back).
+    cancel() { const el = saved; saved = null; return el; },
     get pending() { return !!saved; },
   };
 }
@@ -90,16 +101,18 @@ export function makeFocusReturn() {
 // A view that puts a kept page up first and lays the server's answer over it (§164/§165): the answer can take away the
 // card that has focus — a title gone, a playlist entry removed on the title page meanwhile — and focus fell to <body>,
 // where the next key opens the sidebar. Then the card now standing at its place (the last one, if it was further down),
-// else `fallback`. `apply` makes the change; nothing happens if focus was not on a card of `root` or has moved on.
+// else `fallback`. A card that is still there but was moved in the page loses focus too (the browser drops it with the
+// move) and gets it back. `apply` makes the change; nothing happens if focus was not on a card of `root` or has moved on.
 export async function holdCardFocus(root, fallback, apply) {
-  const cards = () => [...(root?.querySelectorAll('[data-item-id]') || [])];
+  const cards = () => root?.isConnected ? [...root.querySelectorAll('[data-item-id]')] : [];   // the list may be gone as a whole
   const el = document.activeElement;
   const at = el && root?.contains(el) ? cards().indexOf(el) : -1;
   apply();
   if (at < 0) return;
   await tick();
   const now = document.activeElement;
-  if (el.isConnected || (now && now !== document.body)) return;
+  if (now && now !== document.body) return;
+  if (el.isConnected) { el.focus(); return; }
   const left = cards();
   (left[Math.min(at, left.length - 1)] || fallback)?.focus();
 }
@@ -139,7 +152,28 @@ export function pageMemory(max) {
       return page;
     },
     put(page) { pages = [page, ...pages.filter(p => p.key !== page.key)].slice(0, max); },
+    drop(key) { pages = pages.filter(p => p.key !== key); },
   };
+}
+
+// The same question asked again behind something already on screen — a list or a title page Back came back to (§256).
+// Mostly nothing or only marks have changed since, and putting the whole answer up replaced every card for it.
+// answerShape(): the answer without its marks (UserData is flat JSON; anything the pattern misses only makes it read as
+// changed). Where it is the shape of what is on screen, takeMarks() writes just the marks that differ into the titles
+// standing there — false when they are not the same titles in the same order (a local edit), and the answer goes up whole.
+export const answerShape = (text) => text.replace(/"UserData":\{[^{}]*\},?/g, '');
+export function takeMarks(list, fresh) {
+  if (list.length !== fresh.length || fresh.some((it, i) => it.Id !== list[i].Id)) return false;
+  fresh.forEach((it, i) => takeMark(list[i], it.UserData));
+  return true;
+}
+export function takeMark(item, now) {
+  const was = item.UserData;
+  // A folder's share seen comes only where RecursiveItemCount was asked for, and a question about marks does not ask:
+  // worked out as the server does, or a started series lost its bar with every episode marked (§260)
+  if (now && now.PlayedPercentage == null && now.UnplayedItemCount != null && item.RecursiveItemCount > 0)
+    now = { ...now, PlayedPercentage: Math.max(0, 100 - now.UnplayedItemCount / item.RecursiveItemCount * 100) };
+  if (now && (!was || Object.keys(now).some(k => now[k] !== was[k]))) item.UserData = now;
 }
 
 // Detects the "back" action: Escape, Backspace OR the webOS remote
@@ -276,8 +310,10 @@ export function tvKeyboard(node) {
 // should a keyup ever go missing (on-screen keyboard); a repeat arrives far faster than that.
 // A held OK also acts only on what it was PRESSED on (§247): once the press has moved focus on — a page,
 // a dialog, a menu — its repeats reach nothing until release. They opened the first card's menu of a library
-// entered by OK and started the film "Surprise me" had opened. Holding on the same element is untouched (a
-// card's long press, the guards above).
+// entered by OK and started the film "Surprise me" had opened.
+// And on the same element one press is ONE click (§260): held on a button that keeps focus — a heart, a switch, Retry —
+// every repeat sent its request again and left the state to chance. The keydowns still arrive (a card's long press, the
+// Player's keys); only the click is held back. A stepper that should run while held says so: data-ok-repeats.
 // App-lifetime, installed once from the root's onMount.
 let _enterDownAt = 0, _enterRepeat = false, _enterOn = null;
 export function installEnterRepeatGuard() {
@@ -289,6 +325,7 @@ export function installEnterRepeatGuard() {
     _enterDownAt = now;
     if (!_enterRepeat) _enterOn = document.activeElement;
     else if (document.activeElement !== _enterOn) { e.preventDefault(); e.stopImmediatePropagation(); }
+    else if (!_enterOn?.closest('[data-ok-repeats]')) e.preventDefault();
   }, true);
   window.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.keyCode === 13) release(); }, true);
   window.addEventListener('blur', release);                 // another app in front: its keyup never reaches us
@@ -304,54 +341,59 @@ export function isRepeatedEnter() { return _enterRepeat; }
 // behavior). So that the still-held OK key doesn't immediately trigger the first menu entry,
 // the context menu only "arms" itself after the key or pointer is released.
 // When the element loses focus (menu opens), the press state is reset.
-export function longPress(duration = 500) {
+// On one element, or once on a grid for all its cards: longPress('[data-item-id]') (§253, the library's thousands). The
+// event is dispatched on the pressed card and bubbles, so the grid's own `onlongpress` finds it in e.target.
+const LONG_PRESS = 500;
+export function longPress(cards = '') {
   return (node) => {
-    let pressing = false;
+    const cardOf = (e) => cards ? e.target.closest(cards) : node;
+    let pressed = null;    // the card held down
     let fired = false;
     let timer = null;
-    let suppressClick = false;
+    let swallow = null;    // the card whose next click belongs to a long pointer press
 
-    function startTimer() {
+    function press(card) {
+      pressed = card; fired = false;
       clearTimeout(timer);
-      timer = setTimeout(() => { fired = true; node.dispatchEvent(new CustomEvent('longpress')); }, duration);
+      timer = setTimeout(() => { fired = true; card.dispatchEvent(new CustomEvent('longpress', { bubbles: true })); }, LONG_PRESS);
     }
-    function reset() { pressing = false; fired = false; clearTimeout(timer); timer = null; }
+    function reset() { pressed = null; fired = false; clearTimeout(timer); timer = null; }
 
     // ── Keyboard (OK in 5-way mode) ────────────────────────────
     function onKeyDown(e) {
       if (e.key !== 'Enter' && e.keyCode !== 13) return;
-      e.preventDefault();          // suppresses the automatic / repeated click
-      if (pressing) return;        // ignore auto-repeat
-      pressing = true; fired = false;
-      startTimer();
+      const card = cardOf(e);
+      if (!card) return;
+      e.preventDefault();                 // suppresses the automatic / repeated click
+      if (pressed !== card) press(card);  // else auto-repeat
     }
     function onKeyUp(e) {
       if (e.key !== 'Enter' && e.keyCode !== 13) return;
-      if (!pressing) return;
-      clearTimeout(timer);
-      const wasLong = fired;
-      pressing = false; fired = false;
-      if (!wasLong) node.click();  // short press → normal action (long already fired 'longpress')
+      const card = pressed, wasLong = fired;
+      if (!card || cardOf(e) !== card) return;
+      reset();
+      if (!wasLong) card.click();  // short press → normal action (long already fired 'longpress')
     }
 
     // ── Pointer (Magic Remote cursor / mouse) ──────────────────
-    function onPointerDown() { pressing = true; fired = false; suppressClick = false; startTimer(); }
-    function onPointerUp() {
-      if (!pressing) return;
-      clearTimeout(timer);
-      if (fired) suppressClick = true;   // long pointer press → swallow the following click
-      pressing = false; fired = false;
+    function onPointerDown(e) { swallow = null; const card = cardOf(e); if (card) press(card); }
+    function onPointerUp(e) {
+      if (!pressed || cardOf(e) !== pressed) return;
+      if (fired) swallow = pressed;   // long pointer press → swallow the following click
+      reset();
     }
     function onClickCapture(e) {
-      if (suppressClick) { e.preventDefault(); e.stopImmediatePropagation(); suppressClick = false; }
+      if (swallow && cardOf(e) === swallow) { e.preventDefault(); e.stopImmediatePropagation(); swallow = null; }
     }
+    // Pointer or focus gone from the card (its menu opened) → clear the state. The bubbling events, for the grid's sake.
+    function onGone(e) { if (pressed?.contains(e.target) && !pressed.contains(e.relatedTarget)) reset(); }
 
     node.addEventListener('keydown', onKeyDown);
     node.addEventListener('keyup', onKeyUp);
     node.addEventListener('pointerdown', onPointerDown);
     node.addEventListener('pointerup', onPointerUp);
-    node.addEventListener('pointerleave', reset);
-    node.addEventListener('blur', reset);                    // focus gone (menu opens) → clear state
+    node.addEventListener('pointerout', onGone);
+    node.addEventListener('focusout', onGone);
     node.addEventListener('click', onClickCapture, true);    // capture phase: before the normal click
 
     return () => {
@@ -360,12 +402,18 @@ export function longPress(duration = 500) {
       node.removeEventListener('keyup', onKeyUp);
       node.removeEventListener('pointerdown', onPointerDown);
       node.removeEventListener('pointerup', onPointerUp);
-      node.removeEventListener('pointerleave', reset);
-      node.removeEventListener('blur', reset);
+      node.removeEventListener('pointerout', onGone);
+      node.removeEventListener('focusout', onGone);
       node.removeEventListener('click', onClickCapture, true);
     };
   };
 }
+
+// Is this on screen, as far as its VIEW goes? Four views stay mounted while another one is up: the home screen and the
+// search under display:none, the library and the list view left last (favourites, a person, a collection — §256) put
+// away with `data-away` (app.css, §253), where the browser still answers
+// offsetParent and every rect with the last layout. So every look-up across views asks this, never offsetParent alone.
+export const isShown = (el) => !!el && !el.closest('[data-away]') && el.offsetParent !== null;
 
 // A profile's picture, null without one. ONE spelling for every place that shows it (sidebar, profile picker, PIN pad,
 // Settings): App preloads the picker's pictures while the way there is open (preloadProfiles()), and the browser finds
@@ -473,12 +521,13 @@ export function backdropPreview(set) {
 // (series, via Jellyfin's PlayedPercentage). For progress bars.
 // A watched title shows the tick (CardStatus), not a full bar: Jellyfin reports a watched series or
 // season as PlayedPercentage 100, which drew a full bar under the tick. A started position still
-// shows — a watched film being watched again keeps its bar.
+// shows — a watched film being watched again keeps its bar. A film's or an episode's share is its position's, so it goes with
+// it: a progress reset here left the bar (§260). Only a folder (it counts what is unwatched) has one of its own.
 export function itemProgress(item) {
   if (item.UserData?.PlaybackPositionTicks && item.RunTimeTicks)
     return (item.UserData.PlaybackPositionTicks / item.RunTimeTicks) * 100;
   if (item.UserData?.Played) return 0;
-  if (item.UserData?.PlayedPercentage) return item.UserData.PlayedPercentage;
+  if (item.UserData?.UnplayedItemCount != null) return item.UserData.PlayedPercentage || 0;
   return 0;
 }
 
@@ -536,12 +585,16 @@ export function runtimeLabel(ticks) {
 // A number in the app language's digits, with a unit Intl names in that language ("GB", French "Go") or none. The
 // formatter is kept per language and form: the player's info overlay is read once a second.
 const numFormats = new Map();
-function numberIn(n, digits, unit = '') {
-  const lang = i18n.lang || 'en', key = `${lang}|${digits}|${unit}`;
+function numberIn(n, digits, unit = '', min = 0) {
+  const lang = i18n.lang || 'en', key = `${lang}|${digits}|${unit}|${min}`;
   let fmt = numFormats.get(key);
-  if (!fmt) numFormats.set(key, fmt = new Intl.NumberFormat(lang, unit ? { style: 'unit', unit, maximumFractionDigits: digits } : { maximumFractionDigits: digits }));
+  if (!fmt) numFormats.set(key, fmt = new Intl.NumberFormat(lang, { ...(unit && { style: 'unit', unit }), minimumFractionDigits: min, maximumFractionDigits: digits }));
   return fmt.format(n);
 }
+// A community rating, "8,4" — always one decimal, 8 is "8,0" — and a share, "78 %", Turkish "%78" (§260: the meta line
+// wrote "8.4" and "78%" in every language).
+export const ratingLabel = (n) => numberIn(n, 1, '', 1);
+export const percentLabel = (n) => numberIn(n, 0, 'percent');
 // A video stream's frame rate, "23.976 fps" — not rounded to 24: 23.976, 29.97 and 59.94 are what tell a film, a TV
 // recording and a sports broadcast apart (§148). The media info and the player's info overlay; '' without one.
 export function frameRateLabel(v) {
@@ -565,12 +618,13 @@ export function bitrateLabel(bps) {
 // The time of day as the app writes it everywhere — the clock, the screensaver, the player, "ends at" (§142; it was
 // spelled out in five places). The app language is a valid BCP-47 tag, so every locale formats its own way. The
 // formatter is kept per language and format: toLocaleTimeString with options builds a new one on every call, and the
-// player's "ends at" is read about four times a second.
+// player's "ends at" is read about four times a second. hourCycle, never hour12: on webOS 25's engine that turned
+// 00:05 into "24:05" in English and Korean, and 12:05 PM into "00:05 PM" in the languages with a 24-hour clock (§260).
 const timeFormats = new Map();
 export function timeOfDay(date, use24h) {
   const lang = i18n.lang || 'en', key = `${lang}|${use24h ? 24 : 12}`;
   let fmt = timeFormats.get(key);
-  if (!fmt) timeFormats.set(key, fmt = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hour12: !use24h }));
+  if (!fmt) timeFormats.set(key, fmt = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hourCycle: use24h ? 'h23' : 'h12' }));
   return fmt.format(date);
 }
 
@@ -584,7 +638,8 @@ export function endsAtLabel(item, use24h) {
 
 // Card/grid subtitle: episode → "S1:E2 – Title"; series → year range ("2016 – 2019" / "2024 – today"); otherwise the
 // production year. Every card caption and the year in the title meta line (TitleMeta) — Search, Collection,
-// Favourites' posters and the person page showed a series' first year only (§141).
+// Favourites' posters and the person page showed a series' first year only (§141). The end date is midnight UTC: read
+// as local time, one of 1 January fell into the year before on a TV west of Greenwich (§260).
 export function getItemSubtitle(item) {
   if (item.Type === 'Episode') {
     const code = episodeCode(item);
@@ -594,7 +649,7 @@ export function getItemSubtitle(item) {
     const start = item.ProductionYear || '';
     const end   = item.Status === 'Continuing'
       ? i18n.t.today
-      : (item.EndDate ? new Date(item.EndDate).getFullYear() : '');
+      : (item.EndDate ? new Date(item.EndDate).getUTCFullYear() : '');
     if (start && end && start != end) return `${start} – ${end}`;
     return start.toString();
   }
@@ -811,30 +866,11 @@ export function authHeaders(token = session.token) {
   };
 }
 
-// A title's favourite and watched marks on the server (§142: five places wrote the request out). Resolves to whether
-// the server took it — an error ANSWER (403, 404, 500) never throws, so `res.ok` is the test, and a network error is
-// false as well. The optimistic flip and the rollback stay with the view: each has its own state to put back.
-function markItem(route, id, userId, on, token) {
-  return fetch(`${session.serverUrl}/${route}/${id}?UserId=${userId}`, { method: on ? 'POST' : 'DELETE', headers: authHeaders(token) })
-    .then(r => { if (!r.ok) console.warn(`[OcenFin] ${route} ${on ? 'POST' : 'DELETE'}: HTTP ${r.status}`); return r.ok; },
-          e => { console.warn(`[OcenFin] ${route}:`, e?.message || e); return false; });
-}
-// Every favourite mark the server took, numbered (§170): the favourites' kept page asks whether the ones since it was
-// kept are already on it — a title marked on a page not opened from there is not, and would pop in a moment later.
-// The last 100; whoever asks about an older number gets null ("cannot tell").
-const favMarks = [];
-let favSeq = 0;
-export const favoriteSeq = () => favSeq;
-export const favoriteMarksSince = (seq) => favMarks.length && favMarks[0].seq > seq + 1 ? null : favMarks.filter(m => m.seq > seq);
-export const setFavorite = (id, userId, on) => markItem('UserFavoriteItems', id, userId, on).then(ok => {
-  if (ok) { favMarks.push({ seq: ++favSeq, id, on }); if (favMarks.length > 100) favMarks.shift(); }
-  return ok;
-});
-// token: another profile's — a shared profile's members (§208); none = the signed-in one
-export const setPlayed   = (id, userId, on, token) => markItem('UserPlayedItems', id, userId, on, token);
 // Titles added to a playlist or collection, counted per list (§171) — the picker and the watchlist's bookmark report
 // each one the server took. A list's kept page remembers the count it was asked at: opened afresh with a higher one,
 // it loads anew, or the new title would pop in a moment after the page came up. Back takes the kept page regardless.
+// A NEW playlist or collection counts for its library, by its CollectionType ('playlists', 'boxsets'): the library and the
+// home screen's collections row load afresh at their next visit (§260).
 const listAdds = new Map();
 export const noteListAdd  = (id) => { listAdds.set(id, (listAdds.get(id) || 0) + 1); };
 export const listAddCount = (id) => listAdds.get(id) || 0;
@@ -923,6 +959,7 @@ export function hint(delay = 350) {
       document.body.appendChild(tip);
       position();
       requestAnimationFrame(() => { if (tip) tip.style.opacity = '1'; });
+      window.addEventListener('wheel', destroy, { passive: true });   // its button scrolls away under it (§260)
     }
     // Center above the button; flip below near the top edge; clamp to the viewport.
     function position() {
@@ -937,7 +974,10 @@ export function hint(delay = 350) {
       tip.style.top = `${top}px`;
     }
     function show() { clearTimeout(timer); timer = setTimeout(build, delay); }
-    function destroy() { clearTimeout(timer); if (tip) { tip.remove(); tip = null; } }
+    function destroy() {
+      clearTimeout(timer);
+      if (tip) { tip.remove(); tip = null; window.removeEventListener('wheel', destroy); }
+    }
 
     // Keep the visible hint in sync when the button's aria-label changes while it is shown
     // (e.g. after clicking "mark as watched", the label flips to "mark as unwatched").
@@ -988,6 +1028,7 @@ export function hint(delay = 350) {
 // take 0 (the server may extract them from a large file for minutes; the film plays meanwhile), the online subtitle
 // search 2 minutes (the server asks the providers). A request that runs out raises the banner only if the server does
 // not answer a quick check either — one slow request on a healthy server is no lost connection.
+// `quiet: true`, read here only too, never raises it: a question nobody would miss (App's pageAfresh(), §260).
 const FETCH_TIMEOUT = 30000;
 let _serverCheck = null;
 function checkServer(orig) {
@@ -1046,12 +1087,12 @@ export function installConnectionGuard() {
       if (init?.signal?.aborted) {   // given up — by the bound here (ms > 0: the signal is ours) or by the caller
         if (ms > 0) {
           console.warn(`[fetch] no answer within ${ms / 1000} s: ${url.replace(/^[a-z]+:\/\/[^/]+/i, '').split('?')[0]}`);
-          if (isServer) checkServer(orig);
+          if (isServer && !init.quiet) checkServer(orig);
           // Our TimeoutError, not what fetch threw: Chromium 120 (webOS 25) rejects with its own AbortError
           // (a DOMException, code 20) and ignores the abort reason; newer engines throw the reason itself (§162).
           throw init.signal.reason ?? err;
         }
-      } else if (isServer) session.connectionLost = true;
+      } else if (isServer && !init?.quiet && session.serverUrl && url.startsWith(session.serverUrl)) session.connectionLost = true;   // still the server in use (§260)
       throw err;
     } finally { clearTimeout(timer); }
   };
@@ -1504,7 +1545,7 @@ export function decodeBlurHash(hash, width = 32, height = 32, punch = 1) {
         pixels[o++] = linToSRGB(b); pixels[o++] = linToSRGB(g); pixels[o++] = linToSRGB(r);
       }
     }
-    return bmpDataUrl(pixels, width, height, rowSize);
+    return bmpDataUrl(pixels, width, height);
   } catch { return null; }
 }
 
@@ -1520,7 +1561,7 @@ export function decodeBlurHash(hash, width = 32, height = 32, punch = 1) {
 // disagree over whether to read it as alpha. Placeholders are opaque, so the ambiguity is simply
 // avoided. Rows bottom-up with a positive height is the universally supported layout — top-down
 // via a negative height would save the row arithmetic but is the less well-trodden path.
-function bmpDataUrl(pixels, width, height, rowSize) {
+function bmpDataUrl(pixels, width, height) {
   const HEADER = 54;
   const size = HEADER + pixels.length;
   const buf = new Uint8Array(size);
@@ -1577,11 +1618,15 @@ export function blurHashTint(hash) {
 // Svelte attachment (factory): set the decoded BlurHash as the background of an <img> (cached per hash).
 // On a hash change the attachment re-runs automatically (it is a reactive effect).
 const _blurCache = new Map();
+// What a poster shows while it waits its turn (posterqueue.js) and once it failed: a transparent pixel, so its BlurHash (the
+// <img>'s own background) shows through. Without a src Chromium draws the broken-image icon and the alt text over it, with
+// alt="" a silver 1 px frame.
+export const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 export function blurUp(hash) {
   return (node) => {
-    // Graceful fallback: if the real image fails to load (dead tag, server hiccup), drop the src so
-    // only the blurhash placeholder remains instead of the browser's broken-image icon.
-    node.onerror = () => node.removeAttribute('src');
+    // Graceful fallback: if the real image fails to load (dead tag, server hiccup), only the
+    // blurhash placeholder remains instead of the browser's broken-image icon.
+    node.onerror = () => { node.src = PIXEL; };
     if (!hash) { node.style.backgroundImage = ''; return; }
 
     const apply = (url) => {

@@ -19,11 +19,15 @@ const appinfo = JSON.parse(
 // The B4 stays on the build it has run since 2.5.x; measured, the plain one is as fast on a desktop
 // and needs ~13 MB less heap with a 20 000-line script (CODE-HEALTH §78). Warns if a JASSUB update
 // renames a reference, so the saving cannot vanish unnoticed.
+// Its import of rvfc-polyfill goes out as well: the package is GPL-3.0, OcenFin ships under MIT, and it only fills in a
+// requestVideoFrameCallback that is MISSING — every Chromium the app runs on has one (webOS' silent one is the
+// Player's business, ensureVideoFrameCallback()) (CODE-HEALTH §260).
 function jassubSimdOnly() {
   const swaps = {
     '/node_modules/jassub/dist/jassub.js': [
       ["new URL('./wasm/jassub-worker.wasm', import.meta.url)", "new URL('./wasm/jassub-worker-modern.wasm', import.meta.url)"],
       ["new URL('./wasm/jassub-worker.js', import.meta.url)", "new URL('./wasm/jassub-worker-modern.js', import.meta.url)"],
+      ["import 'rvfc-polyfill';", ''],
     ],
   };
   return {
@@ -32,7 +36,7 @@ function jassubSimdOnly() {
       const file = Object.keys(swaps).find(f => id.replace(/\\/g, '/').endsWith(f));
       if (!file) return null;
       for (const [plain, simd] of swaps[file]) {
-        if (!code.includes(plain)) { this.warn(`JASSUB changed (${file}): the plain build is bundled again`); return null; }
+        if (!code.includes(plain)) { this.warn(`JASSUB changed (${file}), no "${plain}" in it: the plain build and rvfc-polyfill (GPL) are bundled again`); return null; }
         code = code.replace(plain, simd);
       }
       return { code, map: null };

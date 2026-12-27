@@ -1,4 +1,5 @@
 <script>
+  import { tick } from 'svelte';
   import { i18n } from '../i18n.svelte.js';
   import { focusOnMount, DIALOG } from '../utils.js';
   import Dialog from './Dialog.svelte';
@@ -10,6 +11,15 @@
     error   = '',     // the server refused create/join (App: syncCreate/syncJoin)
     onClose, onLeave, onCreate, onRefresh, onJoin,   // callback props
   } = $props();
+
+  // The group whose row has focus can end (§260). Then to Refresh: on "Create group" or the next group's row an OK already
+  // on its way would do something nobody meant. A row that only changed its place takes its focus back.
+  let refreshBtn = $state();
+  $effect.pre(() => {
+    void groups;
+    const el = document.activeElement;
+    tick().then(() => { if (el !== document.body && document.activeElement === document.body) (el?.isConnected ? el : refreshBtn)?.focus(); });
+  });
 </script>
 
 <!-- Back is App's, a click on the darkening closes it too; no Close button (§220). -->
@@ -57,7 +67,7 @@
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between gap-4">
           <span class={DIALOG.heading}>{i18n.t.availableGroups}</span>
-          <button onclick={() => onRefresh?.()} class="{DIALOG.quiet} text-base px-4 py-2 flex items-center gap-2">
+          <button bind:this={refreshBtn} onclick={() => onRefresh?.()} class="{DIALOG.quiet} text-base px-4 py-2 flex items-center gap-2">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
             {i18n.t.refresh}
           </button>

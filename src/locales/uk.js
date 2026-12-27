@@ -21,6 +21,8 @@ export default {
     backToServers: "Назад до вибору",
     switchServer: "Вибрати інший сервер",
     connectedServer: "Підключений сервер",
+    removeServerTitle: "Видалити цей сервер?",
+    removeServerText: "Збережені входи, налаштування та історію пошуку його профілів буде видалено з цього телевізора.",
 
     // Login
     selectUser: "Хто дивиться?",
@@ -64,13 +66,14 @@ export default {
     noCollectionsYet: "Колекцій ще немає.",
     loadFailed: "Не вдалося завантажити цю сторінку.",
     homeRowsFailed: "Не вдалося завантажити деякі ряди.",
+    homeNoLibraries: "У цього профілю немає медіатек із фільмами чи серіалами.",
     goToShow: "До серіалу",
     status: "Стан",
     mediaInfo: "Інформація про медіа",
     more: "Більше",
     addToPlaylist: "Додати до плейлиста",
     addToCollection: "Додати до колекції",
-    createNew: "Створити новий…",
+    createNew: "Створити…",
     create: "Створити",
     added: "Додано",
     alreadyAdded: "Уже додано",
@@ -97,6 +100,7 @@ export default {
     miRange: "Динамічний діапазон",
     miBitDepth: "Розрядність",
     miSampleRate: "Частота дискретизації",
+    miBitrate: "Бітрейт",
     miFile: "Файл",
     miInterlaced: "черезрядковий",
     miPlayback: "Відтворення",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} серія", few: "{n} серії", many: "{n} серій", other: "{n} серії" },
     seasonCount: { one: "{n} сезон", few: "{n} сезони", many: "{n} сезонів", other: "{n} сезону" },
     mins: "хв",
+    secs: "{n} с",
 
     // Player
     unknown: "Невідомо",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Авторизувати пристрій",
     qcSuccess: "Пристрій успішно авторизовано!",
     qcError: "Недійсний або прострочений код.",
+    qcOff: "Швидке підключення на цьому сервері вимкнено.",
     qcDesc: "Авторизуйте інший пристрій шестизначним кодом.",
     qcPlaceholder: "напр. 123456",
 

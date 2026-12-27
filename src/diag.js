@@ -6,8 +6,10 @@
 import { dlog, perfEnabled } from './utils.js';
 
 const FOC = 'button, [href], input, select, textarea, [tabindex]';
+const secret = (el) => !!el?.closest?.('[data-secret]');   // the parental PIN's pad: the log is passed on, its digits are not (§260)
 const label = (el) => {
   if (!el || el === document.body) return el ? 'BODY' : null;
+  if (secret(el)) return 'PIN key';
   const t = (el.getAttribute?.('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30);
   return `${el.tagName}${t ? ' "' + t + '"' : ''}`;
 };
@@ -62,7 +64,7 @@ export function startPlatformDiagnostics() {
   window.addEventListener('click', (e) => {
     const near = lastOk && performance.now() - lastOk.t < 600;
     if (++clicksSeen > 20) return;
-    dlog('[diag] click', { afterOk: !!near, target: label(e.target?.closest?.(FOC) || e.target), at: `${Math.round(e.clientX)},${Math.round(e.clientY)}`, detail: e.detail, pointerType: e.pointerType ?? null });
+    dlog('[diag] click', { afterOk: !!near, target: label(e.target?.closest?.(FOC) || e.target), at: secret(e.target) ? null : `${Math.round(e.clientX)},${Math.round(e.clientY)}`, detail: e.detail, pointerType: e.pointerType ?? null });
     if (near) lastOk = null;
   }, true);
 }

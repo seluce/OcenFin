@@ -21,6 +21,8 @@ export default {
     backToServers: "Tillbaka till urvalet",
     switchServer: "Välj en annan server",
     connectedServer: "Ansluten server",
+    removeServerTitle: "Ta bort den här servern?",
+    removeServerText: "Profilernas sparade inloggningar, inställningar och sökhistorik raderas från den här tv:n.",
 
     // Login
     selectUser: "Vem tittar?",
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Inga samlingar än.",
     loadFailed: "Den här sidan kunde inte läsas in.",
     homeRowsFailed: "Vissa rader kunde inte läsas in.",
+    homeNoLibraries: "Den här profilen har inga bibliotek med filmer eller serier.",
     goToShow: "Gå till serien",
     status: "Status",
     mediaInfo: "Medieinfo",
@@ -97,6 +100,7 @@ export default {
     miRange: "Dynamiskt omfång",
     miBitDepth: "Bitdjup",
     miSampleRate: "Samplingsfrekvens",
+    miBitrate: "Bithastighet",
     miFile: "Fil",
     miInterlaced: "sammanflätad",
     miPlayback: "Uppspelning",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} avsnitt", other: "{n} avsnitt" },
     seasonCount: { one: "{n} säsong", other: "{n} säsonger" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Okänd",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Godkänn enhet",
     qcSuccess: "Enheten har godkänts!",
     qcError: "Ogiltig eller utgången kod.",
+    qcOff: "Snabbanslutning är avstängd på den här servern.",
     qcDesc: "Godkänn en annan enhet med en sexsiffrig kod.",
     qcPlaceholder: "t.ex. 123456",
 

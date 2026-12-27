@@ -21,6 +21,8 @@ export default {
     backToServers: "Seçime geri dön",
     switchServer: "Başka sunucu seç",
     connectedServer: "Bağlı sunucu",
+    removeServerTitle: "Bu sunucu kaldırılsın mı?",
+    removeServerText: "Profillerinin kayıtlı girişleri, ayarları ve arama geçmişi bu TV'den silinir.",
 
     // Login
     selectUser: "Kim izliyor?",
@@ -50,7 +52,7 @@ export default {
     latestMovies: "Yeni eklenen filmler",
     latestSeries: "Yeni eklenen diziler",
     becauseSeen: "{x} izlediğiniz için",
-    today: "Günümüz",
+    today: "günümüz",
     remaining: "kaldı",
 
     // Library / Filter
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Henüz koleksiyon yok.",
     loadFailed: "Bu sayfa yüklenemedi.",
     homeRowsFailed: "Bazı satırlar yüklenemedi.",
+    homeNoLibraries: "Bu profilin film veya dizi içeren bir kitaplığı yok.",
     goToShow: "Diziye git",
     status: "Durum",
     mediaInfo: "Medya bilgisi",
@@ -97,6 +100,7 @@ export default {
     miRange: "Dinamik aralık",
     miBitDepth: "Bit derinliği",
     miSampleRate: "Örnekleme hızı",
+    miBitrate: "Bit hızı",
     miFile: "Dosya",
     miInterlaced: "geçmeli",
     miPlayback: "Oynatma",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} bölüm", other: "{n} bölüm" },
     seasonCount: { one: "{n} sezon", other: "{n} sezon" },
     mins: "dk",
+    secs: "{n} sn",
 
     // Player
     unknown: "Bilinmiyor",
@@ -318,7 +323,7 @@ export default {
     langDefault: "Sunucu varsayılanı",
     langOff: "Kapalı",
     autoSkipIntro: "Girişi otomatik atla",
-    autoSkipDesc: "Girişleri otomatik atlar (Intro Skipper eklentisi veya adı Intro olan bir bölüm).",
+    autoSkipDesc: "Girişleri otomatik atlar (Intro Skipper eklentisi veya adı Intro olan bir kısım).",
     autoSkipRecap: "Özeti otomatik atla",
     autoSkipRecapDesc: "“Önceki bölümlerde” özetini otomatik atlar (Intro Skipper eklentisi gerekir).",
     autoSkipOutro: "Jeneriği otomatik atla",
@@ -494,7 +499,7 @@ export default {
     pinKids: "Çocuk profilleri",
     pinUpTo: "Yaş sınırı en fazla {n}",
     pinUpToAny: "Her yaş sınırı",
-    pinKidsNone: "Henüz görünen hiçbir profilin yaş sınırı yok — Jellyfin panosunda her kullanıcı için ayarlanır.",
+    pinKidsNone: "Henüz görünen hiçbir profilin yaş sınırı yok — Jellyfin yönetim panelinde her kullanıcı için ayarlanır.",
     pinKidsNoProfile: "Bu sunucuda profil yok",
     pinAtStart: "Açılışta da sor",
     pinAtStartDesc: "Açılışta ve 10 dakikalık aradan sonra çocuk profilleri dışındaki tüm profiller PIN ister.",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Cihazı yetkilendir",
     qcSuccess: "Cihaz başarıyla yetkilendirildi!",
     qcError: "Geçersiz veya süresi dolmuş kod.",
+    qcOff: "Hızlı Bağlan bu sunucuda kapalı.",
     qcDesc: "Başka bir cihazı 6 haneli bir kodla yetkilendirin.",
     qcPlaceholder: "örn. 123456",
 
@@ -574,8 +580,8 @@ export default {
     logQrButton: "QR kod",
     logSendButton: "Sunucuya gönder",
     logSending: "Gönderiliyor…",
-    logSent: "Gönderildi. Sunucuda {file} olarak duruyor — bir yönetici Jellyfin kontrol panelinde Günlükler altında bulabilir.",
-    logSendDisabled: "Sunucu uygulamalardan günlük kabul etmiyor. Bir yönetici bunu Jellyfin kontrol panelinden etkinleştirebilir.",
+    logSent: "Gönderildi. Sunucuda {file} olarak duruyor — bir yönetici Jellyfin yönetim panelinde Günlükler altında bulabilir.",
+    logSendDisabled: "Sunucu uygulamalardan günlük kabul etmiyor. Bir yönetici bunu Jellyfin yönetim panelinden etkinleştirebilir.",
     logSendFailed: "Günlük gönderilemedi.",
     logQrHint: "Son satırları aktarmak için telefonunuzla tarayın (örn. e-postayla).",
     logBackToText: "Metne geri dön",

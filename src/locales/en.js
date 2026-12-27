@@ -21,11 +21,13 @@ export default {
     backToServers: "Back to Selection",
     switchServer: "Choose Different Server",
     connectedServer: "Connected Server",
+    removeServerTitle: "Remove this server?",
+    removeServerText: "The saved sign-ins, settings and search history of its profiles are deleted from this TV.",
 
     // Login
     selectUser: "Who's watching?",
     passwordPrompt: "Enter password for",
-    loginText: "Login",
+    loginText: "Sign In",
     errLogin: "Invalid password or login failed.",
     manualLogin: "Manual Sign In",
     username: "Username",
@@ -48,9 +50,9 @@ export default {
     nowPlaying: "Now playing",
     newEpisode: "New",
     latestMovies: "Recently Added Movies",
-    latestSeries: "Recently Added Series",
+    latestSeries: "Recently Added Shows",
     becauseSeen: "Because you watched {x}",
-    today: "Today",
+    today: "today",   // ends a running series' years: "2021 – today"
     remaining: "left",
 
     // Library / Filter
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "No collections yet.",
     loadFailed: "This page could not be loaded.",
     homeRowsFailed: "Some rows could not be loaded.",
+    homeNoLibraries: "This profile has no libraries with movies or shows.",
     goToShow: "Go to the show",
     status: "Status",
     mediaInfo: "Media info",
@@ -97,6 +100,7 @@ export default {
     miRange: "Dynamic range",
     miBitDepth: "Bit depth",
     miSampleRate: "Sample rate",
+    miBitrate: "Bitrate",
     miFile: "File",
     miInterlaced: "interlaced",
     miPlayback: "Playback",
@@ -143,7 +147,7 @@ export default {
     filterFavorites: "Favorites",
     filterUnplayed: "Unplayed",
     filterPlayed: "Played",
-    filterClose: "Done & Close",
+    filterClose: "Done",
     filterReset: "Reset filters",
     shuffle: "Shuffle",
     surpriseMe: "Surprise me",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} episode", other: "{n} episodes" },
     seasonCount: { one: "{n} season", other: "{n} seasons" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Unknown",
@@ -378,7 +383,7 @@ export default {
     displayDetailsBackdrop: "Backdrop",
     displayDetailsLogo: "Title as logo instead of text",
     clockFormat: "Time Format",
-    clockFormatDesc: "Also applies to the screen saver and to the end time on a details page.",
+    clockFormatDesc: "Also applies to the screensaver and to the end time on a details page.",
     clockAuto: "Automatic",
     clock24h: "24-hour",
     clock12h: "12-hour",
@@ -414,9 +419,9 @@ export default {
     rowsTwo: "2 rows",
 
     // Settings — OLED
-    screensaverSection: "Screen saver",
+    screensaverSection: "Screensaver",
     screensaverTitle: "Screensaver",
-    screensaverDesc: "Protects OLED from burn-in during inactivity. When off, the TV's own screen saver takes over.",
+    screensaverDesc: "Protects OLED from burn-in during inactivity. When off, the TV's own screensaver takes over.",
     screensaverAfter: "Activate after",
     screensaverStyle: "Style",
     screensaverModeClock: "Clock",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Authorize Device",
     qcSuccess: "Device authorized successfully!",
     qcError: "Invalid or expired code.",
+    qcOff: "Quick Connect is switched off on this server.",
     qcDesc: "Authorize another device with a 6-digit code.",
     qcPlaceholder: "e.g. 123456",
 

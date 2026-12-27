@@ -87,6 +87,7 @@ function subFormat(s) {
 // What a Title may repeat. Phrases before their parts (sorted longest first); matched as whole words.
 const NOISE = [
   'dolby digital plus', 'dolby digital', 'dolby truehd', 'dolby atmos', 'dolby vision', 'dolby', 'true hd', 'truehd', 'atmos',
+  'dts-hd master audio', 'dts hd master audio', 'dts-hd high resolution audio',
   'dts-hd ma', 'dts-hd hra', 'dts hd ma', 'dts hd', 'dts-hd', 'dts:x', 'dts-x', 'dtsx', 'dts-es', 'dts', 'hd ma', 'hra',
   'e-ac-3', 'e-ac3', 'eac3', 'ac-3', 'ac3', 'ddp', 'dd+', 'dd', 'he-aac', 'aac-lc', 'aac', 'flac', 'alac', 'opus', 'vorbis',
   'mp3', 'mp2', 'lpcm', 'pcm', 'wma',
@@ -94,16 +95,17 @@ const NOISE = [
   'subtitles', 'subtitle', 'subs', 'untertitel',
   'dual mono', 'mono', 'stereo', 'surround',
   'default', 'standard', 'full', 'complete', 'external', 'extern', 'original',
-  'forced', 'erzwungen', 'forcé', 'forcés', 'forzado', 'forzados', 'forzati',
+  'non-forced', 'non forced', 'not forced', 'forced', 'erzwungen', 'forcé', 'forcés', 'forzado', 'forzados', 'forzati',
   'closed captions', 'hearing impaired', 'untertitel für hörgeschädigte', 'für hörgeschädigte', 'hörgeschädigte', 'hörgeschädigt',
-  'sdh', 'cc',
+  'non-sdh', 'non sdh', 'sdh', 'cc',
 ].sort((a, b) => b.length - a.length);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const words = (list) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.map(esc).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
 const NOISE_RE = words(NOISE);
 const MEASURES = /\d+(?:[.,]\d+)?\s*(?:[km]bps|[km]b\/s|[km]bit\/s|kbit|khz|-?bit\b|ch\b)|(?<![\p{L}\p{N}])\d\.\d(?:\.\d)?(?:\s*\(?(?:side|back|wide)\)?)?/giu;
-const FORCED_T = /(?<![\p{L}])(?:forced|erzwungen|forcé|forzados?|forzati)(?![\p{L}])/iu;
-const SDH_T = /(?<![\p{L}])(?:sdh|cc|closed captions|hearing impaired|hörgeschädigt\p{L}*)(?![\p{L}])/iu;
+// Not where the Title says the opposite, "Non-Forced" (§260)
+const FORCED_T = /(?<![\p{L}])(?<!(?<!\p{L})(?:non|not)[- ])(?:forced|erzwungen|forcé|forzados?|forzati)(?![\p{L}])/iu;
+const SDH_T = /(?<![\p{L}])(?<!(?<!\p{L})(?:non|not)[- ])(?:sdh|cc|closed captions|hearing impaired|hörgeschädigt\p{L}*)(?![\p{L}])/iu;
 const HI_T = /(?<![\p{L}])HI(?![\p{L}])/gu;   // "HI" for hearing impaired only in capitals — "hi" is a word
 const ORIGINAL_T = /(?<![\p{L}])original(?![\p{L}])/iu;
 
@@ -138,6 +140,7 @@ function titleRest(s, lang) {
   // "DDP5.1", "AAC2.0": the codec glued to its channels
   t = t.replace(/(\p{L}\+?)(\d\.\d)/gu, '$1 $2');
   t = t.replace(HI_T, CUT).replace(MEASURES, CUT).replace(NOISE_RE, CUT);
+  t = t.replace(/\u0001\s*with\s*(?=\u0001)/gi, CUT);   // "Dolby TrueHD with Dolby Atmos": between two struck words (§260)
   t = t.replace(/[-–—.]*\u0001[-–—.]*/g, ' ');
   t = t.replace(/[()[\]{}|/\\,;:_@•·]+/g, ' ').replace(/(^|\s)[-–—.+]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ')
     .replace(/^[\s&]+|[\s&]+$/g, '');

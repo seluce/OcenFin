@@ -5,6 +5,7 @@
   import { i18n } from '../i18n.svelte.js';
   import { focusOnMount, authHeaders, noteListAdd, LIST_MAX, tvKeyboard, DIALOG } from '../utils.js';
   import Dialog from './Dialog.svelte';
+  import PageNote from './PageNote.svelte';
   import { WATCHLIST_NAME, listLabel, isWatchlistName } from '../watchlist.svelte.js';
   import { session } from '../session.svelte.js';
   import { tick, untrack } from 'svelte';
@@ -14,6 +15,7 @@
 
   let items     = $state([]);              // existing collections/playlists
   let loading   = $state(false);
+  let failed    = $state(false);       // the list did not come (§260) — "none yet" invites a second one of the same name
   let newName   = $state('');
   let busy      = $state(false);
   let msg       = $state('');
@@ -35,7 +37,7 @@
 
   async function loadList(m) {
     const myToken = ++loadListToken;
-    items = []; newName = ''; msg = ''; msgError = false; loading = true; alreadyIn.clear(); childrenOf = {}; previewWait.clear();
+    items = []; newName = ''; msg = ''; msgError = false; loading = true; failed = false; busy = false; alreadyIn.clear(); childrenOf = {}; previewWait.clear();
     const type = m === 'collection' ? 'BoxSet' : 'Playlist';
     // Which collections already hold the title: ONE request (§198), the one Details' "Included in" makes, alongside
     // the list. Reading every collection whole for it cost the server a DTO per title in each, before anything showed.
@@ -43,6 +45,7 @@
       ? fetch(`${session.serverUrl}/Items/${item.Id}/Collections?UserId=${selectedUser.Id}`, { headers: authHeaders() })
           .then(r => r.ok ? r.json() : null).then(d => d && (d.Items || []).map(c => c.Id)).catch(() => null)
       : null;
+    let came = false;
     try {
       const res = await fetch(
         `${session.serverUrl}/Items?UserId=${selectedUser.Id}&Recursive=true&IncludeItemTypes=${type}&SortBy=SortName&SortOrder=Ascending&EnableImages=false&EnableUserData=false&EnableTotalRecordCount=false`,
@@ -50,9 +53,10 @@
       );
       // The watchlist has its own dedicated button — offering it here as a target again
       // would be confusing duplication, so it is hidden from the playlist picker.
-      if (res.ok) { const d = await res.json(); if (myToken !== loadListToken) return; items = (d.Items || []).filter(t => m === 'collection' || t.Name !== WATCHLIST_NAME); }
+      if (res.ok) { const d = await res.json(); if (myToken !== loadListToken) return; items = (d.Items || []).filter(t => m === 'collection' || t.Name !== WATCHLIST_NAME); came = true; }
     } catch { }
     if (myToken !== loadListToken) return;
+    if (!came) { failed = true; loading = false; return; }
     if (m === 'collection') {
       const ids = item ? await held : [];
       if (myToken !== loadListToken) return;
@@ -107,36 +111,45 @@
   // No ✕ (§220): the panel holds focus while the list loads, then the first entry that can still take the title
   // (else the first, else the name field) — unless focus has moved on meanwhile. An entry that already holds the
   // title stays focusable (aria-disabled, addTo refuses it): adding to one keeps focus on it, with its tick.
-  let panelEl = $state(), listEl = $state(), fieldEl = $state();
+  let panelEl = $state(), listEl = $state(), fieldEl = $state(), retryBtn = $state();
   $effect(() => {
     if (!mode || loading) return;
     tick().then(() => {
       if (!panelEl || document.activeElement !== panelEl) return;
-      (listEl?.querySelector('button:not([aria-disabled])') || listEl?.querySelector('button') || fieldEl)?.focus();
+      (listEl?.querySelector('button:not([aria-disabled])') || listEl?.querySelector('button') || retryBtn || fieldEl)?.focus();
     });
   });
 
   function close() { onClose?.(); }
+  function retry() { panelEl?.focus(); loadList(mode); }   // the button goes with the message
 
+  // The dialog can be closed and opened for another title before the server answers (§260): an answer is told only where
+  // its own title is still, or again, on screen, and the same add is not sent a second time meanwhile.
+  const onWay = new Set();   // "title list"
   async function addTo(target) {
-    if (!item || busy || alreadyIn.has(target.Id)) return;   // no duplicates
-    busy = true;
+    const it = item, m = mode, token = loadListToken, add = `${it?.Id} ${target.Id}`;
+    if (!it || busy || onWay.has(add) || alreadyIn.has(target.Id)) return;   // no duplicates
+    const told = () => mode === m && item?.Id === it.Id;
+    busy = true; onWay.add(add);
     const url = mode === 'collection'
       ? `${session.serverUrl}/Collections/${target.Id}/Items?Ids=${item.Id}`
       : `${session.serverUrl}/Playlists/${target.Id}/Items?Ids=${item.Id}&UserId=${selectedUser.Id}`;
     try {
       const res = await fetch(url, { method: 'POST', headers: authHeaders() });
       if (res.ok) {
-        msg = `${i18n.t.added}: ${displayName(target)}`; msgError = false;
-        alreadyIn.add(target.Id);
         noteListAdd(target.Id);   // its kept page is out of date now (§171)
-        childrenOf[target.Id] = [...(childrenOf[target.Id] || []), { Id: item.Id, Name: item.Name }];
+        if (told()) {
+          msg = `${i18n.t.added}: ${displayName(target)}`; msgError = false;
+          if (!alreadyIn.has(target.Id)) childrenOf[target.Id] = [...(childrenOf[target.Id] || []), { Id: it.Id, Name: it.Name }];
+          alreadyIn.add(target.Id);
+        }
       } else {
-        console.warn('[OcenFin] add failed', mode, res.status, await res.text().catch(() => ''));
-        msg = (mode === 'collection' && res.status === 403) ? i18n.t.collectionPermissionDenied : i18n.t.actionFailed; msgError = true;
+        console.warn('[OcenFin] add failed', m, res.status, await res.text().catch(() => ''));
+        if (told()) { msg = (m === 'collection' && res.status === 403) ? i18n.t.collectionPermissionDenied : i18n.t.actionFailed; msgError = true; }
       }
-    } catch (e) { console.warn('[OcenFin] add error', mode, e); msg = i18n.t.actionFailed; msgError = true; }
-    busy = false;
+    } catch (e) { console.warn('[OcenFin] add error', m, e); if (told()) { msg = i18n.t.actionFailed; msgError = true; } }
+    onWay.delete(add);
+    if (token === loadListToken) busy = false;
   }
 
   async function createNew() {
@@ -144,6 +157,7 @@
     if (!name || !item || busy) return;
     // A playlist under the watchlist's name would be taken for it (§211) — refused before anything is asked
     if (mode !== 'collection' && isWatchlistName(name)) { msg = i18n.t.watchlistNameTaken; msgError = true; return; }
+    const it = item, m = mode, token = loadListToken;
     busy = true;
     // Collections still take the query form; playlists a body (12.x marks their query form obsolete),
     // private as before — the body's IsPublic defaults to TRUE.
@@ -154,23 +168,26 @@
     try {
       const res = await fetch(...req);
       if (res.ok) {
-        msg = `${i18n.t.created}: ${name}`; msgError = false;
         const created = await res.json().catch(() => null);
+        noteListAdd(m === 'collection' ? 'boxsets' : 'playlists');   // its library shows it at the next visit (§260)
+        onCreated?.(m);   // the parent can refresh libraries/sidebar
+        if (token !== loadListToken) return;   // closed meanwhile, maybe open for another title (§260)
+        msg = `${i18n.t.created}: ${name}`; msgError = false;
         const newTarget = { Id: created?.Id, Name: name };
         items = [newTarget, ...items];
         if (created?.Id) {
           alreadyIn.add(created.Id);
-          childrenOf[created.Id] = [{ Id: item.Id, Name: item.Name }];
+          childrenOf[created.Id] = [{ Id: it.Id, Name: it.Name }];
         }
         newName = '';
-        onCreated?.();   // the parent can refresh libraries/sidebar
         // Create is disabled now that the name is empty — focus goes to the new entry, first in the list
         tick().then(() => listEl?.querySelector('button')?.focus());
       } else {
-        console.warn('[OcenFin] create failed', mode, res.status, await res.text().catch(() => ''));
-        msg = (mode === 'collection' && res.status === 403) ? i18n.t.collectionPermissionDenied : i18n.t.actionFailed; msgError = true;
+        console.warn('[OcenFin] create failed', m, res.status, await res.text().catch(() => ''));
+        if (token !== loadListToken) return;
+        msg = (m === 'collection' && res.status === 403) ? i18n.t.collectionPermissionDenied : i18n.t.actionFailed; msgError = true;
       }
-    } catch (e) { console.warn('[OcenFin] create error', mode, e); msg = i18n.t.actionFailed; msgError = true; }
+    } catch (e) { console.warn('[OcenFin] create error', m, e); if (token !== loadListToken) return; msg = i18n.t.actionFailed; msgError = true; }
     busy = false;
   }
 
@@ -224,6 +241,8 @@
             </button>
           {/each}
         </div>
+      {:else if failed}
+        <PageNote text={i18n.t.actionFailed} onRetry={retry} bind:retryBtn class="py-4" />
       {:else}
         <div class="text-gray-400 text-lg py-2">{mode === 'collection' ? i18n.t.noCollectionsYet : i18n.t.noPlaylistsYet}</div>
       {/if}

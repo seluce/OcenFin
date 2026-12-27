@@ -7,11 +7,10 @@
 // The grid's cards must be its DIRECT children in row order (like data-focus-grid), one poster each at most.
 // No IntersectionObserver: inside the library's scroll container it once failed to fire on the B4 (§39, item 3) — the
 // scroll event, which the library's paging fallback already relies on there, and the focus drive this instead.
+import { isShown, PIXEL } from './utils.js';
+
 const FLY = 6;
 const STUCK_MS = 15000;   // a poster that never answers gives its place back (the request itself goes on)
-// What a poster shows until its turn: a transparent pixel, so its BlurHash (the <img>'s own background) shows through.
-// Without a src Chromium draws the broken-image icon and the alt text over it, with alt="" a silver 1 px frame.
-const WAITING = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 export function posterQueue(scrollerOf, gridOf) {
   const urls = new WeakMap();   // img → its poster
@@ -43,7 +42,7 @@ export function posterQueue(scrollerOf, gridOf) {
     frame = 0;
     if (!waiting.size) { next = []; return; }
     const sc = scrollerOf(), grid = gridOf();
-    if (!sc || !grid || !sc.clientHeight) return;   // hidden (display:none): nothing is near the screen
+    if (!grid || !isShown(sc)) return;   // hidden: nothing is near the screen
     const top = sc.scrollTop;
     if (top !== lastTop) { dir = top > lastTop ? 1 : -1; lastTop = top; }
     const R = sc.getBoundingClientRect(), H = R.height;
@@ -72,7 +71,7 @@ export function posterQueue(scrollerOf, gridOf) {
   return {
     // {@attach posters.poster(url)} on the card's <img> (no src, no loading="lazy")
     poster: (url) => (img) => {
-      if (!img.getAttribute('src')) img.src = WAITING;   // a new URL for a shown poster keeps the old one meanwhile
+      if (!img.getAttribute('src')) img.src = PIXEL;     // a new URL for a shown poster keeps the old one meanwhile
       urls.set(img, url); waiting.add(img); schedule();
       return () => {
         waiting.delete(img);

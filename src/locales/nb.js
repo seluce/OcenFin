@@ -21,6 +21,8 @@ export default {
     backToServers: "Tilbake til utvalget",
     switchServer: "Velg en annen server",
     connectedServer: "Tilkoblet server",
+    removeServerTitle: "Fjerne denne serveren?",
+    removeServerText: "Profilenes lagrede innlogginger, innstillinger og søkehistorikk slettes fra denne TV-en.",
 
     // Login
     selectUser: "Hvem ser på?",
@@ -47,8 +49,8 @@ export default {
     nextUp: "Neste",
     nowPlaying: "Spilles nå",
     newEpisode: "Ny",
-    latestMovies: "Nylig lagt til filmer",
-    latestSeries: "Nylig lagt til serier",
+    latestMovies: "Nylig tillagte filmer",
+    latestSeries: "Nylig tillagte serier",
     becauseSeen: "Fordi du så {x}",
     today: "nå",
     remaining: "igjen",
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Ingen samlinger ennå.",
     loadFailed: "Denne siden kunne ikke lastes inn.",
     homeRowsFailed: "Noen rader kunne ikke lastes inn.",
+    homeNoLibraries: "Denne profilen har ingen biblioteker med filmer eller serier.",
     goToShow: "Gå til serien",
     status: "Status",
     mediaInfo: "Medieinfo",
@@ -97,6 +100,7 @@ export default {
     miRange: "Dynamisk område",
     miBitDepth: "Bitdybde",
     miSampleRate: "Samplingsfrekvens",
+    miBitrate: "Bithastighet",
     miFile: "Fil",
     miInterlaced: "linjesprang",
     miPlayback: "Avspilling",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} episode", other: "{n} episoder" },
     seasonCount: { one: "{n} sesong", other: "{n} sesonger" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Ukjent",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Godkjenn enhet",
     qcSuccess: "Enheten er godkjent!",
     qcError: "Ugyldig eller utløpt kode.",
+    qcOff: "Hurtigkobling er slått av på denne serveren.",
     qcDesc: "Godkjenn en annen enhet med en sekssifret kode.",
     qcPlaceholder: "f.eks. 123456",
 

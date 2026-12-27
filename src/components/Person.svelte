@@ -6,12 +6,13 @@
   // as the page's own reactive state (§166), not the raw answer: a tick set on the title page (Details writes into the
   // card's item) or in the card menu is then already on the page Back shows, where the raw answer had the old state
   // until the refresh came.
-  const kept = pageMemory(5);   // pages { key, info, items, seriesOf, fav, sort, hidden }
+  const kept = pageMemory(5);   // pages { key, info, items, shape, seriesOf, fav, sort, hidden }
 </script>
 
 <script>
   import { i18n, plural } from '../i18n.svelte.js';
-  import { dlog, authHeaders, getItemSubtitle, episodeCode, setFavorite, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, orderTitles, nextSort, hint, popIcon, DIALOG } from '../utils.js';
+  import { dlog, authHeaders, getItemSubtitle, episodeCode, personImageUrl, blurUp, itemBlurHash, clampWatch, makeFocusReturn, holdCardFocus, answerShape, takeMarks, orderTitles, nextSort, hint, popIcon, DIALOG } from '../utils.js';
+  import { setFavorite, holdsTitles, askBehind, marksAt, markedSince, afterMarks } from '../marks.js';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { session } from '../session.svelte.js';
   import PosterCard from './PosterCard.svelte';
@@ -23,19 +24,22 @@
   import { tick, untrack, onDestroy } from 'svelte';
 
   // focusItemId: the title to land on after the parent brought us back from a detail page. Passed
-  // in rather than resolved here, because this view unmounts — the memory lives in App.svelte.
+  // in rather than resolved here, because this view can be gone meanwhile (App keeps only the list view left last,
+  // §256) — the memory lives in App.svelte.
   // While one is pending the Back button does NOT grab focus on mount, or it would win the race
   // against the card, which only exists once the filmography has loaded.
   let { person, selectedUser, focusItemId = null, focusScrollTop = 0,
         onBack, onOpenDetails, onContextMenu } = $props();
   let backBtn;   // bind:this → the landing when a person has no titles at all
-  let scrollEl;  // own scroll container — unmounts with the view, so App remembers the offset
+  let scrollEl;  // own scroll container — can be gone with the view, so App remembers the offset
   let retryBtn = $state();   // inside a conditional block: the binding is written on mount AND on destroy
 
   let fav       = $state(false);
   let info      = $state(null);   // the person as /Items/{id} has it: photo, life data, biography
   let items     = $state([]);
+  let shape     = '';             // the answers they came from, without the marks (answerShape, utils.js)
   let seriesOf  = $state({});     // guest series as the server has them, by Id (their watched state)
+  holdsTitles(() => [items, Object.values(seriesOf)]);   // a mark made elsewhere (marks.js, §258)
   let isLoading = $state(false);
   let failed    = $state(false);  // the filmography did not come (§166) — "could not be loaded", not "no titles"
 
@@ -215,28 +219,33 @@
 
   const keyOf = () => `${session.serverUrl}|${selectedUser.Id}|${person.Id}`;
 
-
-  async function loadPerson() {
-    // Opening a second person while the first is still loading would otherwise let the slower
-    // response win and fill the view with the wrong filmography. loadedId is set synchronously
-    // before this runs, so comparing against it identifies a superseded load. Same guard as in
-    // Details/Library/Search.
-    const myId = person.Id, key = keyOf(), edits = favEdits;
+  // `standing`: Back onto the page still standing (restoreView) — nothing is put up, only the landing and the refresh
+  let loads = 0;
+  async function loadPerson(standing = false) {
+    // Superseded — another person opened while the first is still loading, or this one asked again on Back while the
+    // refresh before it is out: the slower, older answer must not win. Same guard as in Details/Library/Search.
+    const me = ++loads, key = keyOf(), edits = favEdits;
+    if (isLoading || failed) standing = false;
     // The page as it was left, if it is this person's: on screen and focused at once, the requests below only bring it
     // up to date — the keyed cards stay, and so does the focus.
-    const hit = kept.get(key);
-    fav       = hit ? hit.fav : !!person.UserData?.IsFavorite;
-    info      = hit?.info ?? null;
-    items     = hit?.items ?? [];
-    seriesOf  = hit?.seriesOf ?? {};
-    sort      = hit?.sort ?? BY_YEAR;
-    hidden    = hit?.hidden ?? null;
-    showBio   = false;
-    showShare = false;
-    pick      = null;
-    failed    = false;
-    isLoading = !hit;
-    steps.reset();
+    const page = standing ? null : kept.get(key);
+    const hit = standing || !!page;
+    if (!standing) {
+      fav       = page ? page.fav : !!person.UserData?.IsFavorite;
+      info      = page?.info ?? null;
+      items     = page?.items ?? [];
+      shape     = page?.shape ?? '';
+      seriesOf  = page?.seriesOf ?? {};
+      sort      = page?.sort ?? BY_YEAR;
+      hidden    = page?.hidden ?? null;
+      failed    = false;
+      isLoading = !hit;
+      steps.reset();
+    }
+    // On the way back too (§260): playback started from outside leaves a dialog open here. The focus is the card's, so
+    // the button that opened it does not get it back.
+    bioFocus.cancel(); shareFocus.cancel();
+    showBio = false; showShare = false; pick = null; pickEl = null;
     if (hit) land();
     const auth = { headers: authHeaders() };
     const json = (r) => r.ok ? r.json() : null;
@@ -248,17 +257,21 @@
     // never crowd films and series out of a single limit.
     const base = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&PersonIds=${person.Id}` +
       `&Recursive=true&SortBy=PremiereDate&SortOrder=Descending&ImageTypeLimit=1&EnableTotalRecordCount=false`;
-    let main = null, eps = null, p = null;
+    let main = null, eps = null, p = null, answer = '';
     try {
-      [main, eps, p] = await Promise.all([
-        fetch(`${base}&IncludeItemTypes=Movie,Series&Limit=${MAIN_MAX}`, auth).then(json),
-        fetch(`${base}&IncludeItemTypes=Episode&Limit=${EP_MAX}`, auth).then(json),
+      const text = (r) => r.ok ? r.text() : null;
+      const ask = () => Promise.all([
+        fetch(`${base}&IncludeItemTypes=Movie,Series&Limit=${MAIN_MAX}`, auth).then(text),
+        fetch(`${base}&IncludeItemTypes=Episode&Limit=${EP_MAX}`, auth).then(text),
         personReq,
       ]);
+      [main, eps, p] = (hit ? await askBehind(ask, () => alive && me === loads) : await ask()) || [];
+      if (main && eps) { answer = answerShape(main + eps); main = JSON.parse(main); eps = JSON.parse(eps); }
     } catch {
+      main = null;
       p = await personReq;   // no filmography — the person's own data may still have come (personReq never rejects)
     }
-    if (myId !== loadedId) return;   // superseded by a newer person
+    if (me !== loads) return;
     // Left meanwhile (§250): the memory still takes the answer, for the next visit — the page itself is gone, so nothing
     // of it is read again (its deriveds are dead; Svelte hands back their last value) and nothing more is asked for it.
     if (p) { info = p; if (favEdits === edits) fav = !!p.UserData?.IsFavorite; }
@@ -266,13 +279,16 @@
     // says so and offers another try (§166) — it used to show the library's "no items" line.
     if (main && eps) {
       const fresh = [...(main.Items || []), ...(eps.Items || [])];
-      if (hit && alive) { holdCardFocus(scrollEl, backBtn, () => { items = fresh; }); steps.grow(() => ordered.length); }
-      else items = fresh;
-      kept.put({ key, info, items, seriesOf, fav, sort, hidden });
+      if (!(hit && answer === shape && takeMarks(items, fresh))) {   // the same titles: their marks alone
+        if (hit && alive) { holdCardFocus(scrollEl, backBtn, () => { items = fresh; }); steps.grow(() => ordered.length); }
+        else items = fresh;
+      }
+      shape = answer;
+      kept.put({ key, info, items, shape, seriesOf, fav, sort, hidden });
     } else if (!hit) failed = true;
     isLoading = false;
     if (!alive) return;
-    loadGuestSeries(myId, [...guest.keys()], key);
+    loadGuestSeries(me, [...guest.keys()], key);
     if (!hit) land();
   }
   // Another try: focus waits on Back meanwhile — the button itself goes with the message, and focus would fall to
@@ -286,18 +302,18 @@
   // first one, and only for a person with no titles Retry or the Back button — which holds focus while the skeletons
   // are up, since nothing else there can.
   function land() {
-    const myId = loadedId;
+    const me = loads;
     steps.land(() => scrollEl, { target: cardFor(focusItemId), list: () => ordered, top: focusItemId ? focusScrollTop : null,
-      still: () => myId === loadedId, fallback: () => (retryBtn || backBtn)?.focus() });
+      still: () => me === loads, fallback: () => (retryBtn || backBtn)?.focus() });
   }
 
   // The guest series as the server has them (§163). Their tile is put together from episodes, which name the series
   // and its poster but not whether it is watched, so it never had the tick a series the person is regular cast of has.
   // Asked by Ids once the page is up, 100 at a time (the length of the address); the answer replaces the tile's data
   // in place — the keyed card stays, and so does the focus. A series not in the answer keeps its tile as it was.
-  async function loadGuestSeries(myId, ids, key) {
+  async function loadGuestSeries(me, ids, key) {
     if (!ids.length) return;
-    const found = {};
+    const found = {}, at = marksAt();
     const asks = [];
     for (let i = 0; i < ids.length; i += 100) {
       asks.push(fetch(`${session.serverUrl}/Items?UserId=${selectedUser.Id}&Ids=${ids.slice(i, i + 100).join(',')}` +
@@ -307,7 +323,8 @@
         .catch(() => {}));
     }
     await Promise.all(asks);
-    if (myId !== loadedId || !Object.keys(found).length) return;
+    if (me !== loads || !Object.keys(found).length) return;
+    if (markedSince(at)) { afterMarks(() => { if (alive) loadGuestSeries(me, ids, key); }); return; }   // from before a mark (askBehind)
     seriesOf = found;
     const page = kept.get(key);
     if (page) page.seriesOf = seriesOf;
@@ -321,7 +338,7 @@
     const next = !fav;
     if (next) popIcon(e?.currentTarget);
     markFav(next);
-    if (!(await setFavorite(person.Id, selectedUser.Id, next))) markFav(!next);
+    if (!(await setFavorite(person, selectedUser.Id, next))) markFav(!next);
     const page = kept.get(keyOf());
     if (page) page.fav = fav;
   }
@@ -340,6 +357,8 @@
   $effect(() => {
     if (person && person.Id !== loadedId) { loadedId = person.Id; loadPerson(); }
   });
+  // App: Back onto this page, which stood under what was opened from it (§256)
+  export function restoreView() { loadPerson(true); }
   // Back takes the focus on mount only when no card is to get it. Read ONCE: as the expression
   // focusOnMount(!focusItemId) the attachment was rebuilt whenever the prop changed — and building
   // one runs it, so a later prop change could put focus on Back after a card had it
@@ -350,7 +369,7 @@
 </script>
 
 <!-- -ml-24 + pl-34: the page and its glow run under the sidebar's rail to the screen's edge (§217) -->
-<div bind:this={scrollEl} class="-ml-24 p-10 pl-34 pt-16 h-full overflow-y-auto hide-scrollbar ambient">
+<div bind:this={scrollEl} class="-ml-24 p-10 pl-34 pt-16 h-full overflow-y-auto hide-scrollbar ambient [scroll-padding-top:4rem]">
 
   <!-- Label under the poster; the card itself is shared (PosterCard). A guest tile names its one episode, or counts
        them. -->
@@ -418,6 +437,8 @@
   {/if}
 
   {#if isLoading}
+    <!-- The bar stands for the first heading, or the cards come in further down than their placeholders (§260) -->
+    <div class="h-8 w-48 bg-gray-800 rounded animate-pulse mb-4"></div>
     <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 pr-4">
       {#each Array(12).fill(0) as _}
         <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg animate-pulse"></div>

@@ -21,6 +21,8 @@ export default {
     backToServers: "Takaisin valintaan",
     switchServer: "Valitse toinen palvelin",
     connectedServer: "Yhdistetty palvelin",
+    removeServerTitle: "Poistetaanko tämä palvelin?",
+    removeServerText: "Sen profiilien tallennetut kirjautumiset, asetukset ja hakuhistoria poistetaan tästä televisiosta.",
 
     // Login
     selectUser: "Kuka katsoo?",
@@ -50,7 +52,7 @@ export default {
     latestMovies: "Viimeksi lisätyt elokuvat",
     latestSeries: "Viimeksi lisätyt sarjat",
     becauseSeen: "Koska katsoit {x}",
-    today: "Tänään",
+    today: "nykyhetki",
     remaining: "jäljellä",
 
     // Library / Filter
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Ei vielä kokoelmia.",
     loadFailed: "Tätä sivua ei voitu ladata.",
     homeRowsFailed: "Joitakin rivejä ei voitu ladata.",
+    homeNoLibraries: "Tällä profiililla ei ole elokuva- tai sarjakirjastoja.",
     goToShow: "Siirry sarjaan",
     status: "Tila",
     mediaInfo: "Mediatiedot",
@@ -97,6 +100,7 @@ export default {
     miRange: "Dynaaminen alue",
     miBitDepth: "Bittisyvyys",
     miSampleRate: "Näytteenottotaajuus",
+    miBitrate: "Bittinopeus",
     miFile: "Tiedosto",
     miInterlaced: "lomitettu",
     miPlayback: "Toisto",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} jakso", other: "{n} jaksoa" },
     seasonCount: { one: "{n} kausi", other: "{n} kautta" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Tuntematon",
@@ -318,7 +323,7 @@ export default {
     langDefault: "Palvelimen oletus",
     langOff: "Pois",
     autoSkipIntro: "Ohita intro automaattisesti",
-    autoSkipDesc: "Ohittaa introt automaattisesti (Intro Skipper -lisäosa tai Intro-niminen kappale).",
+    autoSkipDesc: "Ohittaa introt automaattisesti (Intro Skipper -lisäosa tai Intro-niminen luku).",
     autoSkipRecap: "Ohita kertaus automaattisesti",
     autoSkipRecapDesc: "Ohittaa ”aiemmin tapahtunutta” -kertauksen automaattisesti (vaatii Intro Skipper -lisäosan).",
     autoSkipOutro: "Ohita lopputekstit automaattisesti",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Valtuuta laite",
     qcSuccess: "Laite valtuutettu!",
     qcError: "Virheellinen tai vanhentunut koodi.",
+    qcOff: "Pikayhdistys on pois käytöstä tällä palvelimella.",
     qcDesc: "Valtuuta toinen laite 6-numeroisella koodilla.",
     qcPlaceholder: "esim. 123456",
 

@@ -21,6 +21,8 @@ export default {
     backToServers: "Назад к выбору",
     switchServer: "Выбрать другой сервер",
     connectedServer: "Подключённый сервер",
+    removeServerTitle: "Удалить этот сервер?",
+    removeServerText: "Сохранённые входы, настройки и история поиска его профилей будут удалены с этого телевизора.",
 
     // Login
     selectUser: "Кто смотрит?",
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Коллекций пока нет.",
     loadFailed: "Не удалось загрузить эту страницу.",
     homeRowsFailed: "Не удалось загрузить некоторые ряды.",
+    homeNoLibraries: "У этого профиля нет медиатек с фильмами или сериалами.",
     goToShow: "К сериалу",
     status: "Статус",
     mediaInfo: "Информация о медиа",
@@ -97,6 +100,7 @@ export default {
     miRange: "Динамический диапазон",
     miBitDepth: "Разрядность",
     miSampleRate: "Частота дискретизации",
+    miBitrate: "Битрейт",
     miFile: "Файл",
     miInterlaced: "чересстрочный",
     miPlayback: "Воспроизведение",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} серия", few: "{n} серии", many: "{n} серий", other: "{n} серии" },
     seasonCount: { one: "{n} сезон", few: "{n} сезона", many: "{n} сезонов", other: "{n} сезона" },
     mins: "мин",
+    secs: "{n} с",
 
     // Player
     unknown: "Неизвестно",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Авторизовать устройство",
     qcSuccess: "Устройство успешно авторизовано!",
     qcError: "Недействительный или просроченный код.",
+    qcOff: "Быстрое подключение на этом сервере отключено.",
     qcDesc: "Авторизуйте другое устройство шестизначным кодом.",
     qcPlaceholder: "напр. 123456",
 

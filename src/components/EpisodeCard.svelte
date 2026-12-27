@@ -18,7 +18,7 @@
   let img = $derived(getItemImageUrl(item, 'landscape'));
 </script>
 
-<button {onclick} {onfocus} data-item-id={item.Id} data-enter-here={enter || null} {@attach press} onlongpress={() => onmenu?.()}
+<button {onclick} {onfocus} data-item-id={item.Id} data-type={item.Type} data-enter-here={enter || null} {@attach press} onlongpress={() => onmenu?.()}
   class="shrink-0 scroll-m-4 group isolate flex flex-col focus:outline-none text-left relative w-80">
   <div class="aspect-video w-full bg-gray-800 rounded-xl overflow-hidden border-4 border-transparent group-focus:border-white group-hover:border-gray-500 scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200 shadow-xl relative">
     {#if img}

@@ -21,6 +21,8 @@ export default {
     backToServers: "Voltar à seleção",
     switchServer: "Escolher outro servidor",
     connectedServer: "Servidor ligado",
+    removeServerTitle: "Remover este servidor?",
+    removeServerText: "Os inícios de sessão guardados, as definições e o histórico de pesquisa dos seus perfis serão eliminados desta TV.",
 
     // Login
     selectUser: "Quem está a ver?",
@@ -50,8 +52,8 @@ export default {
     latestMovies: "Filmes adicionados recentemente",
     latestSeries: "Séries adicionadas recentemente",
     becauseSeen: "Porque viu {x}",
-    today: "Hoje",
-    remaining: "restante",
+    today: "hoje",
+    remaining: "restantes",
 
     // Library / Filter
     personNoTitles: "Nenhum título com esta pessoa.",
@@ -64,6 +66,7 @@ export default {
     noCollectionsYet: "Ainda não há coleções.",
     loadFailed: "Não foi possível carregar esta página.",
     homeRowsFailed: "Não foi possível carregar algumas linhas.",
+    homeNoLibraries: "Este perfil não tem bibliotecas com filmes ou séries.",
     goToShow: "Ir para a série",
     status: "Estado",
     mediaInfo: "Informação de media",
@@ -97,6 +100,7 @@ export default {
     miRange: "Gama dinâmica",
     miBitDepth: "Profundidade de bits",
     miSampleRate: "Taxa de amostragem",
+    miBitrate: "Taxa de bits",
     miFile: "Ficheiro",
     miInterlaced: "entrelaçado",
     miPlayback: "Reprodução",
@@ -207,6 +211,7 @@ export default {
     episodeCount: { one: "{n} episódio", other: "{n} episódios" },
     seasonCount: { one: "{n} temporada", other: "{n} temporadas" },
     mins: "min",
+    secs: "{n} s",
 
     // Player
     unknown: "Desconhecido",
@@ -273,9 +278,9 @@ export default {
     rememberAudioTrack: "Lembrar idioma de áudio por série",
     rememberAudioTrackDesc: "Aplica automaticamente a faixa de áudio escolhida aos próximos episódios de uma série.",
     forceDts: "Permitir sempre DTS",
-    forceDtsDesc: "Reproduz o som DTS sem alterações mesmo que o televisor indique que não o suporta, por exemplo num televisor modificado. Aplica-se a todos os perfis deste televisor. Sem descodificador DTS, esses filmes ficam sem som.",
+    forceDtsDesc: "Reproduz o som DTS sem alterações mesmo que a TV indique que não o suporta, por exemplo numa TV modificada. Aplica-se a todos os perfis desta TV. Sem descodificador DTS, esses filmes ficam sem som.",
     allowTrueHd: "Permitir Dolby TrueHD",
-    allowTrueHdDesc: "Reproduz o som TrueHD sem alterações em vez de o converter, apenas para um televisor que o descodifique. Aplica-se a todos os perfis deste televisor. Sem descodificador TrueHD, esses filmes ficam sem som.",
+    allowTrueHdDesc: "Reproduz o som TrueHD sem alterações em vez de o converter, apenas para uma TV que o descodifique. Aplica-se a todos os perfis desta TV. Sem descodificador TrueHD, esses filmes ficam sem som.",
     themeMusic: "Tema musical",
     themeMusicDesc: "Reproduz o tema musical de um título na sua página de detalhes (requer temas musicais na biblioteca).",
     themeMusicVolume: "Volume",
@@ -397,7 +402,7 @@ export default {
     themeOrange: "Laranja",
     uiSizeDesc: "Dimensiona o texto, os cartões e o menu em toda a aplicação.",
     accentColorDesc: "Altera a cor de destaque usada em toda a aplicação.",
-    uiFont: "Fonte",
+    uiFont: "Tipo de letra",
     uiFontDesc: "Muda o tipo de letra de toda a app. As legendas têm a sua própria definição.",
     fontSystem: "Padrão",
     chapter: "Capítulo",
@@ -416,7 +421,7 @@ export default {
     // Settings — OLED
     screensaverSection: "Proteção de ecrã",
     screensaverTitle: "Proteção de ecrã",
-    screensaverDesc: "Protege o ecrã OLED contra a retenção de imagem durante a inatividade. Desligada, assume a proteção de ecrã do próprio televisor.",
+    screensaverDesc: "Protege o ecrã OLED contra a retenção de imagem durante a inatividade. Desligada, assume a proteção de ecrã da própria TV.",
     screensaverAfter: "Ativar após",
     screensaverStyle: "Estilo",
     screensaverModeClock: "Relógio",
@@ -507,6 +512,7 @@ export default {
     qcAuthorizeBtn: "Autorizar dispositivo",
     qcSuccess: "Dispositivo autorizado com sucesso!",
     qcError: "Código inválido ou expirado.",
+    qcOff: "A ligação rápida está desativada neste servidor.",
     qcDesc: "Autorize outro dispositivo com um código de 6 dígitos.",
     qcPlaceholder: "p. ex. 123456",
 
@@ -550,18 +556,18 @@ export default {
     trickplay: "Miniaturas de pré-visualização ao avançar",
     trickplayDesc: "Mostra uma miniatura do momento ao procurar (se o servidor as gerou). Desativado: apenas nome do capítulo e tempo.",
 
-    statusTv: "Televisor",
+    statusTv: "TV",
     statusResolution: "Resolução",
     statusUnknown: "Desconhecido",
     statusCodecsBrowser: "Codecs (descodificador do navegador)",
     statusCodecsAudio: "Som (descodificador do navegador)",
     statusForced: "forçado",
-    statusOnlyOnTv: "Disponível apenas no televisor",
+    statusOnlyOnTv: "Disponível apenas na TV",
 
     statusGroupApp: "App e servidor",
     statusGroupComponents: "Componentes",
 
-    statusAtmosHint: "Com uma soundbar por (e)ARC pode aparecer Não mesmo que o Atmos funcione — o televisor encaminha o som para a soundbar.",
+    statusAtmosHint: "Com uma soundbar por (e)ARC pode aparecer Não mesmo que o Atmos funcione — a TV encaminha o som para a soundbar.",
 
     // In-App-Log-Viewer
     clear: "Limpar",
@@ -588,7 +594,7 @@ export default {
     subtitleHdrDimDesc: "Só em filmes HDR, para todas as legendas. Neles a TV mostra as legendas muito mais brilhantes do que noutros filmes.",
     subtitleStyleHint: "Só para legendas de texto. As legendas de imagem mantêm o seu aspeto.",
     subtitlePreviewText: "Onde estiveste esta noite?\nNo velho farol.",
-    subtitleFont: "Fonte",
+    subtitleFont: "Tipo de letra",
     subtitleFontDesc: "Só para legendas de texto, independentemente do tipo de letra da app. As legendas ASS com estilo trazem os seus próprios tipos de letra.",
     colorWhite: "Branco",
     colorYellow: "Amarelo",

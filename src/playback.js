@@ -6,6 +6,8 @@
 // — which ones those are is computed below from the prefs and server capabilities).
 // ============================================================
 
+import { sending, titleChanged, noteMarks } from './marks.js';
+import { session } from './session.svelte.js';
 import { dlog, authHeaders, GRAPHIC_SUB_CODECS, CLIENT_SUB_CODECS, tvDecodes, soundForced, clockMark, ageOf } from './utils.js';
 
 // ---- When OcenFin itself asks for a transcode ------------------------------------------------
@@ -63,12 +65,20 @@ export function audioTranscodes(streams, index, container, tv = tvSwitchesAudio)
   const s = (streams || []).find(x => x.Index === index && x.Type === 'Audio');
   return !s || !!s.IsExternal || !directAudioCodecs(container).includes(String(s.Codec || '').toLowerCase());
 }
+// Does the server convert this track's sound whoever picked it — a codec the profile does not play in this container? For
+// Details' marks, the file's default included: audioTranscodes() leaves that one to the server (§260). -1 = the default.
+export function soundConverts(streams, index, container) {
+  const at = index === -1 ? defaultAudioIndex(streams) : index;
+  const codec = (streams || []).find(s => s.Index === at && s.Type === 'Audio')?.Codec;
+  return !!codec && !directAudioCodecs(container).includes(codec.toLowerCase());
+}
 
 // What to ask the server for. A track other than the file's default turns audio copy off, so a transcode outputs the
 // CHOSEN track instead of copying the default one — and Direct Play with it, unless the TV switches to that track
 // itself (`tvAudio`, above). A burned-in subtitle turns Direct Play off. Audio counts as chosen only when the default is
 // KNOWN (no streams → Direct Play). `container` = the source's, for the codec check; `tv` as in audioTranscodes().
-export function playbackPlan(streams, audioIndex, subtitleIndex, prefs, forceTranscode = false, { container, tv = tvSwitchesAudio } = {}) {
+// `copyPicture` false = the set could not decode the file's picture: the server makes it anew (the Player's fallback, §260).
+export function playbackPlan(streams, audioIndex, subtitleIndex, prefs, forceTranscode = false, { container, tv = tvSwitchesAudio, copyPicture = true } = {}) {
   const defAudio = defaultAudioIndex(streams);
   const otherAudio = audioIndex !== -1 && defAudio !== -1 && audioIndex !== defAudio;
   const explicitAudio = otherAudio && audioTranscodes(streams, audioIndex, container, tv);
@@ -79,11 +89,11 @@ export function playbackPlan(streams, audioIndex, subtitleIndex, prefs, forceTra
   // there the cap would force the encode it exists to tame (a 4K film with another DTS track on a set without DTS).
   // A PC keeps the cap, as before.
   const video = (streams || []).find(s => s.Type === 'Video');
-  const copiesPicture = !subBurns && onWebOS() && !!video
+  const copiesPicture = copyPicture && !subBurns && onWebOS() && !!video
     && buildDeviceProfile().TranscodingProfiles[0].VideoCodec.split(',').includes(String(video.Codec || '').toLowerCase());
   return {
     explicitAudio, tvAudio: otherAudio && !explicitAudio, subBurns,
-    enableDirectPlay: direct, enableDirectStream: direct, allowAudioStreamCopy: !otherAudio,
+    enableDirectPlay: direct, enableDirectStream: direct, allowAudioStreamCopy: !otherAudio, allowVideoStreamCopy: copyPicture,
     maxBitrate: direct || copiesPicture ? DIRECT_MAX_BITRATE : TRANSCODE_MAX_BITRATE,
     burnSubtitles: prefs?.burnSubtitles, clientGraphicSubs: drawsGraphicSubs(prefs),
   };
@@ -109,7 +119,7 @@ export function transcodeTargets(ms, video, audio, plan = {}) {
   const param = (k) => { for (const [n, v] of q) if (n.toLowerCase() === k) return v.toLowerCase(); return ''; };
   const vc = param('videocodec'), ac = param('audiocodec');
   const maxCh = Number(param('transcodingmaxaudiochannels') || param('maxaudiochannels')) || 0;
-  const videoNew = !!plan.subBurns || reasons.some(r => /^(Video|RefFrames|Anamorphic|Interlaced|UnknownVideo|ContainerBitrate)/.test(r))
+  const videoNew = !!plan.subBurns || plan.allowVideoStreamCopy === false || reasons.some(r => /^(Video|RefFrames|Anamorphic|Interlaced|UnknownVideo|ContainerBitrate)/.test(r))
     || (!!vc && !!video?.Codec && !vc.split(',').includes(video.Codec.toLowerCase()));
   const audioNew = !!audio && (plan.allowAudioStreamCopy === false || reasons.some(r => /^(Audio|UnknownAudio|SecondaryAudio)/.test(r))
     || (!!ac && !ac.split(',').includes((audio.Codec || '').toLowerCase())) || (maxCh > 0 && audio.Channels > maxCh));
@@ -220,6 +230,13 @@ export function buildDeviceProfile(maxBitrate = DIRECT_MAX_BITRATE, burnSubtitle
           { Condition: 'EqualsAny',      Property: 'VideoRangeType',      Value: 'SDR|HDR10|HLG', IsRequired: false },
         ],
       },
+      {
+        // That transcode in 8 bit: the server reads no target out of a NotEquals, took the source's own 10 bit as asked
+        // for and copied the picture (§260). For Hi10P only — nothing else leaves Direct Play by it.
+        Type: 'Video', Codec: 'h264',
+        ApplyConditions: [{ Condition: 'Equals', Property: 'VideoProfile', Value: 'high 10', IsRequired: true }],
+        Conditions: [{ Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false }],
+      },
     ],
 
     SubtitleProfiles: [
@@ -248,7 +265,7 @@ export async function getPlaybackInfo({
   serverUrl, userId, token, itemId,
   audioStreamIndex = null, subtitleStreamIndex = null,
   maxBitrate = DIRECT_MAX_BITRATE, startTicks = 0,
-  enableDirectPlay = true, enableDirectStream = true, allowAudioStreamCopy = true,
+  enableDirectPlay = true, enableDirectStream = true, allowAudioStreamCopy = true, allowVideoStreamCopy = true,
   burnSubtitles = false, mediaSourceId = null, clientGraphicSubs = false,
 }) {
   // The same values go in the query string AND the body. Jellyfin 12 marks every one of these query
@@ -265,12 +282,14 @@ export async function getPlaybackInfo({
     EnableDirectPlay: enableDirectPlay,
     EnableDirectStream: enableDirectStream,
     EnableTranscoding: true,
-    AllowVideoStreamCopy: true,
+    AllowVideoStreamCopy: allowVideoStreamCopy,
     AllowAudioStreamCopy: allowAudioStreamCopy,
     AutoOpenLiveStream: true,
   };
   if (audioStreamIndex !== null && audioStreamIndex !== -1)       fields.AudioStreamIndex = audioStreamIndex;
-  if (subtitleStreamIndex !== null && subtitleStreamIndex !== -1) fields.SubtitleStreamIndex = subtitleStreamIndex;
+  // -1 (none) is said too: left out, the server goes by its own default subtitle, and one it can only burn in cost Direct
+  // Play though nothing was to be shown (§260).
+  if (subtitleStreamIndex !== null) fields.SubtitleStreamIndex = subtitleStreamIndex;
   if (mediaSourceId) fields.MediaSourceId = mediaSourceId;   // force the chosen version
   const qs = new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)]));
   // Body: DeviceProfile (required) + the same fields — the form Jellyfin 12 documents.
@@ -322,13 +341,25 @@ export async function getPlaybackInfo({
   return { mediaSource: ms, playSessionId: data.PlaySessionId || null };
 }
 
-// ---- Lightweight prefetch of the next episode -------------------------------------------------
-// Fetches the next episode's PlaybackInfo in advance and briefly caches the promise so the
-// episode switch saves the network round-trip. NO video pre-buffering (that would open a second
-// session on transcode) — only metadata/stream URL. Applies only when the parameters match,
-// otherwise a normal fetch (safe fallback).
-const _pfCache = new Map();   // itemId → { ts, key, promise }
-const _PF_TTL  = 25000;       // valid ~25 s (a transcode session also stays open that long)
+// What a start asks the server for — ONE spelling, `plan` = playbackPlan()'s: the Player's start and its next episode, the
+// title page's media info and its Play (§259). An answer asked ahead is taken only where all of it is the same.
+export const startParams = ({ userId, itemId, audio, subtitle, mediaSourceId = null, plan }) => ({
+  serverUrl: session.serverUrl, token: session.token, userId, itemId, mediaSourceId,
+  audioStreamIndex: audio, subtitleStreamIndex: subtitle, startTicks: 0,   // resume happens client-side (seekToResume)
+  maxBitrate: plan.maxBitrate, burnSubtitles: plan.burnSubtitles, clientGraphicSubs: plan.clientGraphicSubs,
+  enableDirectPlay: plan.enableDirectPlay, enableDirectStream: plan.enableDirectStream, allowAudioStreamCopy: plan.allowAudioStreamCopy,
+  allowVideoStreamCopy: plan.allowVideoStreamCopy,
+});
+
+// ---- PlaybackInfo asked ahead: the next episode, a title page's Play ---------------------------
+// Fetches the PlaybackInfo in advance and caches the promise, so the start saves the network round-trip. NO video
+// pre-buffering (that would open a second session on transcode) — only metadata/stream URL. Applies only when the
+// parameters match, otherwise a normal fetch (safe fallback).
+const _pfCache = new Map();   // itemId → { ts, key, promise, life }
+const _PF_TTL  = 25000;       // valid ~25 s (a transcode session also stays open that long) …
+const _PF_FILE = 300000;      // … the file as it is: nothing on the server hangs on it, and a plot takes longer to read (§259)
+const _PF_MAX  = 6;
+const _pfFresh = (e, key = e?.key) => !!e && e.key === key && ageOf(e.ts) < e.life;
 
 function _pfKey(p) {
   // Every parameter that changes the server's decision must be part of the key — a prefetch made
@@ -339,7 +370,7 @@ function _pfKey(p) {
   // session, its user data) to the next.
   return [p.itemId, p.userId || '', p.audioStreamIndex ?? -1, p.subtitleStreamIndex ?? -1, !!p.burnSubtitles,
           p.mediaSourceId || '', !!p.clientGraphicSubs,
-          p.enableDirectPlay ?? true, p.enableDirectStream ?? true, p.allowAudioStreamCopy ?? true,
+          p.enableDirectPlay ?? true, p.enableDirectStream ?? true, p.allowAudioStreamCopy ?? true, p.allowVideoStreamCopy ?? true,
           p.maxBitrate ?? DIRECT_MAX_BITRATE, soundForced('dts'), soundForced('truehd')].join('|');   // the profile's sound (§241)
 }
 
@@ -347,18 +378,22 @@ export function prefetchPlaybackInfo(params) {
   if (!params?.itemId) return;
   const key = _pfKey(params);
   const existing = _pfCache.get(params.itemId);
-  if (existing && existing.key === key && ageOf(existing.ts) < _PF_TTL && !existing.error) return;  // already freshly loaded (or on its way)
+  if (_pfFresh(existing, key) && !existing.error) return;  // already freshly loaded (or on its way)
   // Entries only leave when a start takes them; a prefetch nobody used (the countdown cancelled, the
   // player left) stayed for good — days of a running TV. Expired ones go here.
-  for (const [id, e] of _pfCache) if (ageOf(e.ts) >= _PF_TTL) _pfCache.delete(id);
-  const entry = { ts: clockMark(), key, promise: null, error: null };   // a mark: the TV's clock may jump (§245)
-  entry.promise = getPlaybackInfo(params).catch((e) => { entry.error = e; return null; });
+  for (const [id, e] of _pfCache) if (!_pfFresh(e)) _pfCache.delete(id);
+  if (_pfCache.size >= _PF_MAX) _pfCache.delete(_pfCache.keys().next().value);
+  const entry = { ts: clockMark(), key, promise: null, error: null, life: _PF_TTL };   // a mark: the TV's clock may jump (§245)
+  entry.promise = getPlaybackInfo(params).then((info) => {
+    if (playMethodOf(info.mediaSource) !== 'Transcode') entry.life = _PF_FILE;
+    return info;
+  }).catch((e) => { entry.error = e; return null; });
   _pfCache.set(params.itemId, entry);
 }
 
 export async function getPlaybackInfoFast(params) {
   const entry = _pfCache.get(params.itemId);
-  if (entry && entry.key === _pfKey(params) && ageOf(entry.ts) < _PF_TTL) {
+  if (_pfFresh(entry, _pfKey(params))) {
     _pfCache.delete(params.itemId);
     const info = await entry.promise;
     if (info) { dlog('[OcenFin] PlaybackInfo taken from prefetch'); return info; }
@@ -449,9 +484,11 @@ export function graphicSubtitleUrl({ serverUrl, stream, token }) {
 // 30 s run from the call (§157), and what the browser queues behind its six connections would spend them waiting.
 // null when a series could not be listed — the caller says so. It used to be dropped from the queue without a word, and
 // the rest played as if it were the whole list.
+// A collection, playlist or folder among them is left out (§260): there is no file behind it to play.
 const QUEUE_ASKS = 4;
+export const isContainer = (it) => ['BoxSet', 'Playlist', 'Folder'].includes(it.Type);
 export async function buildPlayQueue(items, { serverUrl, userId, headers }) {
-  const list  = items || [];
+  const list  = (items || []).filter(it => !isContainer(it));
   const parts = list.map(it => it.Type === 'Series' || it.Type === 'Season' ? null : [it]);
   const todo  = parts.flatMap((part, i) => part ? [] : [i]);
   let failed = false;
@@ -485,28 +522,25 @@ const regularFirst = (eps) => eps.find(e => e.ParentIndexNumber !== 0) || eps[0]
 // The first episode of a season — with unwatchedOnly the first one not yet watched. A season lists
 // few episodes, so all of them come back and the special check runs here: specials shown inside a
 // season carry season 0 and would otherwise sort ahead of its episode 1.
+// null = none; a request that failed throws, here and below: playableFor() must not take it for "none" (§260).
 export async function firstEpisodeInSeason(seasonId, { serverUrl, userId, headers, unwatchedOnly = false }) {
-  try {
-    const res = await fetch(`${serverUrl}/Items?UserId=${userId}&ParentId=${seasonId}&IncludeItemTypes=Episode`
-      + `${unwatchedOnly ? '&Filters=IsUnplayed' : ''}&IsMissing=false&SortBy=ParentIndexNumber,IndexNumber&ImageTypeLimit=1&EnableTotalRecordCount=false`, { headers });
-    if (!res.ok) { console.warn('firstEpisodeInSeason: HTTP', res.status); return null; }
-    return regularFirst((await res.json()).Items || []);
-  } catch (e) { console.error('firstEpisodeInSeason:', e); return null; }
+  const res = await fetch(`${serverUrl}/Items?UserId=${userId}&ParentId=${seasonId}&IncludeItemTypes=Episode`
+    + `${unwatchedOnly ? '&Filters=IsUnplayed' : ''}&IsMissing=false&SortBy=ParentIndexNumber,IndexNumber&ImageTypeLimit=1&EnableTotalRecordCount=false`, { headers });
+  if (!res.ok) throw new Error(`episodes: HTTP ${res.status}`);
+  return regularFirst((await res.json()).Items || []);
 }
 
 // The first episode of a series: its first regular season, then that season's first episode. Two
 // light requests instead of listing every episode of a long series only to skip the specials.
 export async function firstEpisodeOfSeries(seriesId, { serverUrl, userId, headers }) {
-  try {
-    const res = await fetch(`${serverUrl}/Shows/${seriesId}/Seasons?UserId=${userId}&IsSpecialSeason=false&IsMissing=false&EnableImages=false`, { headers });
-    if (!res.ok) { console.warn('firstEpisodeOfSeries: HTTP', res.status); return null; }
-    const seasons = ((await res.json()).Items || []).sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
-    for (const season of seasons) {   // a season can be empty (everything in it missing) — take the next
-      const ep = await firstEpisodeInSeason(season.Id, { serverUrl, userId, headers });
-      if (ep) return ep;
-    }
-    return null;
-  } catch (e) { console.error('firstEpisodeOfSeries:', e); return null; }
+  const res = await fetch(`${serverUrl}/Shows/${seriesId}/Seasons?UserId=${userId}&IsSpecialSeason=false&IsMissing=false&EnableImages=false`, { headers });
+  if (!res.ok) throw new Error(`seasons: HTTP ${res.status}`);
+  const seasons = ((await res.json()).Items || []).sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
+  for (const season of seasons) {   // a season can be empty (everything in it missing) — take the next
+    const ep = await firstEpisodeInSeason(season.Id, { serverUrl, userId, headers });
+    if (ep) return ep;
+  }
+  return null;
 }
 
 // "Mark earlier episodes as watched" — for someone who starts a series in the middle or watched part
@@ -525,6 +559,7 @@ export function hasEarlierEpisodes(it) {
 // already watched keeps its date and count. A season POST would be fewer requests but may also mark
 // the specials a profile shows inside that season. Throws when the episode list cannot be fetched.
 export async function markEarlierPlayed(it, { serverUrl, userId, headers }) {
+  const { token } = session;
   const S = it.Type === 'Season' ? it.IndexNumber : it.ParentIndexNumber;
   const E = it.Type === 'Season' ? 0 : it.IndexNumber;
   const res = await fetch(`${serverUrl}/Items?UserId=${userId}&ParentId=${it.SeriesId}&IncludeItemTypes=Episode&Recursive=true`
@@ -533,12 +568,18 @@ export async function markEarlierPlayed(it, { serverUrl, userId, headers }) {
   const todo = ((await res.json()).Items || []).filter(e => e.Type === 'Episode' && e.ParentIndexNumber >= 1
     && e.IndexNumber != null && (e.ParentIndexNumber < S || (e.ParentIndexNumber === S && e.IndexNumber < E)));
   const done = [];
-  for (let i = 0; i < todo.length; i += 4) {
-    const batch = todo.slice(i, i + 4);
-    const ok = await Promise.all(batch.map(e =>
-      fetch(`${serverUrl}/UserPlayedItems/${e.Id}?UserId=${userId}`, { method: 'POST', headers }).then(r => r.ok, () => false)));
-    batch.forEach((e, k) => { if (ok[k]) done.push(e.Id); });
-  }
+  await sending(async () => {
+    for (let i = 0; i < todo.length; i += 4) {
+      const batch = todo.slice(i, i + 4);
+      const ok = await Promise.all(batch.map(e =>
+        fetch(`${serverUrl}/UserPlayedItems/${e.Id}?UserId=${userId}`, { method: 'POST', headers }).then(r => r.ok, () => false)));
+      batch.forEach((e, k) => { if (ok[k]) done.push(e.Id); });
+    }
+    if (done.length && token === session.token) {   // else the cards are another profile's by now (§260)
+      titleChanged(it, userId, true);
+      noteMarks(done, { Played: true, PlaybackPositionTicks: 0 });
+    }
+  });
   if (done.length < todo.length) console.warn('markEarlierPlayed:', todo.length - done.length, 'of', todo.length, 'not taken');
   return { found: todo.length, done };
 }
@@ -546,19 +587,19 @@ export async function markEarlierPlayed(it, { serverUrl, userId, headers }) {
 // What "play" means for a title: a series → its Next Up, else its first episode; a season → its
 // first unwatched episode, else its first; anything else → itself. One rule for the details page,
 // the home screen's banner, a card's menu and the watchlist's stand-in episode. null when a series
-// or season has nothing to play.
+// or season has nothing to play — or one of the requests failed: with Next Up unanswered it played the
+// first episode instead of the next one, and its progress went to the wrong episode (§260).
 export async function playableFor(item, { serverUrl, userId, headers }) {
   const ctx = { serverUrl, userId, headers };
-  if (item?.Type === 'Series') {
-    try {
+  try {
+    if (item?.Type === 'Series') {
       const res = await fetch(`${serverUrl}/Shows/NextUp?SeriesId=${item.Id}&UserId=${userId}&Limit=1&EnableTotalRecordCount=false`, { headers });
-      if (res.ok) { const ep = ((await res.json()).Items || [])[0]; if (ep) return ep; }
-      else console.warn('next up: HTTP', res.status);
-    } catch (e) { console.warn('next up:', e?.message || e); }
-    return firstEpisodeOfSeries(item.Id, ctx);
-  }
-  if (item?.Type === 'Season') {
-    return (await firstEpisodeInSeason(item.Id, { ...ctx, unwatchedOnly: true })) || firstEpisodeInSeason(item.Id, ctx);
-  }
+      if (!res.ok) throw new Error(`next up: HTTP ${res.status}`);
+      return ((await res.json()).Items || [])[0] || await firstEpisodeOfSeries(item.Id, ctx);
+    }
+    if (item?.Type === 'Season') {
+      return await firstEpisodeInSeason(item.Id, { ...ctx, unwatchedOnly: true }) || await firstEpisodeInSeason(item.Id, ctx);
+    }
+  } catch (e) { console.warn('[play] what to play is not known:', e?.message || e); return null; }
   return item || null;
 }

@@ -51,14 +51,14 @@ export async function measureClockOffset(serverUrl, token, samples = 4) {
 }
 
 // Registers the session as controllable — a prerequisite for SyncPlay to address the session
-// within a group. Idempotent; once after login is enough.
+// within a group. Idempotent; with every socket that opens: a server that restarted has forgotten it (§260).
 export async function registerSession(serverUrl, token) {
   try {
     await fetch(`${serverUrl}/Sessions/Capabilities/Full`, {
       method: 'POST',
       headers: authHeaders(token),
       body: JSON.stringify({
-        PlayableMediaTypes: ['Video', 'Audio'],
+        PlayableMediaTypes: ['Video'],
         SupportedCommands: ['PlayState', 'Play', 'DisplayMessage'],
         SupportsMediaControl: true,
         SupportsPersistentIdentifier: true,
@@ -68,13 +68,13 @@ export async function registerSession(serverUrl, token) {
   } catch { return false; }
 }
 
-// Available groups incl. participants. Returns [] on error.
+// Available groups incl. participants. null = no answer, which says nothing about the groups (§260).
 export async function listSyncGroups(serverUrl, token) {
   try {
     const res = await fetch(`${serverUrl}/SyncPlay/List`, { headers: authHeaders(token) });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     return await res.json();   // [{ GroupId, GroupName, Participants: [name], LastUpdatedAt }]
-  } catch { return []; }
+  } catch { return null; }
 }
 
 export async function createSyncGroup(serverUrl, token, groupName) {
@@ -111,11 +111,21 @@ export function syncSocketUrl(serverUrl, token, deviceId) {
 
 // ── Playback synchronization ─────────────────────────────────────────────────
 
+// One request after the other (§260): the group acts on them in the order they arrive, and two on the way at once can
+// overtake each other — a Buffering behind its own Ready leaves the group waiting for this TV. Bounded far below the
+// wrapper's 30 s (§157): one of them without an answer (the Wi-Fi gone for a moment) held the others back as long.
+let line = Promise.resolve();
+function inOrder(url, init) {
+  const sent = line.then(() => fetch(url, { ...init, timeout: 5000 }));
+  line = sent.catch(() => {});
+  return sent;
+}
+
 // Whether the group waits for every member's Buffering/Ready report before a command takes effect.
 // Create/join pass false: the group waits, and the Player sends that handshake.
 export async function setSyncIgnoreWait(serverUrl, token, ignore) {
   try {
-    await fetch(`${serverUrl}/SyncPlay/SetIgnoreWait`, {
+    await inOrder(`${serverUrl}/SyncPlay/SetIgnoreWait`, {
       method: 'POST', headers: authHeaders(token), body: JSON.stringify({ IgnoreWait: ignore }),
     });
     return true;
@@ -126,7 +136,7 @@ export async function setSyncIgnoreWait(serverUrl, token, ignore) {
 // a PlayQueue update to all members.
 export async function setSyncQueue(serverUrl, token, itemId, startPositionTicks) {
   try {
-    const res = await fetch(`${serverUrl}/SyncPlay/SetNewQueue`, {
+    const res = await inOrder(`${serverUrl}/SyncPlay/SetNewQueue`, {
       method: 'POST', headers: authHeaders(token),
       body: JSON.stringify({ PlayingQueue: [itemId], PlayingItemPosition: 0, StartPositionTicks: startPositionTicks }),
     });
@@ -139,7 +149,7 @@ export async function setSyncQueue(serverUrl, token, itemId, startPositionTicks)
 export async function sendSyncCommand(serverUrl, token, action, positionTicks) {
   try {
     const body = action === 'Seek' ? JSON.stringify({ PositionTicks: positionTicks }) : undefined;
-    const res = await fetch(`${serverUrl}/SyncPlay/${action}`, { method: 'POST', headers: authHeaders(token), body });
+    const res = await inOrder(`${serverUrl}/SyncPlay/${action}`, { method: 'POST', headers: authHeaders(token), body });
     return res.ok;
   } catch { return false; }
 }
@@ -148,10 +158,9 @@ export async function sendSyncCommand(serverUrl, token, action, positionTicks) {
 // position)" → when all are ready, the server releases playback (Unpause). One sender for both (§142); true when the
 // server took it.
 function sendSyncState(state, serverUrl, token, positionTicks, isPlaying, playlistItemId) {
-  return fetch(`${serverUrl}/SyncPlay/${state}`, {
-    method: 'POST', headers: authHeaders(token),
-    body: JSON.stringify({ When: new Date(syncNow()).toISOString(), PositionTicks: positionTicks, IsPlaying: isPlaying, PlaylistItemId: playlistItemId }),
-  }).then(r => r.ok, () => false);
+  const body = JSON.stringify({ When: new Date(syncNow()).toISOString(), PositionTicks: positionTicks, IsPlaying: isPlaying, PlaylistItemId: playlistItemId });
+  return inOrder(`${serverUrl}/SyncPlay/${state}`, { method: 'POST', headers: authHeaders(token), body })
+    .then(r => r.ok, () => false);
 }
 export const sendSyncBuffering = (...report) => sendSyncState('Buffering', ...report);
 export const sendSyncReady     = (...report) => sendSyncState('Ready', ...report);

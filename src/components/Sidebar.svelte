@@ -40,30 +40,41 @@
     applyNavConfig(buildNavEntries(libraries, i18n.t, navIcons), navOrder, navHidden).filter(e => !e.hidden)
   );
   function activate(entry) {
+    // The flyout goes first: its trap would pull back the focus the page takes, and SyncPlay's way back be in it (§260)
+    if (showProfileMenu) return closeFlyout().then(() => activate(entry));
     if (entry.kind === 'library') onNavigateLibrary?.(entry.lib);
     else                          onNavigate?.(entry.target);
+  }
+
+  // The flyout takes its focus with it, so focus goes back on the profile button (D-pad orientation) — once the flyout is
+  // gone. While it is still in the page its trap pulls any focus outside it back in (spatialnav), onto a button removed a
+  // moment later: focus ended on <body>, the bar closed, and nothing on screen was focused (§143). However it closes: Back,
+  // the pointer leaving the bar (which then stays closed), a click — unless something else has focus by then (§260).
+  function closeFlyout(barOpen = true) {
+    showProfileMenu = false;
+    return tick().then(() => {
+      if (document.activeElement !== document.body) return;
+      profileButton?.focus();
+      isExpanded = barOpen;
+    });
   }
 
   function handleFocusOut(e) {
     if (!e.currentTarget.contains(e.relatedTarget)) {
       isExpanded      = false;
-      showProfileMenu = false;
+      if (showProfileMenu) closeFlyout();   // a press beside it takes focus away before its click arrives
     }
   }
 
   function handleNavKeyDown(e) {
     if (showProfileMenu && isBackKey(e)) {
       e.stopPropagation();
-      showProfileMenu = false;
-      // Focus back on the profile button (D-pad orientation) — once the flyout is gone. While it is still in the page
-      // its trap pulls any focus outside it back in (spatialnav), onto a button removed a moment later: focus ended
-      // on <body>, the bar closed, and nothing on screen was focused (§143).
-      tick().then(() => profileButton?.focus());
+      closeFlyout();
     }
   }
 </script>
 
-<svelte:window onclick={() => showProfileMenu = false} />
+<svelte:window onclick={() => { if (showProfileMenu) closeFlyout(); }} />
 
 <!-- The rail (w-24) lies OVER the content area, which starts under it (CODE-HEALTH §217): closed it is only its icons, the
      page and its pictures run through to the screen's edge, and the content keeps its place by the content area's own
@@ -82,7 +93,7 @@
   onfocusin={() => isExpanded = true}
   onfocusout={handleFocusOut}
   onpointermove={(e) => { if (!isExpanded && (e.movementX || e.movementY)) isExpanded = true; }}
-  onmouseleave={() => { isExpanded = false; showProfileMenu = false; }}
+  onmouseleave={() => { isExpanded = false; if (showProfileMenu) closeFlyout(false); }}
   onkeydown={handleNavKeyDown}
 >
   <!-- Opening and closing MOVE things, nothing changes its size (CODE-HEALTH §212). The bar is a w-72 panel that clips
@@ -102,7 +113,7 @@
        style:transform={isExpanded ? 'translateX(12rem)' : 'translateX(0)'} aria-hidden="true"></div>
   <div class="absolute top-0 left-0 h-full w-72 overflow-clip transition-transform duration-300 ease-in-out"
        style:transform={isExpanded ? 'translateX(0)' : 'translateX(-12rem)'}>
-  <div class="h-full w-full flex flex-col pt-8 pb-8 transition-transform duration-300 ease-in-out"
+  <div class="h-full w-full flex flex-col pt-8 transition-transform duration-300 ease-in-out"
        style:transform={isExpanded ? 'translateX(0)' : 'translateX(12rem)'}>
   <div class="absolute inset-y-0 left-0 w-24 -z-10 bg-gray-900 transition-opacity duration-300 {groundFade}" aria-hidden="true"></div>
   <div class="absolute inset-y-0 left-24 right-0 -z-10 bg-gray-900" aria-hidden="true"></div>
@@ -119,10 +130,11 @@
   </div>
   {/if}
 
-  <!-- PROFILE BUTTON -->
+  <!-- PROFILE BUTTON — it may have focus in the CLOSED bar (the pointer went away): the bar opens with the flyout, which
+       only shows in it (§260) -->
   <button
     bind:this={profileButton}
-    onclick={(e) => { e.stopPropagation(); showProfileMenu = !showProfileMenu; if (showProfileMenu) onProfileMenu?.(); }}
+    onclick={(e) => { e.stopPropagation(); if (showProfileMenu) closeFlyout(); else { isExpanded = showProfileMenu = true; onProfileMenu?.(); } }}
     class="group w-full px-5 mb-6 focus:outline-none flex items-center gap-4 relative"
   >
     <div class="w-14 h-14 shrink-0 rounded-full overflow-hidden border-4 border-transparent
@@ -135,7 +147,7 @@
         </div>
       {/if}
     </div>
-    <div class="overflow-hidden whitespace-nowrap transition-opacity duration-300
+    <div class="overflow-hidden text-ellipsis whitespace-nowrap transition-opacity duration-300
                 {isExpanded ? 'opacity-100' : 'opacity-0'}">
       <span class="text-xl font-bold text-gray-300 group-focus:text-white">{selectedUser.Name}</span>
     </div>
@@ -151,10 +163,11 @@
        has a blurred shadow (§17). -->
   <!-- flex-1 + min-h-0 + overflow-y-auto: with more entries than space, the list scrolls
        so even the bottom entry (e.g. Settings) always stays reachable. -->
-  <!-- py-2 + scroll-my-2 on the buttons: the focus ring (ring-4) extends beyond the button
+  <!-- pt-2 + scroll-my-2 on the buttons: the focus ring (ring-4) extends beyond the button
        box; without padding AND scroll-margin the ring gets clipped at the very first/last
-       entry once the list scrolls (scrollIntoView aligns the box flush with the edge). -->
-  <div class="w-full flex-1 min-h-0 overflow-y-auto hide-scrollbar flex flex-col gap-2 px-4 py-2">
+       entry once the list scrolls (scrollIntoView aligns the box flush with the edge). The list runs to the screen's
+       bottom, the space below its last entry is its own (pb-8): cut above it, it sliced an icon with room to spare (§260). -->
+  <div class="w-full flex-1 min-h-0 overflow-y-auto hide-scrollbar flex flex-col gap-2 px-4 pt-2 pb-8">
     {#each navItems as navItem (navItem.id)}
       <button
         onclick={() => activate(navItem)}
@@ -170,7 +183,7 @@
         <svg class="w-8 h-8 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={navItem.icon}/>
         </svg>
-        <div class="overflow-hidden whitespace-nowrap transition-opacity duration-300 {isExpanded ? 'opacity-100' : 'opacity-0'}">
+        <div class="overflow-hidden text-ellipsis whitespace-nowrap transition-opacity duration-300 {isExpanded ? 'opacity-100' : 'opacity-0'}">
           <span class="text-xl font-semibold">{navItem.label}</span>
         </div>
       </button>
@@ -180,11 +193,12 @@
   <div class="absolute inset-y-0 right-0 w-px bg-gray-800 transition-opacity duration-300 {groundFade}" aria-hidden="true"></div>
   </div>
 
-  <!-- PROFILE DROPDOWN — outside the panel, whose clip would cut it. As wide as it was inside the open bar: its text's
-       width, at least 220px, at most up to the bar's edge (w-max: in the w-24 nav it would squeeze to its longest word). -->
+  <!-- PROFILE DROPDOWN — outside the panel, whose clip would cut it. As wide as its text,
+       at least 220px (w-max: in the w-24 nav it would squeeze to its longest word), past the bar's edge where a language
+       needs it: held at that edge, German wrapped and Hungarian ran out of its button (§260). -->
   {#if showProfileMenu && isExpanded}
     <div data-focus-trap class="pop-in origin-top-left absolute top-24 left-20 bg-gray-800 border border-gray-700 shadow-2xl
-                rounded-xl p-2 flex flex-col gap-1 z-[60] min-w-[220px] w-max max-w-[calc(13rem-1px)]">
+                rounded-xl p-2 flex flex-col gap-1 z-[60] min-w-[220px] w-max max-w-[22rem]">
       <button
         {@attach focusOnMount()}
         onclick={(e) => { e.stopPropagation(); showProfileMenu = false; onSwitchUser?.(); }}
@@ -192,7 +206,7 @@
                hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white
                flex items-center gap-3"
       >
-        <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-5 h-5 shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7"/>
         </svg>
         {i18n.t.switchUser}
@@ -203,7 +217,7 @@
                hover:bg-red-900/60 focus:bg-red-900/60 focus:outline-none focus:ring-2 focus:ring-red-500
                flex items-center gap-3"
       >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
         </svg>
         {i18n.t.logout}

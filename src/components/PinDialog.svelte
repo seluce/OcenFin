@@ -6,18 +6,17 @@
   //   change — the PIN, then a new one twice → onDone
   //   remove — the PIN → removed → onDone
   // Back or Cancel → onCancel; onForgot adds "Forgot the PIN?". The fourth digit submits by itself, a moment later so
-  // its dot is seen. A held OK repeats the click on a digit (isRepeatedEnter): ignored, or one press typed 1111 and
-  // spent a try — the very press that opened the pad would run on into it.
+  // its dot is seen. A held OK types its digit once (installEnterRepeatGuard): repeated, one press typed 1111 and spent a try.
   // `user` shows whose profile it opens (picture and name, §152). The lock after switching on (App) also sets
   // `cancelLabel` ("Switch user"), `backCancels = false` (Back does nothing there) and `solid`.
   import { onDestroy, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, hint, isRepeatedEnter, initialColor, userImageUrl, DIALOG } from '../utils.js';
+  import { focusOnMount, hint, initialColor, userImageUrl, DIALOG } from '../utils.js';
   import { checkPin, setPin, clearPin, pinWaitLeft, PIN_LENGTH } from '../parentalpin.svelte.js';
 
   let { mode = 'check', reason = '', user = null, cancelLabel = '', backCancels = true, solid = false,
-        onDone, onCancel, onForgot, z = 'z-[650]' } = $props();
+        onDone, onCancel, onForgot } = $props();
 
   const firstStep = untrack(() => mode) === 'set' ? 'new' : 'old';   // the mode stays put while the pad is open
   let step   = $state(firstStep);
@@ -82,7 +81,7 @@
   const KEY_CLS = 'w-20 h-14 rounded-xl bg-gray-700 text-white text-2xl font-bold tabular-nums focus:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-white';
 </script>
 
-<Dialog onBack={() => { if (backCancels) onCancel?.(); }} onkeydown={keydown} {z} {solid}>
+<Dialog onBack={() => { if (backCancels) onCancel?.(); }} onkeydown={keydown} z="z-[650]" {solid}>
   <div class="{DIALOG.panel} p-8 w-full max-w-lg mx-6 flex flex-col items-center gap-4">
     {#if user}
       <div class="flex items-center gap-4 max-w-full">
@@ -116,12 +115,13 @@
       {/each}
     </div>
 
-    <div class="grid grid-cols-3 gap-3 {waiting ? 'opacity-40' : ''}">
+    <!-- data-secret: which key was pressed stays out of the diagnostic log (diag.js, §260) -->
+    <div data-secret class="grid grid-cols-3 gap-3 {waiting ? 'opacity-40' : ''}">
       {#each KEYS as d}
-        <button class={KEY_CLS} onclick={() => { if (!isRepeatedEnter()) press(d); }} {@attach focusOnMount(d === '1')}>{d}</button>
+        <button class={KEY_CLS} onclick={() => press(d)} {@attach focusOnMount(d === '1')}>{d}</button>
       {/each}
       <div></div>
-      <button class={KEY_CLS} onclick={() => { if (!isRepeatedEnter()) press('0'); }}>0</button>
+      <button class={KEY_CLS} onclick={() => press('0')}>0</button>
       <button class="{KEY_CLS} flex items-center justify-center" onclick={backspace} aria-label={i18n.t.pinBackspace} {@attach hint()}>
         <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
           <path d="M21 5H9l-6 7 6 7h12a1 1 0 001-1V6a1 1 0 00-1-1zM17 9l-6 6M11 9l6 6"/>

@@ -17,8 +17,10 @@
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { i18n } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
-  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor, userImageUrl } from '../utils.js';
+  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor, userImageUrl, makeFocusReturn, uiFade, DIALOG } from '../utils.js';
   import AppMark from './AppMark.svelte';
+  import Dialog from './Dialog.svelte';
+  import PageNote from './PageNote.svelte';
 
   let {
     phase = $bindable('servers'), // 'servers' | 'users' — App controls the entry point (startup/profile switch/logout)
@@ -29,12 +31,13 @@
     authHeaderFor,                // (name) => auth header with a user-specific DeviceId
     getStoredToken,               // (serverId, userId) => token | undefined (quick switch)
     onValidateToken,              // (token) => Promise<UserDto | true | false | null> — truthy: valid, null: no verdict (unreachable)
-    onServerConnected,            // (server) => void — App sets selectedServer
-    onFetchUsers,                 // () => Promise<void> — fills users (App state)
+    onServerConnected,            // (server) => void — App sets selectedServer and drops the list of the one before
+    onFetchUsers,                 // () => Promise<bool> — fills users (App state); false: no list came
     onSaveServer,                 // (server) => void — append + persist
     onRemoveServer,               // (id) => void — remove + delete this server's tokens
     onRenameServer,               // (id, name) => void — server name adopted from the server
     onTokenRefreshed,             // (serverId, userId, token) => void — App updates only when saving is active
+    onSignInLeft,                 // (server, token) => void — signed in, but the page was left meanwhile: App ends the token
     onSwitchServer,               // () => void — back to the server selection (App: handleLogout)
     pinAsks,                      // (user) => bool — entering this profile asks for the parental PIN right now (§151, §152)
     onDone,                       // (user, token, how) => void — App: enterProfile; how = 'token' | 'password' | 'empty' | 'quickconnect'
@@ -48,6 +51,7 @@
   let discoveredServers  = $state([]);
   let newServerUrl       = $state('');
   let pendingServer      = $state(null);  // entry currently connecting (spinner / retry / error back)
+  let connectingUrl      = $state('');    // …and the address it was typed or found under: the found row's spinner
   let pendingUser        = $state(null);  // profile the password is being requested for
   let showPasswordForm   = $state(false);
   let showManualLogin    = $state(false);
@@ -59,6 +63,14 @@
   let qcQrSvg   = $state(null);
   let qcSession = null;   // { promise, cancel } from quickconnect.js — the flow itself lives there
 
+  // Only what was pressed LAST counts (§260): every connection and every sign-in takes a number, and an answer whose
+  // number is no longer the newest does nothing. Answered late, a sign-in opened the app over the server list — with
+  // another server chosen meanwhile, that one got the first one's token — and a server left behind threw the profile
+  // signed in on the next one back out to the picker.
+  let attempt   = 0;
+  let signingIn = $state(false);   // one sign-in at a time — a held OK clicks a tile or button repeatedly
+  function dropAttempt() { attempt++; isConnecting = false; signingIn = false; }
+
   // Entry directly on the profile choice (profile switch or expired auto-login token):
   // users can be empty then → load ONCE per visit. A server that hides every profile answers []
   // — a new array each time, which re-ran this effect and hammered /Users/Public for as long as the
@@ -67,16 +79,39 @@
   // lands here when the saved session could not be checked (App: restore).
   let usersFetchTried = false;
   $effect(() => {
-    if (phase !== 'users' || !server || session.connectionLost) { usersFetchTried = false; return; }
-    if (users.length === 0 && !usersFetchTried) { usersFetchTried = true; onFetchUsers?.(); }
+    if (phase !== 'users' || !server || session.connectionLost) { usersFetchTried = false; forgetUsersAsk(); return; }
+    if (users.length === 0 && !usersFetchTried) { usersFetchTried = true; askUsers(); }
   });
+  // A server that answers, but without the list — starting up, being updated, a proxy's 502 (§260): that is no lost
+  // connection, so nothing said why the page was empty and nothing asked again. Now it says so and asks until the list
+  // comes, the next time only once the last answer is in. An empty list is an answer.
+  let usersFailed   = $state(false);
+  let usersListed   = $state(false);   // the list has come — an empty one: the server hides every profile
+  let usersRetrying = $state(false);   // "Try again" pressed: the button dims, a held OK asks once
+  let usersAsk = 0, usersTimer = 0;
+  async function askUsers() {
+    clearTimeout(usersTimer);
+    const mine = ++usersAsk;
+    const ok = await onFetchUsers?.();
+    if (mine !== usersAsk) return;
+    usersFailed = !ok; usersListed = !!ok;
+    if (!ok) usersTimer = setTimeout(askUsers, 5000);
+  }
+  async function retryUsers() {
+    if (usersRetrying) return;
+    usersRetrying = true;
+    await askUsers();
+    usersRetrying = false;
+  }
+  function forgetUsersAsk() { usersAsk++; clearTimeout(usersTimer); usersFailed = usersListed = false; }
+  onDestroy(forgetUsersAsk);
 
   // QC polling never outlives the view (login success or switch unmounts the component)
   onDestroy(() => qcSession?.cancel());
   // …nor the server it was started on. Login stays MOUNTED from the profiles back to the server
   // list (Back, "choose another server", a logout from App), so an attempt still waiting for its
   // code kept running there and showed that code on the NEXT server's profile screen.
-  $effect(() => { if (phase === 'servers') untrack(cancelQuickConnect); });
+  $effect(() => { if (phase === 'servers') untrack(() => { cancelQuickConnect(); dropAttempt(); }); });
 
   // There is no sidebar in this phase to catch a lost focus, so both places where an element
   // disappears under the focus hand it on explicitly.
@@ -85,6 +120,22 @@
   let serverListEl = $state();   // the saved-server rows, for the refocus after removing one
   let addServerBtn = $state();   // where focus lands once the last saved server is gone
   let usersGridEl  = $state();   // the profile tiles, for the return from the password form
+  let usersRetryBtn = $state();  // "Try again" where the profiles should be: nothing else there takes focus
+  let qcBtn         = $state();  // "Quick Connect", for the way back from its code
+  let manualBtn     = $state();  // "Sign in manually", the first thing there when the server hides every profile (§260)
+  $effect(() => {
+    const btn = usersRetryBtn || (usersListed && !users.length && manualBtn);
+    // Not only from nowhere: the "server not reachable" dialog may still be fading, with focus on its button
+    if (btn && !document.activeElement?.closest('[data-focus-group="users"], [data-focus-trap]')) btn.focus();
+  });
+  // App: that dialog has gone and what had focus before it as well (§260) — the list answered under it, and what it brought
+  // stood back for the dialog's trap. Still on its way, it takes focus itself.
+  export function takeFocus() {
+    const take = () => { if (usersListed || usersRetryBtn) document.querySelector('[data-focus-group="users"] button')?.focus(); };
+    take();
+    // An answer in the moment before that dialog's trap goes stood back for it too: once more when it has faded
+    setTimeout(() => { if (document.activeElement === document.body) take(); }, 250);
+  }
 
   // Removing a server takes the button that was pressed down with its row (measured: activeElement
   // falls to <body>). Only for the FIRST row did that repair itself, and by accident: the index in
@@ -99,14 +150,38 @@
     });
   }
 
+  // …and asks first (§260): it takes the sign-ins, settings and history of every profile of that server with it, and ✕ is
+  // one ► beside the row that connects. A connection still being made ends here, or its profiles opened under the
+  // question — for a server that is gone a moment later.
+  let removing = $state(null);   // the saved server the question is about
+  const removeFocus = makeFocusReturn();
+  function askRemove(srv) { dropAttempt(); removeFocus.capture(); removing = srv; }
+  function keepServer() { removing = null; removeFocus.restore(); }
+  function confirmRemove() {
+    const id = removing.id;
+    removing = null;
+    removeFocus.cancel();
+    // Its "Connection failed" goes too: "Try Again" would sign in on a server the list no longer holds
+    if (pendingServer?.id === id) { serverConnectError = ''; pendingServer = null; }
+    removeServer(id);
+  }
+
   // Leaving the password form re-mounts the profile grid, whose first tile focuses itself — so you
   // came back on profile 1 no matter which one you had chosen. pendingUser still knows which, and
   // this runs after the mount attachments (tick resolves after the flush), so it wins.
   function closePasswordForm() {
+    dropAttempt();
     const back = pendingUser?.Id;
     showPasswordForm = false;
     pendingUser = null;
     tick().then(() => usersGridEl?.querySelector(`[data-user-id="${back}"]`)?.focus());
+  }
+
+  function openManualLogin() { dropAttempt(); cancelQuickConnect(); showManualLogin = true; loginError = ''; }
+  function closeManualLogin() {
+    dropAttempt();
+    if (showManualLogin) tick().then(() => manualBtn?.focus());   // onto the button it was opened with, as Quick Connect
+    showManualLogin = false;
   }
 
   /** Back key, called by App.handleGlobalBack (pattern like Collection.handleBackKey):
@@ -114,6 +189,13 @@
    *  the server list itself, asks whether to leave the app. */
   export function handleBackKey() {
     if (phase === 'servers') {
+      // Still connecting: Back takes that back. It asked whether to leave the app, and the profiles opened under the
+      // question. Focus only where the pressed button is gone ("Try Again").
+      if (isConnecting) {
+        dropAttempt();
+        if (document.activeElement === document.body) backToServerList();
+        return true;
+      }
       if (serverConnectError) { backToServerList(); return true; }
       if (showAddServer) { showAddServer = false; tick().then(() => addServerBtn?.focus()); return true; }
       return false;
@@ -122,8 +204,8 @@
     // and Back has to end that attempt too, not leave it running behind the server list.
     if (showPasswordForm || showManualLogin || qcCode || qcSession) {
       if (showPasswordForm) closePasswordForm();   // back onto the profile it belonged to
-      showManualLogin = false;
-      if (qcCode || qcSession) cancelQuickConnect();
+      closeManualLogin();
+      if (qcCode || qcSession) closeQuickConnect();
       return true;
     }
     return false;
@@ -137,6 +219,19 @@
     pendingServer = null;
     tick().then(() => (serverListEl?.querySelector(`[data-server-id="${id}"]`) || addServerBtn)?.focus());
   }
+
+  // The list is asked again behind the picker (App, §260): a profile new at its front takes no focus from what is stood on.
+  function focusFirstProfile(node) { if (!node.closest('[data-focus-group]').contains(document.activeElement)) node.focus(); }
+  // …and one gone from the list hands it on: to the tile now at its place, or to the first button under the grid.
+  $effect.pre(() => {
+    void users;
+    const at = untrack(() => [...(usersGridEl?.children || [])].indexOf(document.activeElement));
+    if (at >= 0) tick().then(() => {
+      if (document.activeElement !== document.body) return;
+      const tiles = usersGridEl?.children || [];
+      (tiles[Math.min(at, tiles.length - 1)] || document.querySelector('[data-focus-group="users"] button'))?.focus();
+    });
+  });
 
   // ============================================================
   // SERVER DISCOVERY
@@ -172,6 +267,7 @@
   }
 
   async function discoverJellyfinServers() {
+    if (isDiscovering) return;   // the panel closed and opened again: the search still running fills it (§260)
     isDiscovering     = true;
     discoveredServers = [];
 
@@ -206,8 +302,12 @@
   // CONNECT / ADD SERVER
   // ============================================================
 
-  async function connectToServer(srv) {
+  // Pressed again while it connects, or OK held on it: the attempt that is running goes on (§260). Here and below.
+  async function connectToServer(srv, url = '') {
+    if (isConnecting && pendingServer?.id === srv.id) return;
+    const run = ++attempt;
     pendingServer      = srv;
+    connectingUrl      = url;
     onServerConnected?.(srv);   // App: selectedServer = srv → $effect.pre feeds session.serverUrl
     serverConnectError = '';
     isConnecting       = true;
@@ -220,51 +320,60 @@
       const timer = setTimeout(() => ctrl.abort(), 6000);
       const res   = await fetch(`${srv.url}/System/Info/Public`, { signal: ctrl.signal });
       clearTimeout(timer);
+      if (run !== attempt) return;
 
       if (res.ok) {
+        // It has just answered: a loss noted while the server list was up (nothing shows it there) is over
+        session.connectionLost = false;
         const data = await res.json();
+        if (run !== attempt) return;
         // Update the server name if it changed
         if (data.ServerName && data.ServerName !== srv.name) {
           onRenameServer?.(srv.id, data.ServerName);
         }
-        await onFetchUsers?.();
+        const listed = await onFetchUsers?.();
+        if (run !== attempt) return;
+        usersListed   = !!listed;
         phase         = 'users';
         showAddServer = false;
       } else {
         serverConnectError = i18n.t.errInvalid;
       }
     } catch (e) {
+      if (run !== attempt) return;
       console.warn('[Server] connection failed:', e);
       serverConnectError = i18n.t.errOffline;
     } finally {
-      isConnecting = false;
+      if (run === attempt) isConnecting = false;
     }
   }
 
-  // Probe /System/Info/Public with a short timeout; returns the response only on a 2xx answer.
+  // Probe /System/Info/Public with a short timeout; returns Jellyfin's answer, read — null for anything else. Another
+  // service on 443 (a router's page, a NAS) may answer 200 with a page of its own (§260).
   async function probeServer(url, ms = 4000) {
     const ctrl  = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), ms);
-    try { const r = await fetch(`${url}/System/Info/Public`, { signal: ctrl.signal }); return r.ok ? r : null; }
-    catch { return null; } finally { clearTimeout(timer); }
+    try {
+      const r = await fetch(`${url}/System/Info/Public`, { signal: ctrl.signal });
+      const info = r.ok ? await r.json() : null;
+      return info?.Id ? info : null;
+    } catch { return null; } finally { clearTimeout(timer); }
   }
 
   // An http:// URL that was DISCOVERED (or typed with the scheme by habit) may well have an https
   // counterpart. Ask the server once, at the moment one is actually chosen — the LAN scan itself
   // stays fast and http-only, and this costs a single round trip for the one server being kept.
   // Two candidates, probed in parallel so the wait is one timeout and not two: the same port
-  // (Jellyfin behind a proxy that serves both) and 8920 (Jellyfin's own https port). The same port
-  // wins if both answer, since that is what was actually found. Returns the original URL unchanged
-  // when nothing answers — an http server stays http, it simply gets the badge.
+  // (Jellyfin behind a proxy that serves both; typed without one, 443) and 8920 (Jellyfin's own https
+  // port). The same port wins if both answer, since that is what was actually found. Returns the original
+  // URL unchanged when nothing answers — an http server stays http, it simply gets the badge.
   async function upgradeToHttps(url) {
     const m = url.match(/^http:\/\/([^/]+)$/i);
     if (!m) return url;
     const host = m[1].replace(/:\d+$/, '');
     const port = m[1].match(/:(\d+)$/)?.[1];
-    const candidates = [];
-    if (port) candidates.push(`https://${host}:${port}`);
+    const candidates = [port ? `https://${host}:${port}` : `https://${host}`];
     if (port !== '8920') candidates.push(`https://${host}:8920`);
-    if (!candidates.length) candidates.push(`https://${host}`);
     const hits = await Promise.all(candidates.map(c => probeServer(c, 2500).then(r => r ? c : null)));
     return hits.find(Boolean) || url;
   }
@@ -280,17 +389,19 @@
   //   1.2.3.4    → 8920 (Jellyfin https) then 8096 (Jellyfin http); an IP rarely has a proxy
   //   my.domain  → 443 first (a reverse proxy on a real domain is the common case), then 8920,
   //                then the plain ports — a domain is the one case where 443/80 are plausible
+  //   …/path     → a base path stays behind the port (§260); an IP with one is tried like a domain
   function schemeCandidates(input) {
-    if (/:\d+$/.test(input))                       return { https: [`https://${input}`], http: [`http://${input}`] };
-    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(input))     return { https: [`https://${input}:8920`], http: [`http://${input}:8096`] };
-    return { https: [`https://${input}`, `https://${input}:8920`],
-             http:  [`http://${input}:8096`, `http://${input}`] };
+    const [, host, path] = input.match(/^([^/]*)(.*)$/);
+    if (/:\d+$/.test(host))                                 return { https: [`https://${input}`], http: [`http://${input}`] };
+    if (!path && /^\d{1,3}(\.\d{1,3}){3}$/.test(host))     return { https: [`https://${host}:8920`], http: [`http://${host}:8096`] };
+    return { https: [`https://${input}`, `https://${host}:8920${path}`],
+             http:  [`http://${host}:8096${path}`, `http://${input}`] };
   }
 
   // First reachable candidate from a list, probed in PARALLEL so the wait is one timeout rather
   // than one per candidate; list order decides which wins when several answer.
   async function firstReachable(urls) {
-    const hits = await Promise.all(urls.map(u => probeServer(u, 3000).then(r => r ? { url: u, res: r } : null)));
+    const hits = await Promise.all(urls.map(u => probeServer(u, 3000).then(info => info ? { url: u, info } : null)));
     return hits.find(Boolean) || null;
   }
 
@@ -299,48 +410,56 @@
       // Explicit http:// — from the discovery list or typed out of habit. Offer the encrypted
       // counterpart before committing; if there is none, keep exactly what was asked for.
       const target = cleanUrl.startsWith('http://') ? await upgradeToHttps(cleanUrl) : cleanUrl;
-      const res = await probeServer(target);
-      if (res) return { url: target, res };
+      const info = await probeServer(target);
+      if (info) return { url: target, info };
       if (target === cleanUrl) return null;
       const orig = await probeServer(cleanUrl);          // upgrade probe raced us — fall back
-      return orig ? { url: cleanUrl, res: orig } : null;
+      return orig ? { url: cleanUrl, info: orig } : null;
     }
     const { https, http } = schemeCandidates(cleanUrl);
     return (await firstReachable(https)) || (await firstReachable(http));
   }
 
+  let lastTried = '';   // the address typed or found last: "Try Again" asks it again when no saved server is pending
   async function addAndConnectServer(url) {
     if (!url.trim()) return;
     const cleanUrl = url.trim().replace(/\/$/, '');
+    if (isConnecting && connectingUrl === cleanUrl) return;
 
     // Fast path: the exact input, or it with a scheme, is already a saved server.
     const known = (u) => savedServers.find(s => s.url === u);
     const existing = known(cleanUrl) || known('https://' + cleanUrl) || known('http://' + cleanUrl);
     if (existing) { await connectToServer(existing); return; }
 
+    const run = ++attempt;
+    pendingServer      = null;
+    connectingUrl      = cleanUrl;
+    lastTried          = url;
     serverConnectError = '';
     isConnecting       = true;
     try {
       const hit = await resolveServer(cleanUrl);
+      if (run !== attempt) return;
       if (hit) {
         // Resolution may have filled in a port or upgraded the scheme — check again before saving,
         // otherwise typing "192.168.1.5" would add a second entry for a server already stored as
         // https://192.168.1.5:8920.
         const already = known(hit.url);
-        if (already) { await connectToServer(already); newServerUrl = ''; return; }
-        const data = await hit.res.json();
-        const srv  = { id: 'srv_' + Date.now(), url: hit.url, name: data.ServerName || 'Jellyfin Server' };
+        // The field is emptied first: afterwards it could be the next address, typed after a Back
+        if (already) { newServerUrl = ''; await connectToServer(already, cleanUrl); return; }
+        const srv  = { id: 'srv_' + Date.now(), url: hit.url, name: hit.info.ServerName || 'Jellyfin Server' };
         onSaveServer?.(srv);
-        await connectToServer(srv);
         newServerUrl = '';
+        await connectToServer(srv, cleanUrl);
       } else {
         serverConnectError = i18n.t.errOffline;
       }
     } catch (e) {
+      if (run !== attempt) return;
       console.warn('[Server] connection failed:', e);
       serverConnectError = i18n.t.errOffline;
     } finally {
-      isConnecting = false;
+      if (run === attempt) isConnecting = false;
     }
   }
 
@@ -348,14 +467,13 @@
   // SIGN-IN
   // ============================================================
 
-  let signingIn = false;   // one sign-in at a time — a held OK clicks a tile or button repeatedly
-
   /** Profile clicked — quick sign-in via a saved token if available, otherwise the password form.
    *  Jellyfin 12 no longer says which profiles have a password (UserDto.HasPassword is obsolete and
    *  always true), so a profile without one confirms the form empty — never tried unasked, since a
    *  failed attempt counts toward the lockout. */
   async function handleUserClick(user) {
     if (signingIn) return;
+    cancelQuickConnect();   // one still waiting for its code would put it over the form (§260)
     loginError      = '';
     password        = '';
     pendingUser     = user;
@@ -363,11 +481,14 @@
 
     const storedToken = getStoredToken?.(server?.id, user.Id);
     if (storedToken) {
+      const run = ++attempt;
       signingIn = true;
       const valid = await onValidateToken?.(storedToken);
+      if (run !== attempt) return;
       signingIn = false;
       if (valid) {
-        onDone?.(user, storedToken, 'token');
+        // The profile as the server knows it NOW — the tile may be days old, and the parental PIN goes by its age limit (§260)
+        onDone?.(valid.Id === user.Id ? valid : user, storedToken, 'token');
         return;
       } else if (valid === null) {
         // No verdict — the server did not answer. A password form now would only invite an attempt
@@ -398,6 +519,7 @@
     // time, and only on the first Enter of a press — never on the auto-repeat of a held OK, which
     // otherwise also runs on from a profile tile into this form's field as an empty attempt.
     if (signingIn || isRepeatedEnter()) return;
+    const run = ++attempt, srv = server;
     signingIn = true;
     loginError = '';
     try {
@@ -409,22 +531,33 @@
       if (res.ok) {
         const data = await res.json();
         // Refresh the saved token — whether saving is active is checked by App
-        onTokenRefreshed?.(server?.id, data.User.Id, data.AccessToken);
+        onTokenRefreshed?.(srv?.id, data.User.Id, data.AccessToken);
+        if (run !== attempt) { onSignInLeft?.(srv, data.AccessToken); return; }
         // Whether a password was TYPED: only that one counts as proof for the parental PIN (App's enterProfile).
         onDone?.(data.User, data.AccessToken, pw ? 'password' : 'empty');
-      } else {
+      } else if (run === attempt) {
         loginError = i18n.t.errLogin;
       }
-    } catch { loginError = i18n.t.errOffline; }
-    finally { signingIn = false; }
+    } catch { if (run === attempt) loginError = i18n.t.errOffline; }
+    finally { if (run === attempt) signingIn = false; }
+  }
+
+  // A space after the name is easily typed on the TV's keyboard and not seen in the field: it read as a wrong password
+  // (§260). Without a name there is nothing to try.
+  function manualSignIn() {
+    const name = manualUsername.trim();
+    if (name) authenticateUser(name, manualPassword);
+    else document.querySelector('[data-manual-name]')?.focus();
   }
 
   // Quick Connect — code on the TV, confirmed on a phone that is already signed in. The flow
   // (initiate, poll, exchange, clean up) lives in quickconnect.js; the watch-together picker runs
   // the very same one.
   async function startQuickConnect() {
+    dropAttempt();
     qcSession?.cancel();        // a double press must not leave the previous attempt polling
     loginError = '';
+    qcFrom = showPasswordForm ? pendingUser?.Id : null;
     showPasswordForm = false;
     showManualLogin  = false;
     const mine = qcSession = startQC(session.serverUrl, clientAuthHeader, ({ code, qrSvg }) => { qcCode = code; qcQrSvg = qrSvg; });
@@ -438,7 +571,7 @@
     } catch (err) {
       if (err === 'cancelled') return;          // the user backed out — not an error to report
       qcCode = qcQrSvg = null;
-      loginError = err === 'networkError' ? i18n.t.networkError : i18n.t.qcError;
+      loginError = err === 'networkError' ? i18n.t.networkError : err === 'qcOff' ? i18n.t.qcOff : i18n.t.qcError;
     } finally {
       // Over: forget it, or Back would take one more press to "cancel" a finished attempt. Only if
       // it is still ours — a second press has already put a new one in its place.
@@ -450,6 +583,14 @@
     qcSession?.cancel();
     qcSession = null;
     qcCode = qcQrSvg = null;
+  }
+
+  // Cancelled by hand: back onto the button it was opened with, from a profile's password form onto that profile. It was
+  // always the first profile (§260) — somebody else's, opened at once by a second OK where its sign-in is saved.
+  let qcFrom = null;
+  function closeQuickConnect() {
+    cancelQuickConnect();
+    tick().then(() => (usersGridEl?.querySelector(`[data-user-id="${qcFrom}"]`) || qcBtn)?.focus());
   }
 
   // The sign-in pages' two shapes besides the main button (§218): a field as the search's (grey, white edge on focus),
@@ -506,7 +647,7 @@
                 onclick={() => connectToServer(server)}
                 data-server-id={server.id}
                 {@attach focusOnMount(i === 0)}
-                class="flex-1 flex items-center justify-between p-5 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
+                class="flex-1 min-w-0 flex items-center justify-between p-5 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
                        rounded-xl text-left focus:outline-none focus:ring-4 focus:ring-white"
               >
                 <div class="overflow-hidden">
@@ -523,7 +664,7 @@
               </button>
               <!-- Remove server -->
               <button
-                onclick={() => removeServer(server.id)}
+                onclick={() => askRemove(server)}
                 data-remove-server={server.id}
                 aria-label={i18n.t.remove} {@attach hint()}
                 class="p-3 text-gray-500 hover:text-red-400 hover:bg-gray-800 focus:text-red-400 focus:bg-gray-800 focus:outline-none focus:ring-4 focus:ring-white rounded-xl"
@@ -548,7 +689,7 @@
           </div>
           <div class="flex gap-3">
             <button
-              onclick={() => pendingServer && connectToServer(pendingServer)}
+              onclick={() => pendingServer ? connectToServer(pendingServer) : addAndConnectServer(lastTried)}
               {@attach focusOnMount()}
               class="flex-1 bg-gray-700 hover:bg-gray-600 focus:bg-gray-600 text-white font-bold py-3 rounded-lg
                      focus:outline-none focus:ring-2 focus:ring-white"
@@ -597,11 +738,10 @@
         <!-- On the page itself, not in a framed box (§218) -->
         <div class="flex flex-col gap-5">
 
-          <!-- Discovery -->
+          <!-- Discovery. Dimmed while it searches, never disabled: that took focus off the button just pressed (§260) -->
           <button
             onclick={discoverJellyfinServers}
-            disabled={isDiscovering}
-            class="w-full flex items-center justify-center gap-3 bg-blue-600 disabled:bg-blue-900
+            class="w-full flex items-center justify-center gap-3 {isDiscovering ? 'bg-blue-900' : 'bg-blue-600'}
                    text-white font-bold text-lg py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-300"
           >
             {#if isDiscovering}
@@ -629,9 +769,13 @@
                     <span class="text-lg font-bold text-white block">{d.name}</span>
                     <span class="text-sm text-gray-400">{d.url}</span>
                   </div>
-                  <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
-                  </svg>
+                  {#if isConnecting && connectingUrl === d.url}
+                    <div class="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin shrink-0"></div>
+                  {:else}
+                    <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                  {/if}
                 </button>
               {/each}
             </div>
@@ -658,10 +802,10 @@
               placeholder={i18n.t.serverAddressPlaceholder}
               class="{FIELD} flex-1 text-lg p-4"
             />
+            <!-- Dimmed, never disabled, as the search above (§260); without an address it does nothing -->
             <button
               onclick={() => addAndConnectServer(newServerUrl)}
-              disabled={!newServerUrl.trim() || isConnecting}
-              class="bg-gray-700 hover:bg-gray-600 disabled:opacity-40 text-white font-bold px-6 rounded-xl
+              class="bg-gray-700 hover:bg-gray-600 {!newServerUrl.trim() || isConnecting ? 'opacity-40' : ''} text-white font-bold px-6 rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-white"
             >
               {isConnecting ? '…' : 'OK'}
@@ -674,6 +818,28 @@
 
     </div>
   </div>
+
+  {#if removing}
+    <Dialog onBack={keepServer} onBackdrop={keepServer}>
+      <div class="{DIALOG.panel} p-8 w-full max-w-xl mx-6 flex flex-col gap-7">
+        <div>
+          <h2 class={DIALOG.title}>{i18n.t.removeServerTitle}</h2>
+          <p class="text-lg text-gray-400 mt-1 truncate">{removing.name}</p>
+          <p class="text-lg text-gray-300 mt-3">{i18n.t.removeServerText}</p>
+        </div>
+        <div class="flex gap-3">
+          <button onclick={keepServer} {@attach focusOnMount()}
+            class="flex-1 bg-gray-700 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-gray-600">
+            {i18n.t.cancel}
+          </button>
+          <button onclick={confirmRemove}
+            class="flex-1 bg-red-600 text-white text-lg font-bold py-3.5 rounded-xl focus:outline-none focus:ring-4 focus:ring-white hover:bg-red-500">
+            {i18n.t.remove}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  {/if}
 
 <!-- ============================================================
      PHASE: USER SELECTION
@@ -696,7 +862,7 @@
         <div class="w-full {qcQrSvg ? 'max-w-3xl' : 'max-w-xl'} flex flex-col items-center text-center">
           <h2 class="text-4xl font-bold text-white mb-10">{i18n.t.quickConnect}</h2>
           <QuickConnectPanel code={qcCode} qrSvg={qcQrSvg} class="w-full mb-10" />
-          <button onclick={cancelQuickConnect} {@attach focusOnMount()} class={QUIET_BTN}>
+          <button onclick={closeQuickConnect} {@attach focusOnMount()} class={QUIET_BTN}>
             {i18n.t.cancel}
           </button>
         </div>
@@ -715,8 +881,9 @@
             {@attach focusOnMount()}
           />
           <button onclick={() => authenticateUser(pendingUser.Name, password)}
-            class="w-full bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
+            class="w-full flex items-center justify-center gap-3 bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
                    focus:outline-none focus:ring-4 focus:ring-white">
+            {#if signingIn}<div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>{/if}
             {i18n.t.loginText}
           </button>
           <div class="flex flex-wrap justify-center gap-4">
@@ -742,6 +909,7 @@
             type="text"
             bind:value={manualUsername}
             placeholder={i18n.t.username}
+            data-manual-name
             onkeydown={(e) => e.key === 'Enter' && e.currentTarget.parentElement?.querySelector('[data-manual-pw]')?.focus()}
             class="{FIELD} p-5 text-xl mb-4"
             {@attach focusOnMount()}
@@ -751,15 +919,16 @@
             bind:value={manualPassword}
             placeholder={i18n.t.password}
             data-manual-pw
-            onkeydown={(e) => e.key === 'Enter' && authenticateUser(manualUsername, manualPassword)}
+            onkeydown={(e) => e.key === 'Enter' && manualSignIn()}
             class="{FIELD} p-5 text-xl mb-6"
           />
-          <button onclick={() => authenticateUser(manualUsername, manualPassword)}
-            class="w-full bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
+          <button onclick={manualSignIn}
+            class="w-full flex items-center justify-center gap-3 bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
                    focus:outline-none focus:ring-4 focus:ring-white">
+            {#if signingIn}<div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>{/if}
             {i18n.t.loginText}
           </button>
-          <button onclick={() => showManualLogin = false} class={QUIET_BTN}>
+          <button onclick={closeManualLogin} class={QUIET_BTN}>
             {i18n.t.back}
           </button>
           {#if loginError}<p class="text-red-400 mt-4 font-semibold">{loginError}</p>{/if}
@@ -775,7 +944,7 @@
           <div bind:this={usersGridEl} class="flex flex-wrap justify-center gap-10">
             {#each users as user, i (user.Id)}
               <button onclick={() => handleUserClick(user)} data-user-id={user.Id}
-                {@attach focusOnMount(i === 0)} class="flex flex-col items-center group isolate focus:outline-none">
+                {@attach i === 0 && focusFirstProfile} class="flex flex-col items-center group isolate focus:outline-none">
                 <div class="relative scale-100 group-focus:scale-105 transition-transform duration-200">
                   {@render avatar(user, 'w-44 h-44 border-4 border-transparent group-focus:border-white group-focus:focus-glow shadow-xl', 'text-6xl')}
                   <!-- The parental PIN's lock on the profiles that ask for it right now (§151), so the request comes as no
@@ -787,22 +956,38 @@
                       </svg>
                     </div>
                   {/if}
+                  <!-- The saved sign-in is being checked: a slow server (disks waking up) takes seconds, and without a
+                       sign the press seemed not to have been heard (§260) -->
+                  {#if signingIn && pendingUser?.Id === user.Id}
+                    <div class="absolute inset-1 rounded-full bg-black/50 flex items-center justify-center">
+                      <div class="w-28 h-28 border-4 border-white/25 border-t-white rounded-full animate-spin"></div>
+                    </div>
+                  {/if}
                 </div>
                 <span class="mt-4 text-2xl font-semibold text-gray-400 group-focus:text-white">{user.Name}</span>
               </button>
             {/each}
           </div>
+        {:else if usersFailed}
+          <PageNote text={i18n.t.errInvalid} detail={i18n.t.connectionRetrying} onRetry={retryUsers} busy={usersRetrying} bind:retryBtn={usersRetryBtn} />
+        {:else if !usersListed && !session.connectionLost}
+          <!-- Still asked for: a server waking up takes seconds, and the page said nothing (§260) — under the connection
+               dialog nothing is asked. As tall as a row of profiles; late enough not to flash where the answer comes at
+               once. It takes no focus, the first profile does. -->
+          <div in:uiFade|global={{ delay: 300 }} class="h-56 flex items-center">
+            <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+          </div>
         {/if}
 
         <!-- The other ways in, and the way back to the servers: one row of quiet buttons -->
         <div class="flex flex-wrap justify-center gap-4 mt-6">
-          <button onclick={() => { showManualLogin = true; loginError = ''; }} class={QUIET_BTN}>
+          <button bind:this={manualBtn} onclick={openManualLogin} class={QUIET_BTN}>
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
             </svg>
             {i18n.t.manualLogin}
           </button>
-          <button onclick={startQuickConnect} class={QUIET_BTN}>
+          <button bind:this={qcBtn} onclick={startQuickConnect} class={QUIET_BTN}>
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
             </svg>

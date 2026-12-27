@@ -7,9 +7,9 @@
   // only offers the entry to such profiles.
   import { i18n, LANGUAGES } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
-  import { authHeaders, focusOnMount, DIALOG } from '../utils.js';
+  import { authHeaders, focusOnMount, ratingLabel, DIALOG } from '../utils.js';
   import Dialog from './Dialog.svelte';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
 
   let {
     item,                 // the title (Movie/Episode) — Id and Name
@@ -24,6 +24,8 @@
   let status   = $state('idle');   // idle | searching | done | failed | downloading | applying | later
   let busyId   = $state(null);     // the result being downloaded
   let searchToken = 0;
+  let alive = true;
+  onDestroy(() => { alive = false; });
 
   const code = (key) => LANGUAGES.find(l => l.key === key)?.codes[0] || 'eng';   // Jellyfin's ISO 639-2/B
 
@@ -40,31 +42,41 @@
       const list = (await res.json()) || [];
       if (my !== searchToken) return;
       // Exact file matches first, then what most people downloaded.
-      results = list.slice().sort((a, b) => (!!b.IsHashMatch - !!a.IsHashMatch)
+      const seen = new Set();   // a repeated Id throws in the list below and took the title page down (§260)
+      results = list.filter(r => !seen.has(r.Id) && seen.add(r.Id)).sort((a, b) => (!!b.IsHashMatch - !!a.IsHashMatch)
         || ((b.DownloadCount || 0) - (a.DownloadCount || 0))).slice(0, 30);
       status = 'done';
     } catch (e) { if (my === searchToken) { console.warn('[subtitles] search failed', e); status = 'failed'; } }
   }
 
+  // The message takes the place of the results, and the button just pressed goes with them: focus fell to <body>, and Back, which
+  // the dialog no longer heard, left the whole title page (§260). It goes to the language searched for.
+  let langRow = $state();
+  async function stopped(how) {
+    status = how; busyId = null;
+    await tick();
+    if (document.activeElement === document.body) langRow?.children[LANGUAGES.findIndex(l => l.key === lang)]?.focus();
+  }
   async function download(r) {
     if (busyId) return;
     busyId = r.Id; status = 'downloading';
     try {
       const res = await fetch(`${session.serverUrl}/Items/${item.Id}/RemoteSearch/Subtitles/${encodeURIComponent(r.Id)}`,
         { method: 'POST', headers: authHeaders(), timeout: 120000 });
-      if (!res.ok) { console.warn('[subtitles] download: HTTP', res.status); status = 'failed'; busyId = null; return; }
-    } catch (e) { console.warn('[subtitles] download failed', e); status = 'failed'; busyId = null; return; }
+      if (!res.ok) { console.warn('[subtitles] download: HTTP', res.status); stopped('failed'); return; }
+    } catch (e) { console.warn('[subtitles] download failed', e); stopped('failed'); return; }
     // Downloaded; the server reads it in on its own schedule. Close once the track is there, or say
     // that it will turn up rather than pretending it failed.
     status = 'applying';
     const found = await onDownloaded?.();
+    if (!alive) return;   // closed meanwhile: the close below would hit the dialog opened since (§260)
     if (found) onClose?.();
-    else { status = 'later'; busyId = null; }
+    else stopped('later');
   }
 
   function meta(r) {
     const parts = [r.ProviderName, r.Format?.toUpperCase()].filter(Boolean);
-    if (r.CommunityRating) parts.push(`★ ${Number(r.CommunityRating).toFixed(1)}`);
+    if (r.CommunityRating) parts.push(`★ ${ratingLabel(Number(r.CommunityRating))}`);
     if (r.DownloadCount)   parts.push(`↓ ${r.DownloadCount.toLocaleString(i18n.lang)}`);
     return parts.join(' · ');
   }
@@ -81,9 +93,9 @@
     </div>
 
     <!-- Language: the app's own languages; the search runs again on every pick -->
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap gap-2" bind:this={langRow}>
       {#each LANGUAGES as l (l.key)}
-        <button onclick={() => search(l.key)} {@attach focusOnMount(l.key === lang)}
+        <button onclick={() => { if (!busyId) search(l.key); }} {@attach focusOnMount(l.key === lang)}
           class="px-4 py-2 rounded-full text-base font-bold focus:outline-none focus:ring-4 focus:ring-white
                  {l.key === lang ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
           {l.name}
@@ -91,7 +103,7 @@
       {/each}
     </div>
 
-    <div class="flex-1 min-h-0 overflow-y-auto hide-scrollbar flex flex-col gap-2 [scroll-padding-top:1rem]">
+    <div class="flex-1 min-h-0 -m-1 p-1 overflow-y-auto hide-scrollbar flex flex-col gap-2 scroll-py-4">
       {#if status === 'searching'}
         <div class="py-10 flex justify-center"><div class="w-10 h-10 border-4 border-gray-600 border-t-blue-500 rounded-full animate-spin"></div></div>
       {:else if status === 'failed'}
