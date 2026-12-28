@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "확인할 수 없음",
     miTagTranscode: "변환됨",
     miTagBurned: "입혀짐",
+    connectingServer: "서버에 연결하는 중…",
     connectionLostMsg: "서버에 연결할 수 없습니다",
     connectionRetrying: "OcenFin이 몇 초마다 자동으로 다시 시도합니다.",
     retry: "다시 시도",

@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Nem sikerült megállapítani",
     miTagTranscode: "átalakítva",
     miTagBurned: "beégetve",
+    connectingServer: "Csatlakozás a szerverhez…",
     connectionLostMsg: "A szerver nem érhető el",
     connectionRetrying: "Az OcenFin néhány másodpercenként magától újra próbálkozik.",
     retry: "Újra",

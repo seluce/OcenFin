@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Kunde inte fastställas",
     miTagTranscode: "konverteras",
     miTagBurned: "inbränd",
+    connectingServer: "Ansluter till servern…",
     connectionLostMsg: "Servern går inte att nå",
     connectionRetrying: "OcenFin försöker igen av sig själv med några sekunders mellanrum.",
     retry: "Försök igen",

@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Nie udało się ustalić",
     miTagTranscode: "konwertowana",
     miTagBurned: "wtopione",
+    connectingServer: "Łączenie z serwerem…",
     connectionLostMsg: "Serwer nieosiągalny",
     connectionRetrying: "OcenFin sam ponawia próbę co kilka sekund.",
     retry: "Ponów",

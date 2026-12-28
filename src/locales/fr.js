@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Impossible à déterminer",
     miTagTranscode: "convertie",
     miTagBurned: "incrusté",
+    connectingServer: "Connexion au serveur…",
     connectionLostMsg: "Serveur injoignable",
     connectionRetrying: "OcenFin réessaie tout seul toutes les quelques secondes.",
     retry: "Réessayer",

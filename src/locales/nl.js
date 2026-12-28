@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Kon niet worden bepaald",
     miTagTranscode: "omgezet",
     miTagBurned: "ingebrand",
+    connectingServer: "Verbinding maken met de server…",
     connectionLostMsg: "Server niet bereikbaar",
     connectionRetrying: "OcenFin probeert het om de paar seconden zelf opnieuw.",
     retry: "Opnieuw",

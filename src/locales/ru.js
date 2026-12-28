@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Не удалось определить",
     miTagTranscode: "перекодируется",
     miTagBurned: "вшиты",
+    connectingServer: "Подключение к серверу…",
     connectionLostMsg: "Сервер недоступен",
     connectionRetrying: "OcenFin сам повторяет попытку каждые несколько секунд.",
     retry: "Повторить",

@@ -1,6 +1,5 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
-  import { fade } from 'svelte/transition';
   import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, noteListAdd, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, isShown, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
@@ -165,7 +164,9 @@
       },
     });
   });
-  let initializing = $state(true);    // splash screen until auto-login/startup is done
+  let initializing = $state(true);    // until auto-login/startup has decided what comes first
+  let splash       = $state(true);    // the splash (index.html) covers everything, a moment longer than that: dropSplash()
+  let serverSlow   = $state(false);   // the start has been waiting for the server for a while: the splash says so
   let dashboardReloadKey = $state(0); // incrementing forces a fresh reload of the dashboard
   let resumeStale = $state(0);        // counted up by playback and marks: dashboard fetches Resume/NextUp fresh (cache stays otherwise)
   let currentLibrary     = $state(null);  // { Id, Name, CollectionType } — active library (to Library.svelte)
@@ -199,6 +200,24 @@
     viewState = 'dashboard';
     scanShared();              // from here: on the home screen already, no view changes and its effect stays still (§260)
   }
+
+  // The splash goes with the first focus: that is the moment the first screen has something to operate — a row's card, a
+  // profile, the PIN pad. Taken away as soon as the start had decided, it uncovered placeholders that were gone again a
+  // moment later. A server that takes longer than a second does get them. Nothing is waited for: focus lands when it did.
+  function dropSplash() {
+    if (!splash) return;
+    splash = false;
+    perfMark('boot shown');
+    const el = document.getElementById('splash');
+    if (!el) return;
+    el.style.pointerEvents = 'none';
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduceAnimations ? 0 : 200, easing: 'ease-out', fill: 'forwards' }).onfinish = () => el.remove();
+  }
+  $effect(() => {
+    if (initializing || !splash) return;
+    const t = setTimeout(dropSplash, 1000);
+    return () => clearTimeout(t);
+  });
 
   // ============================================================
   // SERVER MANAGEMENT
@@ -1239,7 +1258,8 @@
     installEnterRepeatGuard();
     // D-pad navigation (group focus model) — active everywhere. The Player is its
     // own focus group; its slider handles Left/Right itself.
-    createFocusManager(() => !navReordering);
+    createFocusManager(() => !navReordering && !splash);
+    window.addEventListener('focusin', () => { if (!initializing) dropSplash(); });
     // Boot milestone: the shell is wired up (listeners, focus manager, connection guard). The
     // second milestone follows below when the splash actually goes away.
     perfMark('boot shell');
@@ -1322,11 +1342,13 @@
             // swallows packets — each attempt hanging until the connect timeout — is not waited out
             // several times over.
             const tValidate = performance.now();
+            const slow = setTimeout(() => { serverSlow = true; }, 3000);
             let valid = await validateToken(saved.token, server.url, 'refused');
             while (valid === null && performance.now() - tValidate < 6000) {
               await new Promise(r => setTimeout(r, 1500));
               valid = await validateToken(saved.token, server.url, 'refused');
             }
+            clearTimeout(slow);
             if (valid === null || valid === 'refused') {
               // Only a REJECTED token may cost the saved session. Kept, so the next start signs in by
               // itself again; until then the profile selection of this server.
@@ -1375,8 +1397,8 @@
       dlog('[restore] no auto-login → server selection');
       appPhase = 'servers';
     } finally {
-      initializing = false;   // hide the splash screen (whichever path)
-      perfMark('boot usable', `phase=${appPhase}`);   // splash gone → first screen is interactive
+      initializing = false;   // whichever path: the first screen starts building behind the splash
+      perfMark('boot usable', `phase=${appPhase}`);
     }
   });
 
@@ -2174,7 +2196,7 @@
 
   function handleGlobalBack(e) {
     if (!isBackKey(e)) return;   // Escape / Backspace (except in inputs) / remote 461
-    if (initializing) return;    // splash: nothing on screen to go back from yet
+    if (splash) return;          // nothing on screen to go back from yet
     // Confirmation dialog open → Back cancels it (instead of closing) — in every phase that asks
     if (showExitConfirm) { closeExitConfirm(); e.preventDefault(); return; }
     // The connection dialog is no step of its own: a dialog it lies over gets the key as it did before (§260)
@@ -2225,7 +2247,7 @@
   async function handlePlayKey(e) {
     const media = mediaKey(e);
     if (media !== 'play' && media !== 'playpause') return;
-    if (initializing || appPhase !== 'app' || viewState === 'player' || pinAsk || contextItem || showSyncPlay || showExitConfirm) return;
+    if (splash || appPhase !== 'app' || viewState === 'player' || pinAsk || contextItem || showSyncPlay || showExitConfirm) return;
     if (document.querySelector('[data-focus-trap]:not([data-away] *)')) return;   // a kept page's dialog is not on screen (§260)
     e.preventDefault();
     const card = document.activeElement?.closest?.('[data-focus-group="main"] [data-item-id]');
@@ -3082,13 +3104,6 @@
     --color-blue-600:var(--color-gray-500); --color-blue-900:var(--color-gray-700);
   }
 
-  /* Splash screen: logo pulses gently, overlay fades out */
-  .splash-logo { animation: splashPulse 1.6s ease-in-out infinite; }
-  @keyframes splashPulse {
-    0%, 100% { transform: scale(1);    opacity: 0.9; }
-    50%      { transform: scale(1.07); opacity: 1; }
-  }
-
   /* Reduce animations — controlled via data-reduce-motion on body */
   :global([data-reduce-motion="1"] *) {
     transition-duration: 0ms !important;
@@ -3103,27 +3118,9 @@
 
 <main class="h-screen w-full bg-gray-900 text-white overflow-hidden relative">
 
-  <!-- ============================================================
-       SPLASH SCREEN — until auto-login/startup is done
-  ============================================================ -->
-  {#if initializing}
-    <div class="fixed inset-0 z-[600] bg-gray-900 flex flex-col items-center justify-center" out:fade={{ duration: 400 }}>
-      <div class="splash-logo">
-        <svg viewBox="0 0 512 512" class="w-28 h-28 drop-shadow-2xl">
-          <defs>
-            <linearGradient id="splashG" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#3B82F6"/>
-              <stop offset="1" stop-color="#1D4ED8"/>
-            </linearGradient>
-          </defs>
-          <rect x="0" y="0" width="512" height="512" rx="118" ry="118" fill="url(#splashG)"/>
-          <circle cx="256" cy="256" r="118" fill="none" stroke="#ffffff" stroke-width="64"/>
-        </svg>
-      </div>
-      <!-- Capitals written out: CSS `uppercase` follows <html lang>, and Turkish makes the i an İ (OCENFİN). -->
-      <p class="mt-6 text-2xl font-bold tracking-widest text-gray-300">OCENFIN</p>
-      <div class="mt-8 w-10 h-10 border-4 border-gray-700 border-t-blue-500 rounded-full animate-spin"></div>
-    </div>
+  <!-- The splash itself stands in index.html; this is the one word the app adds to it. -->
+  {#if splash && serverSlow}
+    <p class="fixed inset-x-0 top-[66vh] z-[601] text-center text-2xl text-gray-400" transition:uiFade={{ duration: 200 }}>{i18n.t.connectingServer}</p>
   {/if}
 
   <!-- ============================================================

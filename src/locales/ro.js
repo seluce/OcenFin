@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Nu s-a putut determina",
     miTagTranscode: "convertită",
     miTagBurned: "imprimată",
+    connectingServer: "Se conectează la server…",
     connectionLostMsg: "Serverul nu poate fi accesat",
     connectionRetrying: "OcenFin încearcă din nou singur la fiecare câteva secunde.",
     retry: "Reîncearcă",

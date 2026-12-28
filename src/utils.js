@@ -28,12 +28,13 @@ export function popIcon(button) {
 
 // Rows that arrive AFTER their page was first drawn fade in over 200 ms instead of popping in (§213). Opacity only:
 // geometry, focus and a restored scroll spot stand from the first frame, and a row drawn WITH the page (the home
-// screen from its cache) shows at once. Call it once in the page's script; the attachment it returns goes on the row.
+// screen from its cache, or under the splash that is only now going) shows at once. Call it once in the page's script;
+// the attachment it returns goes on the row.
 export function lateFade() {
   let drawn = false;
   requestAnimationFrame(() => { drawn = true; });
   return (node) => {
-    if (!drawn || !node.animate || document.body.dataset.reduceMotion === '1') return;
+    if (!drawn || !node.animate || document.body.dataset.reduceMotion === '1' || document.getElementById('splash')) return;
     node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
   };
 }

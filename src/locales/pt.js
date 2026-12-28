@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Não foi possível determinar",
     miTagTranscode: "convertida",
     miTagBurned: "gravada",
+    connectingServer: "A ligar ao servidor…",
     connectionLostMsg: "Servidor inacessível",
     connectionRetrying: "O OcenFin tenta novamente sozinho a cada poucos segundos.",
     retry: "Tentar novamente",

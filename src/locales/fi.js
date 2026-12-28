@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Ei voitu selvittää",
     miTagTranscode: "muunnetaan",
     miTagBurned: "poltettu",
+    connectingServer: "Yhdistetään palvelimeen…",
     connectionLostMsg: "Palvelimeen ei saada yhteyttä",
     connectionRetrying: "OcenFin yrittää itse uudelleen muutaman sekunnin välein.",
     retry: "Yritä uudelleen",

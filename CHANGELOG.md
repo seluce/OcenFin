@@ -7,6 +7,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ### Changed
 
+- **A calmer start.** The logo stays where the TV shows it, its ring turns when loading takes longer, and it gives way to the
+  finished rows instead of to grey placeholders that vanish again a moment later.
+- **The start says what it waits for.** When the server does not answer, because it is still waking up for example, a line
+  under the logo says so after a few seconds.
 - **Tinos is as large as the other subtitle fonts.** Its small letters are lower, so at the same size setting it looked a step
   smaller; if you had set a larger size for it, you may want to go back a step.
 

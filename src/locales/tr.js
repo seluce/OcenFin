@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Belirlenemedi",
     miTagTranscode: "dönüştürülür",
     miTagBurned: "gömülü",
+    connectingServer: "Sunucuya bağlanılıyor…",
     connectionLostMsg: "Sunucuya ulaşılamıyor",
     connectionRetrying: "OcenFin birkaç saniyede bir kendiliğinden yeniden dener.",
     retry: "Tekrar dene",

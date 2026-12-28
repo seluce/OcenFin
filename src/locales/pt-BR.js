@@ -4,6 +4,7 @@ export default {
     // App / Server
     errOffline: "Falha na conexão. IP errado ou servidor offline?",
     loading: "Carregando…",
+    connectingServer: "Conectando ao servidor…",
     viewFailed: "Não foi possível mostrar esta tela.",
     viewFailedDesc: "O erro consta no registro: {where}.",
 

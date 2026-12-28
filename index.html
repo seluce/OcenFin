@@ -6,8 +6,29 @@
     <link rel="alternate icon" href="/favicon.ico">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OcenFin</title>
+    <!-- The splash is part of the page itself: the picture the TV shows until then (public/splash.png, drawn from this by
+         .claude/splash/shoot.mjs), the logo at the same place and size. The page's own ground has it too, because the browser
+         may paint before it has read the body, and the logo blinked. After 0.8 s its ring turns into the loading ring: opacity
+         and transform only, so it goes on while the app starts. App.svelte (dropSplash) takes it away; !important keeps it
+         turning under "Reduce animations". -->
+    <style>
+      :root {
+        --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%233B82F6'/%3E%3Cstop offset='1' stop-color='%231D4ED8'/%3E%3C/linearGradient%3E%3Crect width='512' height='512' rx='118' fill='url(%23g)'/%3E%3Ccircle cx='256' cy='256' r='118' fill='none' stroke='%23fff' stroke-width='64' stroke-opacity='.3'/%3E%3C/svg%3E");
+        --ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Ccircle cx='256' cy='256' r='118' fill='none' stroke='%23fff' stroke-width='64'/%3E%3C/svg%3E");
+        --arc: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Ccircle cx='256' cy='256' r='118' fill='none' stroke='%23fff' stroke-width='64' stroke-linecap='round' stroke-dasharray='200 542'/%3E%3C/svg%3E");
+        --at: calc(50vw - 13.8889vh) 32.4074vh / 27.7778vh 27.7778vh no-repeat;
+      }
+      html { background: var(--ring) var(--at), var(--tile) var(--at), #121417 }
+      #splash { position: fixed; inset: 0; z-index: 600; background: var(--tile) var(--at), #121417 }
+      #splash i { position: absolute; left: calc(50vw - 13.8889vh); top: 32.4074vh; width: 27.7778vh; height: 27.7778vh }
+      #splash .still { background: var(--ring); animation: splash-in .4s .8s reverse both !important }
+      #splash .arc { background: var(--arc); opacity: 0; animation: splash-in .4s .8s forwards, splash-turn 1.4s .8s linear infinite !important }
+      @keyframes splash-in { from { opacity: 0 } to { opacity: 1 } }
+      @keyframes splash-turn { to { transform: rotate(360deg) } }
+    </style>
   </head>
   <body>
+    <div id="splash"><i class="still"></i><i class="arc"></i></div>
     <div id="app"></div>
     <!-- LG's proprietary webOS library — served untouched from public/ as a classic
          script (it defines window.webOS globals). vite-ignore tells Vite not to try

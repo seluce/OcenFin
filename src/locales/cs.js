@@ -117,6 +117,7 @@ export default {
     miPlanFailed: "Nepodařilo se zjistit",
     miTagTranscode: "převedená",
     miTagBurned: "vypálené",
+    connectingServer: "Připojování k serveru…",
     connectionLostMsg: "Server není dostupný",
     connectionRetrying: "OcenFin to každých pár sekund sám zkusí znovu.",
     retry: "Zkusit znovu",
