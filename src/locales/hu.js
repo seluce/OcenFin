@@ -196,6 +196,8 @@ export default {
     audio: "Hang",
     subtitles: "Feliratok",
     subtitleOff: "Nincs felirat",
+    subtitleWaiting: "A szerver még előkészíti a feliratokat…",
+    subtitleFailed: "A feliratokat nem sikerült betölteni.",
     subtitleSearch: "Felirat keresése…",
     subtitleSearchTitle: "Felirat keresése",
     subtitleSearchNone: "Nincs találat. Ehhez a szervernek feliratszolgáltató kell, például az OpenSubtitles bővítmény.",

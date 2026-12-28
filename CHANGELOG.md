@@ -13,6 +13,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   under the logo says so after a few seconds.
 - **One loading ring everywhere.** It looks like the ring in the logo now, and on pages it only appears when there really is a
   wait, instead of flashing up each time a title opens.
+- **Subtitles that take a while say so.** The first time, the server has to take them out of the video file, which can take
+  minutes with a big file; the player now tells you that it is still at it, and also when it did not work.
+- **The next episode's subtitles are ready sooner.** The app asks for them a few minutes before the episode ends, so the
+  server can prepare them in time.
 - **Tinos is as large as the other subtitle fonts.** Its small letters are lower, so at the same size setting it looked a step
   smaller; if you had set a larger size for it, you may want to go back a step.
 

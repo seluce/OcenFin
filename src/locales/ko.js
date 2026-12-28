@@ -196,6 +196,8 @@ export default {
     audio: "오디오",
     subtitles: "자막",
     subtitleOff: "자막 없음",
+    subtitleWaiting: "서버에서 아직 자막을 준비하는 중…",
+    subtitleFailed: "자막을 불러올 수 없습니다.",
     subtitleSearch: "자막 검색…",
     subtitleSearchTitle: "자막 찾기",
     subtitleSearchNone: "찾은 자막이 없습니다. 서버에 OpenSubtitles 플러그인 같은 자막 제공자가 필요합니다.",

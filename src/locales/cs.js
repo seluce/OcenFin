@@ -196,6 +196,8 @@ export default {
     audio: "Zvuk",
     subtitles: "Titulky",
     subtitleOff: "Bez titulků",
+    subtitleWaiting: "Server titulky ještě připravuje…",
+    subtitleFailed: "Titulky se nepodařilo načíst.",
     subtitleSearch: "Hledat titulky…",
     subtitleSearchTitle: "Najít titulky",
     subtitleSearchNone: "Nic nenalezeno. Server k tomu potřebuje poskytovatele titulků, například plugin OpenSubtitles.",

@@ -196,6 +196,8 @@ export default {
     audio: "Áudio",
     subtitles: "Legendas",
     subtitleOff: "Sem legendas",
+    subtitleWaiting: "O servidor ainda está a preparar as legendas…",
+    subtitleFailed: "Não foi possível carregar as legendas.",
     subtitleSearch: "Procurar legendas…",
     subtitleSearchTitle: "Procurar legendas",
     subtitleSearchNone: "Nada encontrado. Para isso o servidor precisa de um fornecedor de legendas, como o plugin OpenSubtitles.",

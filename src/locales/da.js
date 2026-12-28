@@ -196,6 +196,8 @@ export default {
     audio: "Lyd",
     subtitles: "Undertekster",
     subtitleOff: "Ingen undertekster",
+    subtitleWaiting: "Serveren er stadig ved at klargøre underteksterne…",
+    subtitleFailed: "Underteksterne kunne ikke indlæses.",
     subtitleSearch: "Søg efter undertekster…",
     subtitleSearchTitle: "Find undertekster",
     subtitleSearchNone: "Intet fundet. Serveren skal bruge en undertekstudbyder til det, f.eks. OpenSubtitles-pluginnet.",

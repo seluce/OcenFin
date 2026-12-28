@@ -196,6 +196,8 @@ export default {
     audio: "Ses",
     subtitles: "Altyazılar",
     subtitleOff: "Altyazı yok",
+    subtitleWaiting: "Sunucu altyazıları hâlâ hazırlıyor…",
+    subtitleFailed: "Altyazılar yüklenemedi.",
     subtitleSearch: "Altyazı ara…",
     subtitleSearchTitle: "Altyazı bul",
     subtitleSearchNone: "Hiçbir şey bulunamadı. Bunun için sunucuda OpenSubtitles eklentisi gibi bir altyazı sağlayıcısı gerekir.",

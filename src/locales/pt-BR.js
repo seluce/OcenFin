@@ -77,6 +77,7 @@ export default {
     subtitleSearchNone: "Nada encontrado. Para isso o servidor precisa de um provedor de legendas, como o plugin OpenSubtitles.",
     subtitleDownloading: "Baixando…",
     subtitleApplying: "Baixado — adicionando ao título…",
+    subtitleWaiting: "O servidor ainda está preparando as legendas…",
     subtitleAddedLater: "Salvo. Vai aparecer aqui assim que o servidor ler o arquivo.",
     directedBy: "Direção: {names}",
     director: "Direção",

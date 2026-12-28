@@ -196,6 +196,8 @@ export default {
     audio: "Ääni",
     subtitles: "Tekstitykset",
     subtitleOff: "Ei tekstitystä",
+    subtitleWaiting: "Palvelin valmistelee vielä tekstityksiä…",
+    subtitleFailed: "Tekstityksiä ei voitu ladata.",
     subtitleSearch: "Etsi tekstityksiä…",
     subtitleSearchTitle: "Etsi tekstitys",
     subtitleSearchNone: "Mitään ei löytynyt. Palvelin tarvitsee tähän tekstityspalvelun, esimerkiksi OpenSubtitles-lisäosan.",

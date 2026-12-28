@@ -196,6 +196,8 @@ export default {
     audio: "Звук",
     subtitles: "Субтитри",
     subtitleOff: "Без субтитрів",
+    subtitleWaiting: "Сервер ще готує субтитри…",
+    subtitleFailed: "Не вдалося завантажити субтитри.",
     subtitleSearch: "Шукати субтитри…",
     subtitleSearchTitle: "Знайти субтитри",
     subtitleSearchNone: "Нічого не знайдено. Для цього серверу потрібен постачальник субтитрів, наприклад плагін OpenSubtitles.",

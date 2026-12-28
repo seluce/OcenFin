@@ -196,6 +196,8 @@ export default {
     audio: "Audio",
     subtitles: "Untertitel",
     subtitleOff: "Keine Untertitel",
+    subtitleWaiting: "Der Server bereitet die Untertitel noch vor …",
+    subtitleFailed: "Die Untertitel konnten nicht geladen werden.",
     subtitleSearch: "Untertitel suchen …",
     subtitleSearchTitle: "Untertitel suchen",
     subtitleSearchNone: "Nichts gefunden. Dafür braucht der Server einen Untertitel-Anbieter, z. B. das OpenSubtitles-Plugin.",

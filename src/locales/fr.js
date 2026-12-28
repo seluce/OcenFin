@@ -196,6 +196,8 @@ export default {
     audio: "Audio",
     subtitles: "Sous-titres",
     subtitleOff: "Aucun sous-titre",
+    subtitleWaiting: "Le serveur prépare encore les sous-titres…",
+    subtitleFailed: "Les sous-titres n'ont pas pu être chargés.",
     subtitleSearch: "Rechercher des sous-titres…",
     subtitleSearchTitle: "Rechercher des sous-titres",
     subtitleSearchNone: "Rien trouvé. Le serveur a besoin pour cela d'un fournisseur de sous-titres, par exemple le plugin OpenSubtitles.",

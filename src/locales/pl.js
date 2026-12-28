@@ -196,6 +196,8 @@ export default {
     audio: "Audio",
     subtitles: "Napisy",
     subtitleOff: "Bez napisów",
+    subtitleWaiting: "Serwer wciąż przygotowuje napisy…",
+    subtitleFailed: "Nie udało się wczytać napisów.",
     subtitleSearch: "Szukaj napisów…",
     subtitleSearchTitle: "Szukaj napisów",
     subtitleSearchNone: "Nic nie znaleziono. Serwer potrzebuje do tego dostawcy napisów, np. wtyczki OpenSubtitles.",

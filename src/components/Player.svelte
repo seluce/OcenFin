@@ -6,7 +6,7 @@
   import { trackLabels, soundLabel, videoCodecLabel, languageName } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
   import { titleText } from '../ahead.js';
-  import { getPlaybackInfoFast, prefetchPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
+  import { getPlaybackInfoFast, prefetchPlaybackInfo, peekPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, subtitleBurns, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
   import assRegular from 'jassub/dist/default.woff2?url';           // Liberation Sans, JASSUB's own …
@@ -717,7 +717,7 @@
   let plotText  = $state('');
   let plotShown = $state(false);
   let plotWanted = $derived(!!plotText && !isPlaying && !isBuffering && !isSeeking && !playbackError && !showStillWatching
-    && !showEpisodes && !showSettings && !showInfoOverlay && !pickerMode && !syncPlayOpen && duration > 0 && currentTime < duration - 1);
+    && !showEpisodes && !showSettings && !showInfoOverlay && !pickerMode && !syncPlayOpen && !trackNote?.text && duration > 0 && currentTime < duration - 1);
   $effect(() => {
     if (!plotWanted) { plotShown = false; return; }
     const t = setTimeout(() => { plotShown = true; }, PLOT_AFTER);
@@ -1058,6 +1058,22 @@
   // Subtitle size → libbitsub scaling (applies to PGS AND VobSub, not just VTT).
   function graphicSubScale() { return subStep[1]; }
 
+  // ── Waiting for a subtitle (§271) ──
+  // The server takes a subtitle out of the file when it is asked for the first time, and reads the whole file for it: minutes
+  // for a big one on a slow disk. The film plays meanwhile, and nothing said where the subtitle was, or that it had failed.
+  // Every way a track goes on screen ends in subtitleSettled(), unless a newer one has taken over.
+  let subWaiting = $state(false), subWaitSaid = false;   // said once per track, not again after every pause for data
+  function subtitleSettled(ok = true) {
+    subWaiting = false;
+    if (trackNote?.text) trackNote = null;
+    if (!ok) showNote({ text: 'failed' }, 6000);
+  }
+  $effect(() => {
+    if (!subWaiting || subWaitSaid || isBuffering || playbackError) return;   // while the film loads too, its ring says enough
+    const timer = setTimeout(() => { subWaitSaid = true; showNote({ text: 'waiting' }, 6000); }, 3000);
+    return () => clearTimeout(timer);
+  });
+
   // Apply subtitle – routes by codec: PGS/VobSub → libbitsub overlay, text → VTT overlay.
   // The offset belongs to the TRACK: reset when another one is chosen, kept when the same track is
   // set up again — an audio switch or the transcode fallback rebuilds the overlay too, and used to
@@ -1066,7 +1082,9 @@
   function applySubtitleOverlay(index, ms) {
     subtitleFetchToken++;   // invalidate in-flight VTT fetches (otherwise a text overlay next to graphic/ASS)
     if (index !== offsetTrack) { subtitleOffset = 0; offsetTrack = index; }
+    subtitleSettled();
     if (index === -1 || !ms) { disposeGraphic(); disposeAss(); subtitleCues = []; return; }
+    subWaiting = true; subWaitSaid = false;
     const stream = (ms.MediaStreams || []).find(s => s.Index === index && s.Type === 'Subtitle');
     const codec  = (stream?.Codec || '').toLowerCase();
     const isPgs = PGS_CODECS.includes(codec);
@@ -1104,7 +1122,12 @@
     const myToken = ++subtitleFetchToken;   // same guard as the VTT path — see the checks below
     // Not fetched: the track before it went on drawing under this one's name (§260). The same track, set up again after
     // an audio switch, stays.
-    const notFetched = () => { if (myToken === subtitleFetchToken && assTrack !== stream.Index) disposeAss(); };
+    const notFetched = () => {
+      if (myToken !== subtitleFetchToken) return;
+      const stays = !!assRenderer && assTrack === stream.Index;
+      if (!stays) disposeAss();
+      subtitleSettled(stays);
+    };
     let content;
     try {
       // Prefetched while the menu entry was focused → use those bytes instead of fetching again.
@@ -1146,6 +1169,7 @@
         inst.timeOffset = -subtitleOffset;   // the offset belongs to the track: applySubtitleOverlay reset it
         if (videoElement.paused) inst.resize(true).catch(() => {});
         assActive = true;
+        subtitleSettled();
         dlog('[OcenFin] ASS track swapped in libass:', stream.Index, Math.round(performance.now() - t0) + ' ms');
         return;
       }
@@ -1218,6 +1242,7 @@
       // Disposed while starting (destroyed there), or a newer call owns it now — either way done.
       if (assRenderer !== inst || myToken !== subtitleFetchToken) return true;
       assActive = true;
+      subtitleSettled();
       dlog('[OcenFin] ASS subtitle via libass:', stream.Index, stream.Codec, fonts.length + ' font(s) from the file,',
            Math.round(performance.now() - t0) + ' ms to ready');
       return true;
@@ -1270,7 +1295,10 @@
   function applyGraphicSubtitle(stream) {
     if (!videoElement) return;
     const url = graphicSubtitleUrl({ serverUrl: session.serverUrl, stream, token: session.token });
-    if (!url) { disposeGraphic(); dlog('[OcenFin] image subtitle not available (no DeliveryUrl from the server):', stream.Index); return; }
+    if (!url) {   // the server burns it in (an .idx/.sub pair), or its answer never came
+      disposeGraphic(); subtitleSettled((stream.DeliveryMethod || '').toLowerCase() === 'encode');
+      dlog('[OcenFin] image subtitle not available (no DeliveryUrl from the server):', stream.Index); return;
+    }
     // TV-friendly: STRICTLY SEQUENTIAL. Fully destroy the old renderer before creating the new one,
     // so only one decoder is ever alive. A short gap on a manual switch is acceptable.
     disposeGraphic();
@@ -1312,7 +1340,7 @@
       // Only ITS renderer: a superseded one whose streaming load failed late used to dispose whichever
       // renderer was current — the track just switched to. Since 1.13.0 dispose() aborts that
       // download and a disposed renderer reports nothing; the check stays as the cheap backstop.
-      onError: (e) => { console.warn('[OcenFin] libbitsub error:', e?.code || '', e?.message || e); if (!mine || graphicRenderer === mine) disposeGraphic(); },
+      onError: (e) => { console.warn('[OcenFin] libbitsub error:', e?.code || '', e?.message || e); if (!mine || graphicRenderer === mine) { disposeGraphic(); subtitleSettled(false); } },
       onEvent: (ev) => {
         // renderer-change → GRAPHICS backend, only ever 'webgpu' | 'webgl2' | 'canvas2d' (webgl2 on the
         // B4, WebGPU is unavailable there). worker-state.fallback → decoding moved to the main thread.
@@ -1320,7 +1348,10 @@
         else if (ev?.type === 'worker-state') dlog('[OcenFin] libbitsub worker:',
           ev.fallback ? 'main-thread fallback' : (ev.ready ? 'off-main-thread' : 'starting'));
         // 'loaded' comes once per track, with its first piece: PGS shows while the rest is still loading.
-        else if (ev?.type === 'loaded') dlog('[OcenFin] libbitsub first cues:', ev.format, 'in ' + Math.round(performance.now() - t0) + ' ms');
+        else if (ev?.type === 'loaded') {
+          if (!mine || graphicRenderer === mine) subtitleSettled();
+          dlog('[OcenFin] libbitsub first cues:', ev.format, 'in ' + Math.round(performance.now() - t0) + ' ms');
+        }
         else if (ev?.type === 'indexed' && !ev.partial)
           dlog('[OcenFin] libbitsub complete:', ev.format, 'cues=' + (ev.metadata?.cueCount ?? 0), 'in ' + Math.round(performance.now() - t0) + ' ms');
       },
@@ -1335,7 +1366,7 @@
         : new VobSubRenderer({ ...opts, fileName: 'track.mks' });
       if (subtitleOffset) graphicRenderer.timeOffset = -subtitleOffset;   // kept across a rebuild, sign as in adjustSubtitleOffset
       dlog('[OcenFin] image subtitle via libbitsub:', stream.Index, stream.Codec);
-    } catch (e) { dlog('[OcenFin] libbitsub renderer error:', e?.message); disposeGraphic(); }
+    } catch (e) { dlog('[OcenFin] libbitsub renderer error:', e?.message); disposeGraphic(); subtitleSettled(false); }
   }
   function disposeGraphic() {
     if (graphicRenderer) { try { graphicRenderer.dispose(); } catch {} graphicRenderer = null; }
@@ -1432,17 +1463,16 @@
     subtitleCues = [];
     const myToken = ++subtitleFetchToken;
     if (!videoElement) return;
-    if (index === -1 || !ms) return;
-    const stream = (ms.MediaStreams || []).find(s => s.Index === index && s.Type === 'Subtitle');
-    if (!stream) return;
-    const method = (stream.DeliveryMethod || '').toLowerCase();
-    const graphic = GRAPHIC_SUB_CODECS.includes((stream.Codec || '').toLowerCase());
-    if (method === 'encode' || graphic) return;   // burned in or graphic subtitle → no VTT overlay
+    const stream = index === -1 ? null : (ms?.MediaStreams || []).find(s => s.Index === index && s.Type === 'Subtitle');
+    const method = (stream?.DeliveryMethod || '').toLowerCase();
+    const graphic = GRAPHIC_SUB_CODECS.includes((stream?.Codec || '').toLowerCase());
+    if (!stream || method === 'encode' || graphic) { subtitleSettled(); return; }   // burned in or graphic subtitle → no VTT overlay
 
     const url = externalSubtitleUrl({ serverUrl: session.serverUrl, itemId: item.Id, mediaSourceId: ms.Id, stream, token: session.token });
     try {
       const res = await fetch(url, { timeout: 0 });   // no time bound, as for the ASS file
-      if (!res.ok || myToken !== subtitleFetchToken) return;   // superseded or error
+      if (myToken !== subtitleFetchToken) return;   // superseded
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const text = await res.text();
       if (myToken !== subtitleFetchToken) return;
       // Start-sorted: parseVtt keeps file order, and the lookup relies on it. A cue that reaches a moment into the next
@@ -1455,8 +1485,12 @@
       await loadSubtitleFont(playbackPrefs, cues.map(c => c.text).join(''));   // or the first line jumps into its font (§268)
       if (myToken !== subtitleFetchToken) return;
       subtitleCues = cues;
+      subtitleSettled();
       dlog('[OcenFin] subtitles loaded:', subtitleCues.length, 'cues');
-    } catch (e) { dlog('[OcenFin] subtitle fetch error:', e?.message); }
+    } catch (e) {
+      dlog('[OcenFin] subtitle fetch error:', e?.message);
+      if (myToken === subtitleFetchToken) subtitleSettled(false);
+    }
   }
 
   // Intro Skipper / Media Segments
@@ -1571,16 +1605,46 @@
   // Lightly prefetch the next episode (only PlaybackInfo/stream URL, no video pre-buffering)
   // so the switch saves the round-trip. Applies only when the parameters match at switch time.
   // Shared helper for BOTH switch paths: countdown AND auto-skip credits.
-  // Asked with the flags the next start will ask with: the same rule (playbackPlan) over THIS episode's tracks, as a
-  // series' episodes are built alike — with the default flags, another audio track or a burned-in subtitle never
-  // matched, and the start asked again (§193). A next episode built otherwise just misses the key and asks, as before.
-  // `tv` as a fresh Player starts: the fallback of this one (tvAudioFailed) is not carried over.
-  function prefetchNextEpisode() {
-    if (!nextEpisode?.Id) return;
-    const plan = playbackPlan(currentMediaSource?.MediaStreams || mediaStreams, selectedAudioIndex, selectedSubtitleIndex,
-                              playbackPrefs, false, { container: currentMediaSource?.Container });
+  // Asked with what the next start will ask with (§193): the shared rule over the next title's own tracks, once warmNext() has
+  // them; until then over THIS episode's, as a series' episodes are built alike. One built otherwise just misses the key and
+  // asks, as before. `tv` as a fresh Player starts: the fallback of this one (tvAudioFailed) is not carried over.
+  function nextStart() {
+    const own = nextSource?.id === nextEpisode.Id ? nextSource.source : null;
+    const { audio, subtitle } = own ? pickDefaultTracks(own, { seriesId: nextEpisode.SeriesId, prefs: playbackPrefs })
+                                    : { audio: selectedAudioIndex, subtitle: selectedSubtitleIndex };
+    const plan = playbackPlan(own?.MediaStreams || currentMediaSource?.MediaStreams || mediaStreams, audio, subtitle,
+                              playbackPrefs, false, { container: (own || currentMediaSource)?.Container });
     // The next start names its version (§260): the first one, which is the episode's own and has its id
-    prefetchPlaybackInfo(startParams({ userId: selectedUser.Id, itemId: nextEpisode.Id, audio: selectedAudioIndex, subtitle: selectedSubtitleIndex, mediaSourceId: nextEpisode.Id, plan }));
+    return startParams({ userId: selectedUser.Id, itemId: nextEpisode.Id, audio, subtitle, mediaSourceId: own?.Id || nextEpisode.Id, plan });
+  }
+  function prefetchNextEpisode() { if (nextEpisode?.Id) prefetchPlaybackInfo(nextStart()); }
+
+  // The next title's subtitle is asked for minutes before its start (§271): the server has it out of the file by then (see
+  // subtitleSettled()) and answers at once. Only the asking counts, the answer is dropped as it begins. Once per title, not
+  // with "only this episode" on, and nothing where the server has nothing to take out: a file beside the film, one burned in.
+  const WARM_NEXT = 300;
+  let nextSource = null;   // { id, source } — the next title's own version, for nextStart()
+  let nearNext = $derived(duration > 0 && duration - currentTime <= WARM_NEXT);
+  $effect(() => {
+    if (nearNext && isPlaying && nextEpisode?.Id && !stopAfterThis && nextSource?.id !== nextEpisode.Id) untrack(warmNext);
+  });
+  async function warmNext() {
+    const mine = nextSource = { id: nextEpisode.Id, source: null };
+    const stale = () => destroyed || handingOff || nextEpisode?.Id !== mine.id;
+    try {
+      mine.source = JSON.parse(await titleText(mine.id, selectedUser.Id) || 'null')?.MediaSources?.[0] || null;
+      if (!mine.source || stale()) return;
+      const params = nextStart(), at = { serverUrl: session.serverUrl, token: session.token, itemId: mine.id, mediaSourceId: mine.source.Id };
+      const track = (source) => source?.MediaStreams?.find(s => s.Type === 'Subtitle' && s.Index === params.subtitleStreamIndex);
+      const stream = track(mine.source), codec = (stream?.Codec || '').toLowerCase();
+      if (!stream || stream.IsExternal || subtitleBurns(stream, playbackPrefs)) return;
+      const url = CLIENT_SUB_CODECS.includes(codec) ? graphicSubtitleUrl({ ...at, stream: track((await peekPlaybackInfo(params)).mediaSource) })
+        : ['ass', 'ssa'].includes(codec) && clientAssRender ? assSubtitleUrl({ ...at, stream }) : externalSubtitleUrl({ ...at, stream });
+      if (!url || stale()) return;
+      const t0 = performance.now(), res = await fetch(url, { timeout: 0, quiet: true });   // no time bound, as for this title's own
+      res.body?.cancel().catch(() => {});
+      dlog('[OcenFin] next title, subtitle', stream.Index, codec, res.status, 'after', Math.round(performance.now() - t0), 'ms');
+    } catch (e) { dlog('[OcenFin] next title, subtitle:', e?.message); }
   }
 
   function startCountdown() {
@@ -2604,7 +2668,12 @@
   // The next track in the panel's order (orderTracks), subtitles through "off" after the last one (§209) — one press
   // instead of the panel. A note names the track it switched to: the sound alone does not say which language it is.
   // false when there is nothing to switch to, so the key falls through like every unavailable action.
-  let trackNote = $state(null), trackNoteTimer = null;   // { type, index } for 2.5 s
+  let trackNote = $state(null), trackNoteTimer = null;   // { type, index } for 2.5 s, or { text }: subtitleSettled()'s 'waiting' and 'failed'
+  function showNote(note, ms) {
+    trackNote = note;
+    clearTimeout(trackNoteTimer);
+    trackNoteTimer = setTimeout(() => { trackNote = null; }, ms);
+  }
   function nextTrack(type) {
     const list = (type === 'audio' ? audioMenu : subtitleMenu).map(s => s.Index);
     if (type === 'subtitle') list.unshift(-1);
@@ -2613,9 +2682,7 @@
     const cur = type === 'audio' ? (selectedAudioIndex >= 0 ? selectedAudioIndex : infoAudioStream?.Index) : selectedSubtitleIndex;
     const index = list[(list.indexOf(cur) + 1) % list.length];
     changeTrack(type, index);
-    trackNote = { type, index };
-    clearTimeout(trackNoteTimer);
-    trackNoteTimer = setTimeout(() => { trackNote = null; }, 2500);
+    showNote({ type, index }, 2500);
     return true;
   }
 
@@ -2965,15 +3032,21 @@
     </div>
   {/if}
 
-  <!-- The track a colour key switched to (nextTrack, §209) — upper middle, clear of the HUD, the panel and the prompts -->
+  <!-- The track a colour key switched to (nextTrack, §209), or what became of the subtitle (§271) — upper middle, clear of the HUD, the panel and the prompts -->
   {#if trackNote}
     {const l = $derived(trackNames.get(trackNote.index))}
     <div transition:uiFade class="absolute inset-x-0 top-[18%] z-[55] flex justify-center pointer-events-none">
       <div class="bg-black/85 border border-gray-700 rounded-xl px-8 py-4 shadow-2xl text-center max-w-[60%]">
+        {#if trackNote.text}
+          <div class="flex items-center gap-4 text-xl text-white font-semibold">
+            {#if trackNote.text === 'waiting'}<Ring class="w-7 h-7 shrink-0" tone="text-white" />{i18n.t.subtitleWaiting}{:else}{i18n.t.subtitleFailed}{/if}
+          </div>
+        {:else}
         <div class="text-gray-400 uppercase tracking-wider text-sm font-bold mb-1">{trackNote.type === 'audio' ? i18n.t.audio : i18n.t.subtitles}</div>
         <div class="text-2xl text-white font-bold">
           {#if trackNote.index === -1}{i18n.t.subtitleOff}{:else}{l?.main}{#if l?.tech}<span class="text-gray-400 font-medium">{' · ' + l.tech}</span>{/if}{/if}
         </div>
+        {/if}
       </div>
     </div>
   {/if}
@@ -3352,6 +3425,7 @@
                 class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedSubtitleIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                 {l?.main}{#if l?.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}
+                {#if subWaiting && selectedSubtitleIndex === stream.Index}<Ring class="w-4 h-4 inline-block align-[-0.15em] ml-1" tone="text-white" late />{/if}
               </button>
             {/each}
           {/if}

@@ -196,6 +196,8 @@ export default {
     audio: "Audio",
     subtitles: "Subtitrări",
     subtitleOff: "Fără subtitrare",
+    subtitleWaiting: "Serverul încă pregătește subtitrările…",
+    subtitleFailed: "Subtitrările nu au putut fi încărcate.",
     subtitleSearch: "Caută subtitrări…",
     subtitleSearchTitle: "Caută subtitrări",
     subtitleSearchNone: "Nu s-a găsit nimic. Serverul are nevoie de un furnizor de subtitrări, de exemplu pluginul OpenSubtitles.",

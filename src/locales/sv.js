@@ -196,6 +196,8 @@ export default {
     audio: "Ljud",
     subtitles: "Undertexter",
     subtitleOff: "Inga undertexter",
+    subtitleWaiting: "Servern förbereder fortfarande undertexterna…",
+    subtitleFailed: "Undertexterna kunde inte läsas in.",
     subtitleSearch: "Sök undertexter…",
     subtitleSearchTitle: "Hitta undertexter",
     subtitleSearchNone: "Inget hittades. Servern behöver en undertextleverantör för det, till exempel tillägget OpenSubtitles.",
