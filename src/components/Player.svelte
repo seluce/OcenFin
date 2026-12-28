@@ -967,7 +967,7 @@
     if (isHls && !nativeHls) {
       const mySetup = setupToken;
       try {
-        const Hls = (await import('hls.js')).default;
+        const Hls = (await import('hls.js/light')).default;
         if (mySetup !== setupToken) return;   // left, or set up anew, while the file loaded (§260)
         if (Hls.isSupported()) {
           // More look-ahead buffer (60 s, up to 120 s on a free network) → more robust against dropouts on

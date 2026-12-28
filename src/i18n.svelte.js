@@ -29,8 +29,9 @@ import ko from './locales/ko.js';
 const withFallback = (lang) => ({ ...en, ...lang });
 // The app shows ONE language, and building all twenty at start was a quarter of the main chunk's run time (~36 ms
 // on a 4× throttled CPU, CODE-HEALTH §128). So in the build every locale but en arrives as a function that parses
-// it (vite.config.js, localesOnDemand), and a language is put together the first time it is asked for, then kept.
-// Tools that import a locale file directly (.claude/i18n) still get the plain object — hence data().
+// its texts and puts en's keys to them (vite.config.js, localesOnDemand), and a language is put together the first
+// time it is asked for, then kept. Tools that import a locale file directly (.claude/i18n), and the dev server, get
+// the plain object — hence data().
 const data = (m) => (typeof m === 'function' ? m() : m);
 const made = {};
 const lazy = (makers) => Object.defineProperties({ en }, Object.fromEntries(Object.entries(makers).map(([k, make]) =>

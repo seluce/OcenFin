@@ -3008,7 +3008,8 @@
 <style>
   /* ── UI/VTT fonts (Settings → Appearance / → Subtitles) ───────────────────────
      Arimo and Noto Sans for the interface, plus Tinos (serif) for text subtitles; files in
-     src/fonts/ (Latin woff2, 4 styles each), bundled by Vite. ASS subtitles do not use them:
+     src/fonts/ (Latin woff2, 4 styles each), bundled by Vite, without hinting and glyph names (a new file goes
+     through .claude/size/strip.py, CODE-HEALTH §266). ASS subtitles do not use them:
      libass takes the fonts inside the file, else its own Liberation Sans (CODE-HEALTH §57).
      They used to be registered a second time under Windows names (Arial, Times New Roman, …)
      for assjs, which read browser fonts — gone with assjs, and Cousine (Courier New) with them. */

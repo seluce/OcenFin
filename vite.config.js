@@ -22,22 +22,25 @@ const appinfo = JSON.parse(
 // Its import of rvfc-polyfill goes out as well: the package is GPL-3.0, OcenFin ships under MIT, and it only fills in a
 // requestVideoFrameCallback that is MISSING — every Chromium the app runs on has one (webOS' silent one is the
 // Player's business, ensureVideoFrameCallback()) (CODE-HEALTH §260).
-function jassubSimdOnly() {
+// libbitsub (PGS/VobSub) brings a second build as well, for engines without WASM SIMD (Chromium < 91): its four references
+// point at the first one (CODE-HEALTH §266).
+function simdOnly() {
   const swaps = {
     '/node_modules/jassub/dist/jassub.js': [
       ["new URL('./wasm/jassub-worker.wasm', import.meta.url)", "new URL('./wasm/jassub-worker-modern.wasm', import.meta.url)"],
       ["new URL('./wasm/jassub-worker.js', import.meta.url)", "new URL('./wasm/jassub-worker-modern.js', import.meta.url)"],
       ["import 'rvfc-polyfill';", ''],
     ],
+    '/node_modules/libbitsub/dist/ts/wasm.js': [['../../pkg-compat/', '../../pkg/']],
   };
   return {
-    name: 'jassub-simd-only',
+    name: 'simd-only',
     transform(code, id) {
       const file = Object.keys(swaps).find(f => id.replace(/\\/g, '/').endsWith(f));
       if (!file) return null;
       for (const [plain, simd] of swaps[file]) {
-        if (!code.includes(plain)) { this.warn(`JASSUB changed (${file}), no "${plain}" in it: the plain build and rvfc-polyfill (GPL) are bundled again`); return null; }
-        code = code.replace(plain, simd);
+        if (!code.includes(plain)) { this.warn(`${file} changed, no "${plain}" in it: the plain build (JASSUB: and rvfc-polyfill, GPL) is bundled again`); return null; }
+        code = code.replaceAll(plain, simd);
       }
       return { code, map: null };
     },
@@ -49,19 +52,26 @@ function jassubSimdOnly() {
 // string costs only its scan until it is used, and JSON.parse is quicker than an object literal (CODE-HEALTH §128).
 // The source files stay plain objects — the i18n check imports them as they are. A file JSON cannot carry 1:1 (a
 // function, a date, an undefined value) ships unchanged instead, with a warning: the transform never alters a text.
+// Only the VALUES ship, in en's order: the 569 keys stood in every locale once more, 160 kB of the main chunk (§266). In the
+// build only — in dev an edited en.js would shift the texts of the locales Vite had transformed before it.
 function localesOnDemand() {
   return {
     name: 'locales-on-demand',
+    apply: 'build',
     async transform(code, id) {
       const file = id.split('?')[0].replace(/\\/g, '/');
       if (!/\/src\/locales\/[^/]+\.js$/.test(file) || file.endsWith('/en.js')) return null;
-      const locale = (await import(`${pathToFileURL(file).href}?t=${Date.now()}`)).default;
-      const json = locale && typeof locale === 'object' ? JSON.stringify(locale) : null;
-      if (!json || !isDeepStrictEqual(JSON.parse(json), locale)) {
-        this.warn(`${file}: not plain JSON data, shipped as it is`);
+      const load = async (path) => (await import(`${pathToFileURL(path).href}?t=${Date.now()}`)).default;
+      const locale = await load(file), keys = Object.keys(await load(file.replace(/[^/]+$/, 'en.js')));
+      const json = JSON.stringify(keys.map(key => locale?.[key] ?? null));   // null = left to en, as pt-BR does with most
+      const filled = (values) => Object.fromEntries(keys.map((key, i) => [key, values[i]]).filter(([, text]) => text !== null));
+      if (!isDeepStrictEqual(filled(JSON.parse(json)), locale)) {
+        this.warn(`${file}: not plain JSON data, or a key en.js does not have — shipped as it is`);
         return null;
       }
-      return { code: `export default () => JSON.parse(${JSON.stringify(json)});`, map: null };
+      return { code: `import en from './en.js';
+export default () => { const values = JSON.parse(${JSON.stringify(json)});
+  return Object.fromEntries(Object.keys(en).map((key, i) => [key, values[i]]).filter(([, text]) => text !== null)); };`, map: null };
     },
   };
 }
@@ -74,9 +84,9 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     svelte(),
-    jassubSimdOnly(),
+    simdOnly(),
     localesOnDemand(),
   ],
   // Workers are bundled separately and do not see the plugins above: JASSUB's glue lives in its worker.
-  worker: { plugins: () => [jassubSimdOnly()] },
+  worker: { plugins: () => [simdOnly()] },
 })
