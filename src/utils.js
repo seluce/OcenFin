@@ -1257,7 +1257,14 @@ export const SUB_STEPS = { '-2': [2.6, 0.85], '-1': [3.0, 0.92], '0': [3.4, 1.0]
 const SUB_COLORS = { white: '#ffffff', yellow: '#ffe14d', green: '#6dff6d', cyan: '#66e0ff' };
 // Font — deliberately ALWAYS set explicitly (even for 'system' → browser default stack), so the UI font choice
 // (html level) doesn't inherit through into the subtitles.
-const SUB_FONTS = { arimo: "font-family:'Arimo',sans-serif;", noto: "font-family:'Noto Sans',sans-serif;", tinos: "font-family:'Tinos',serif;" };
+const SUB_FONTS = { arimo: "'Arimo',sans-serif", noto: "'Noto Sans',sans-serif", tinos: "'Tinos',serif" };
+// The browser reads a bundled font only once a letter of it is on screen: a film's first line stood in the fallback font
+// for some 100 ms and jumped (§268). The Player waits for this before it hands the lines over; `text` picks the files (Cyrillic
+// is one of its own), 600 is .subtitle-box's weight.
+export function loadSubtitleFont(p, text) {
+  const font = SUB_FONTS[p.subtitleFont];
+  return font ? document.fonts.load(`600 1em ${font}`, text).catch(() => {}) : undefined;   // not readable → the fallback font
+}
 // `dim`: the HDR step as a factor (1 = as chosen) — the Player passes it while an HDR picture plays, the preview for
 // the HDR row only. Black edge, shadow and background stay black, so this is CSS brightness() on the whole line.
 export function subtitleTextStyle(p, dim = 1) {
@@ -1272,7 +1279,7 @@ export function subtitleTextStyle(p, dim = 1) {
   const bg = p.subtitleBackground === 'solid' ? 'background:#000;padding:0.05em 0.5em;border-radius:0.5vh;'
            : p.subtitleBackground === 'semi' ? 'background:rgba(0,0,0,.6);padding:0.05em 0.5em;border-radius:0.5vh;'
            : 'background:transparent;';
-  const font = SUB_FONTS[p.subtitleFont] ?? 'font-family:ui-sans-serif,system-ui,sans-serif;';
+  const font = `font-family:${SUB_FONTS[p.subtitleFont] ?? 'ui-sans-serif,system-ui,sans-serif'};`;
   // -webkit-text-fill-color in addition to color: added when the outline made webOS subtitles look black. The cause
   // was most likely the stroke drawn over the letters (above); kept, a no-op everywhere (§39 A9).
   return `font-size:${SUB_STEPS[asSubSize(p.subtitleSize)][0]}vh;color:${color};-webkit-text-fill-color:${color};${font}${edge}${bg}`;

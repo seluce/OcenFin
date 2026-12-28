@@ -1,6 +1,6 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, popIcon, perfEnabled, uiFade, dropTrapOnOutro, trapOnReopen, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, asHdrDim, DIALOG, LIST_MAX } from '../utils.js';
+  import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, popIcon, perfEnabled, uiFade, dropTrapOnOutro, trapOnReopen, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, loadSubtitleFont, asHdrDim, DIALOG, LIST_MAX } from '../utils.js';
   import { setFavorite, holdsTitles, sending } from '../marks.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel, videoCodecLabel, languageName } from '../tracklabel.js';
@@ -9,6 +9,8 @@
   import { getPlaybackInfoFast, prefetchPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
+  import assRegular from 'jassub/dist/default.woff2?url';           // Liberation Sans, JASSUB's own …
+  import assBold from '../fonts/liberationsans-bold.woff2?url';     // … and its bold sister, see startLibass()
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
   import EpisodeCard from './EpisodeCard.svelte';
@@ -1090,8 +1092,8 @@
   //    back → ensureVideoFrameCallback() first. That, not the "tainted VideoFrame" warning it may log
   //    while probing the colour space, is why it stayed blank when it was first tried.
   //  - fonts: libass matches the name INSIDE a font file. It gets the file's own fonts (MKV
-  //    attachments, the ones the subtitle was made with), otherwise JASSUB's Liberation Sans, which
-  //    has Arial's metrics.
+  //    attachments, the ones the subtitle was made with), otherwise Liberation Sans, which has
+  //    Arial's metrics, regular and bold (startLibass).
   //  - one instance per media source: switching between its ASS tracks swaps the track in the running
   //    worker. A fresh start measured ~300 ms on the B4 (the first, with the WASM download, ~1 s).
   // If libass cannot start at all, the track still shows — as the plain text overlay.
@@ -1185,8 +1187,13 @@
       const { default: JASSUB } = await import('jassub');   // ~2 MB WASM, fetched with the first ASS track
       if (myToken !== subtitleFetchToken) return true;
       const debug = perfEnabled();
+      // No font in the file: Liberation Sans, both weights at once (§268). JASSUB alone brings the regular one, and libass'
+      // made-up bold is hard to tell from it; with only the bold one named here, normal lines came bold for a moment.
+      // `defaultFont` keeps JASSUB from fetching its own copy again. A file WITH fonts goes on as JASSUB does it: where
+      // it brings all it asks for, the two would only slow its start down.
+      const own = fonts.length ? { fonts } : { fonts: [assRegular, assBold], defaultFont: 'liberation sans' };
       inst = assRenderer = new JASSUB({
-        video: videoElement, subContent: content, fonts,
+        video: videoElement, subContent: content, ...own,
         queryFonts: false,          // no Local Font Access on webOS
         libassMemoryLimit: 64,      // MB of libass' bitmap cache — the default is far more than a TV needs
         timeOffset: -subtitleOffset,
@@ -1443,6 +1450,8 @@
         const next = cues[i + 1];
         if (next && next.start > c.start && c.end - next.start < 0.3) c.end = Math.min(c.end, next.start);
       });
+      await loadSubtitleFont(playbackPrefs, cues.map(c => c.text).join(''));   // or the first line jumps into its font (§268)
+      if (myToken !== subtitleFetchToken) return;
       subtitleCues = cues;
       dlog('[OcenFin] subtitles loaded:', subtitleCues.length, 'cues');
     } catch (e) { dlog('[OcenFin] subtitle fetch error:', e?.message); }

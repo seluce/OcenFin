@@ -5,9 +5,21 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ## Unreleased
 
+### Changed
+
+- **Tinos is as large as the other subtitle fonts.** Its small letters are lower, so at the same size setting it looked a step
+  smaller; if you had set a larger size for it, you may want to go back a step.
+
+### Fixed
+
+- **Bold ASS subtitles are bold.** When a video brings no fonts of its own, bold lines were hard to tell from normal ones;
+  they now get real bold letters.
+- **The first subtitle line no longer changes its font.** With Arimo, Noto Sans or Tinos chosen for text subtitles, it showed
+  in another font for a moment and then jumped.
+
 ### Internal
 
-- **A smaller app.** The package went from 2.7 to 1.9 MB: font styles the app never shows, and parts of the picture
+- **A smaller app.** The package went from 2.7 to 2.0 MB: font styles the app never shows, and parts of the picture
   subtitle decoder and of the player for converted streams that no TV or browser OcenFin runs on ever used, are left out.
 
 ## 2026.12.27

@@ -3011,15 +3011,16 @@
      src/fonts/ (Latin woff2, regular and bold), bundled by Vite, without hinting and glyph names (a new file goes
      through .claude/size/strip.py, CODE-HEALTH §266). No italics: nothing in the app is set in them, and text subtitles
      lose their <i> tags; should that change, the browser slants the upright font by itself. Tinos comes bold only —
-     .subtitle-box and the font's button in Settings are its only uses (CODE-HEALTH §267). ASS subtitles use none of these:
-     libass takes the fonts inside the file, else its own Liberation Sans (CODE-HEALTH §57).
+     .subtitle-box and the font's button in Settings are its only uses (CODE-HEALTH §267), and 12 % larger (size-adjust):
+     its small letters are 13 % lower than the other two's at the same size (§268). ASS subtitles use none of these:
+     libass takes the fonts inside the file, else Liberation Sans (CODE-HEALTH §57, §268: Player.svelte, startLibass).
      They used to be registered a second time under Windows names (Arial, Times New Roman, …)
      for assjs, which read browser fonts — gone with assjs, and Cousine (Courier New) with them. */
   @font-face { font-family: 'Arimo'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/arimo-regular.woff2') format('woff2'); }
   @font-face { font-family: 'Arimo'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/arimo-bold.woff2') format('woff2'); }
   @font-face { font-family: 'Noto Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/notosans-regular.woff2') format('woff2'); }
   @font-face { font-family: 'Noto Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/notosans-bold.woff2') format('woff2'); }
-  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/tinos-bold.woff2') format('woff2'); }
+  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 700; size-adjust: 112%; font-display: swap; src: url('./fonts/tinos-bold.woff2') format('woff2'); }
   /* Cyrillic (Russian, Ukrainian — UI and VTT subtitles): Google's own "cyrillic" subsets, same versions
      as the Latin files (Arimo 1.341, Noto Sans 2.015, Tinos 1.340). unicode-range = Google's for that
      subset, so the browser fetches a file only when such a letter is on screen — nothing for anyone else.
@@ -3032,7 +3033,7 @@
   @font-face { font-family: 'Arimo'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/arimo-cyrillic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
   @font-face { font-family: 'Noto Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/notosans-cyrillic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
   @font-face { font-family: 'Noto Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/notosans-cyrillic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/tinos-cyrillic-bold.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 700; size-adjust: 112%; font-display: swap; src: url('./fonts/tinos-cyrillic-bold.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 
   /* TV scaling (10-foot UI): raises the rem-based base size so text and
      spacing look larger from couch distance. Standard browsers are 16px; 20px = +25%.
