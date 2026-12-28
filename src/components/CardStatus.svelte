@@ -45,7 +45,7 @@
     position: absolute; top: 0.5rem; right: 0.5rem; z-index: 10;
     height: 1.6rem; min-width: 1.6rem; border-radius: 9999px;
     display: flex; align-items: center; justify-content: center;
-    color: #fff; font-size: 0.75rem; line-height: 1rem; font-weight: 700; white-space: nowrap;
+    color: #fff; font-size: var(--text-xs); line-height: 1.1rem; font-weight: 700; white-space: nowrap;
     box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
     pointer-events: none;
   }

@@ -1599,7 +1599,7 @@
 </script>
 
 <!-- A track that turns the playback into a transcode, said before it is picked (playbackPlan's rule, §149) -->
-{#snippet trackTag(key)}<span class="shrink-0 ml-3 text-xs text-amber-300">{i18n.t[key]}</span>{/snippet}
+{#snippet trackTag(key)}<span class="shrink-0 ml-3 text-xs text-amber-300 in-data-active:text-white">{i18n.t[key]}</span>{/snippet}
 
 <!-- The track chips' pieces (§216). The chevron turns by `transform`, not Tailwind's rotate-180 (the `rotate` property):
      on an SVG element Chromium cannot run that one on the compositor, so it cost the main thread a frame each (§223). -->
@@ -1616,13 +1616,13 @@
 <!-- An audio or subtitle track: language, forced/SDH/original and what its title adds, then codec or format dimmer (tracklabel.js, §138) -->
 {#snippet trackName(s)}
   {const l = $derived(trackNames.get(s?.Index))}
-  {#if l}{l.main}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{/if}
+  {#if l}{l.main}{#if l.tech}<span class="opacity-70 in-data-active:opacity-100">{' · ' + l.tech}</span>{/if}{/if}
 {/snippet}
 
 <!-- A version as the list and its field name it: its own name, then resolution, range and codec dimmer (sourceLabels) -->
 {#snippet versionLabel(src)}
   {const l = $derived(sourceLabels.get(src?.Id))}
-  {#if l}{#if l.name}{l.name}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{:else}{l.tech}{/if}{#if l.extra}<span class="opacity-70">{' · ' + l.extra}</span>{/if}{/if}
+  {#if l}{#if l.name}{l.name}{#if l.tech}<span class="opacity-70 in-data-active:opacity-100">{' · ' + l.tech}</span>{/if}{:else}{l.tech}{/if}{#if l.extra}<span class="opacity-70 in-data-active:opacity-100">{' · ' + l.extra}</span>{/if}{/if}
 {/snippet}
 
 <!-- -ml-24: the page (its title colour too) and its backdrop run under the sidebar's rail to the screen's edge (§217); its
@@ -2237,7 +2237,7 @@
 {#snippet miHeading(g)}
   <h3 class="{DIALOG.heading} flex items-center gap-2.5 mb-2">
     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d={MI_ICONS[g.key]}/></svg>
-    {g.label}{#if g.count}<span class="ml-1 text-gray-500 tabular-nums">{g.count}</span>{/if}
+    {g.label}{#if g.count}<span class="ml-1 text-gray-400 tabular-nums">{g.count}</span>{/if}
   </h3>
 {/snippet}
 {#if showMediaInfo && fullItem?.MediaSources?.length}
@@ -2252,7 +2252,7 @@
           {#each miGroups as g, i (g.key)}
             <button tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => miGo(i)}
               class="-mb-px pb-3 text-lg font-bold border-b-[3px] focus:outline-none {i === miCurrent ? 'text-white border-blue-500' : 'text-gray-400 border-transparent hover:text-white'}">
-              {g.label}{#if g.count}<span class="ml-2 font-semibold tabular-nums {i === miCurrent ? 'text-gray-300' : 'text-gray-500'}">{g.count}</span>{/if}
+              {g.label}{#if g.count}<span class="ml-2 font-semibold tabular-nums {i === miCurrent ? 'text-gray-300' : 'text-gray-400'}">{g.count}</span>{/if}
             </button>
           {/each}
         </div>
@@ -2315,18 +2315,18 @@
                       </div>
                       {#if s.Type === 'Video'}
                         <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
-                          {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[videoCodecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
-                          {#if s.Width}<div><span class="text-gray-500">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
-                          {#if rangeDetail(s)}<div><span class="text-gray-500">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
-                          {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                          {#if frameRateLabel(s)}<div><span class="text-gray-500">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
-                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-500">{i18n.t.miBitrate}:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
+                          {#if s.Codec}<div><span class="text-gray-400">Codec:&nbsp;</span>{[videoCodecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
+                          {#if s.Width}<div><span class="text-gray-400">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
+                          {#if rangeDetail(s)}<div><span class="text-gray-400">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
+                          {#if s.BitDepth}<div><span class="text-gray-400">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
+                          {#if frameRateLabel(s)}<div><span class="text-gray-400">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
+                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-400">{i18n.t.miBitrate}:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
                         </div>
                       {:else if s.Type === 'Audio' && (s.SampleRate || s.BitDepth || s.BitRate)}
                         <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
-                          {#if s.SampleRate}<div><span class="text-gray-500">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
-                          {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-500">{i18n.t.miBitrate}:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
+                          {#if s.SampleRate}<div><span class="text-gray-400">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
+                          {#if s.BitDepth}<div><span class="text-gray-400">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
+                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-400">{i18n.t.miBitrate}:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
                         </div>
                       {/if}
                     </div>

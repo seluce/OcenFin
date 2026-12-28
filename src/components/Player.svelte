@@ -3,7 +3,7 @@
   import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, popIcon, perfEnabled, uiFade, dropTrapOnOutro, trapOnReopen, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, loadSubtitleFont, asHdrDim, DIALOG, LIST_MAX } from '../utils.js';
   import { setFavorite, holdsTitles, sending } from '../marks.js';
   import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
-  import { trackLabels, soundLabel, videoCodecLabel, languageName } from '../tracklabel.js';
+  import { trackLabels, soundLabel, videoCodecLabel, languageName, isForcedTrack } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
   import { titleText } from '../ahead.js';
   import { getPlaybackInfoFast, prefetchPlaybackInfo, peekPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, subtitleBurns, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
@@ -1062,7 +1062,9 @@
   // The server takes a subtitle out of the file when it is asked for the first time, and reads the whole file for it: minutes
   // for a big one on a slow disk. The film plays meanwhile, and nothing said where the subtitle was, or that it had failed.
   // Every way a track goes on screen ends in subtitleSettled(), unless a newer one has taken over.
-  let subWaiting = $state(false), subWaitSaid = false;   // said once per track, not again after every pause for data
+  // Said once per track, not again after every pause for data — and never for a forced one: nobody waits for text there, most
+  // films have none for minutes. Its ring in the track menu and a failure still show.
+  let subWaiting = $state(false), subWaitSaid = false;
   function subtitleSettled(ok = true) {
     subWaiting = false;
     if (trackNote?.text) trackNote = null;
@@ -1084,8 +1086,8 @@
     if (index !== offsetTrack) { subtitleOffset = 0; offsetTrack = index; }
     subtitleSettled();
     if (index === -1 || !ms) { disposeGraphic(); disposeAss(); subtitleCues = []; return; }
-    subWaiting = true; subWaitSaid = false;
     const stream = (ms.MediaStreams || []).find(s => s.Index === index && s.Type === 'Subtitle');
+    subWaiting = true; subWaitSaid = isForcedTrack(stream);
     const codec  = (stream?.Codec || '').toLowerCase();
     const isPgs = PGS_CODECS.includes(codec);
     const isVob = VOBSUB_CODECS.includes(codec);
@@ -3407,7 +3409,7 @@
               <button onclick={() => changeTrack('audio', stream.Index)} data-selected={selectedAudioIndex === stream.Index || null}
                 class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedAudioIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                {l?.main}{#if l?.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}
+                {l?.main}{#if l?.tech}<span class="opacity-70 in-data-selected:opacity-100">{' · ' + l.tech}</span>{/if}
               </button>
             {:else}
               <p class="text-gray-500 text-sm p-3">—</p>
@@ -3424,7 +3426,7 @@
                 onfocus={() => prefetchSubtitle(stream)} onmouseenter={() => prefetchSubtitle(stream)}
                 class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedSubtitleIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
-                {l?.main}{#if l?.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}
+                {l?.main}{#if l?.tech}<span class="opacity-70 in-data-selected:opacity-100">{' · ' + l.tech}</span>{/if}
                 {#if subWaiting && selectedSubtitleIndex === stream.Index}<Ring class="w-4 h-4 inline-block align-[-0.15em] ml-1" tone="text-white" late />{/if}
               </button>
             {/each}

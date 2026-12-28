@@ -147,6 +147,9 @@ function titleRest(s, lang) {
   return /\p{L}/u.test(t) ? capital(t, lang) : '';
 }
 
+// Only what the film does not say in its own language: by the flag, or by the Title where the muxer left the flag out.
+export const isForcedTrack = (s) => !!s && (!!s.IsForced || FORCED_T.test(s.Title || ''));
+
 // { main, tech } for an Audio or Subtitle stream, in the UI language.
 export function trackLabel(s) {
   if (!s) return { main: '', tech: '' };
@@ -155,7 +158,7 @@ export function trackLabel(s) {
   const rest = titleRest(s, lang);
   const sdh = s.IsHearingImpaired || SDH_T.test(title) || /(?<![\p{L}])HI(?![\p{L}])/u.test(title);
   const flags = s.Type === 'Subtitle'
-    ? [(s.IsForced || FORCED_T.test(title)) && i18n.t.subtitleForced, sdh && 'SDH']
+    ? [isForcedTrack(s) && i18n.t.subtitleForced, sdh && 'SDH']
     : [(s.IsOriginal || ORIGINAL_T.test(title)) && i18n.t.trackOriginal, sdh && 'SDH'];
   const parts = [languageName(s, lang), ...flags, rest].filter(Boolean);
   const tech = s.Type === 'Subtitle'

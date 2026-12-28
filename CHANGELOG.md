@@ -13,6 +13,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   under the logo says so after a few seconds.
 - **One loading ring everywhere.** It looks like the ring in the logo now, and on pages it only appears when there really is a
   wait, instead of flashing up each time a title opens.
+- **Small text is larger.** The lines under the cards, the descriptions in the settings and the track lists in the player are
+  easier to read from the sofa, and a few pale texts are brighter.
 - **Subtitles that take a while say so.** The first time, the server has to take them out of the video file, which can take
   minutes with a big file; the player now tells you that it is still at it, and also when it did not work.
 - **The next episode's subtitles are ready sooner.** The app asks for them a few minutes before the episode ends, so the
@@ -32,6 +34,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **A smaller app.** The package went from 2.7 to 2.0 MB: font styles the app never shows, and parts of the picture
   subtitle decoder and of the player for converted streams that no TV or browser OcenFin runs on ever used, are left out.
+- **The license texts come with the app.** The README only named the licenses of the libraries and fonts; their full texts are
+  now in the package as well.
 
 ## 2026.12.27
 

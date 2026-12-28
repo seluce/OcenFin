@@ -653,7 +653,7 @@
               >
                 <div class="overflow-hidden">
                   <span class="text-xl font-bold text-white block truncate">{server.name}</span>
-                  <span class="text-sm text-gray-400 block mt-0.5 truncate">{server.url}{#if server.url.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="ml-2 inline-block px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-[0.65rem] font-bold align-middle">HTTP</span>{/if}</span>
+                  <span class="text-sm text-gray-300 block mt-0.5 truncate">{server.url}{#if server.url.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="ml-2 inline-block px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-xs leading-none font-bold align-middle">HTTP</span>{/if}</span>
                 </div>
                 {#if isConnecting && pendingServer?.id === server.id}
                   <Ring class="w-6 h-6 shrink-0 ml-4" tone="text-white" />
@@ -768,7 +768,7 @@
                 >
                   <div>
                     <span class="text-lg font-bold text-white block">{d.name}</span>
-                    <span class="text-sm text-gray-400">{d.url}</span>
+                    <span class="text-sm text-gray-300">{d.url}</span>
                   </div>
                   {#if isConnecting && connectingUrl === d.url}
                     <Ring class="w-5 h-5 shrink-0" tone="text-white" />
@@ -852,7 +852,7 @@
       <!-- Server name as context -->
       {#if server}
         <p class="text-gray-400 text-xl font-medium tracking-wide">
-          {server.name} · <span class="text-gray-500">{server.url}</span>
+          {server.name} · {server.url}
         </p>
       {/if}
 
