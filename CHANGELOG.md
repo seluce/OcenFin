@@ -11,6 +11,11 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   finished rows instead of to grey placeholders that vanish again a moment later.
 - **The start says what it waits for.** When the server does not answer, because it is still waking up for example, a line
   under the logo says so after a few seconds.
+- **The first start finds your server by itself.** The search used to try a handful of usual addresses and said nothing when
+  none answered; it now goes through the TV's whole home network, shows each server as it answers, and tells you when there is
+  none.
+- **The sign-in pages explain more.** A profile without a password is told to leave the field empty, and a server older than
+  Jellyfin 12 is named as such, because some things will not work with it.
 - **One loading ring everywhere.** It looks like the ring in the logo now, and on pages it only appears when there really is a
   wait, instead of flashing up each time a title opens.
 - **Small text is larger.** The lines under the cards, the descriptions in the settings and the track lists in the player are
@@ -24,6 +29,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ### Fixed
 
+- **A mistyped server address is easier to correct.** The message comes sooner, and Back puts you on the address you typed
+  instead of on "Cancel"; an address copied from the browser, with `/web` at its end, works too.
 - **Loading rings turn with "Reduce animations" too.** They stood still, so a slow server looked like an app that hangs.
 - **Bold ASS subtitles are bold.** When a video brings no fonts of its own, bold lines were hard to tell from normal ones;
   they now get real bold letters.

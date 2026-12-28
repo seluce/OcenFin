@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Выберите сервер или добавьте новый.",
+    firstServerPrompt: "Подключите OcenFin к своему серверу Jellyfin.",
     savedServers: "Сохранённые серверы",
     addServer: "Добавить новый сервер",
     discoverServers: "Искать автоматически",
     discovering: "Поиск в локальной сети…",
     serverFound: "Найдено:",
+    discoverNone: "Сервер не найден. Он включён, а телевизор в той же сети? Адрес можно ввести и вручную.",
+    discoverKnown: "Все найденные серверы уже есть в списке.",
     serverManualEntry: "или введите вручную",
     serverAddressPlaceholder: "напр. 192.168.1.100:8096",
     insecureHttpHint: "Незашифрованное соединение. Если сервер поддерживает HTTPS, используйте его — иначе ваш пароль и токен передаются по сети в открытом виде.",
@@ -26,7 +29,9 @@ export default {
 
     // Login
     selectUser: "Кто смотрит?",
+    serverTooOld: "На этом сервере работает Jellyfin {version}. OcenFin создан для версии 12.2 и новее, поэтому что-то может не работать.",
     passwordPrompt: "Введите пароль для",
+    passwordNoneHint: "Оставьте пустым, если его нет",
     loginText: "Войти",
     errLogin: "Неверный пароль или не удалось войти.",
     manualLogin: "Вход вручную",

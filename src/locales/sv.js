@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Välj en server eller lägg till en ny.",
+    firstServerPrompt: "Anslut OcenFin till din Jellyfin-server.",
     savedServers: "Sparade servrar",
     addServer: "Lägg till ny server",
     discoverServers: "Sök automatiskt",
     discovering: "Söker i det lokala nätverket…",
     serverFound: "Hittade:",
+    discoverNone: "Ingen server hittades. Är den igång, och är tv:n på samma nätverk? Du kan också ange adressen.",
+    discoverKnown: "Alla servrar som hittades finns redan i listan.",
     serverManualEntry: "eller ange manuellt",
     serverAddressPlaceholder: "t.ex. 192.168.1.100:8096",
     insecureHttpHint: "Okrypterad anslutning. Välj HTTPS om din server erbjuder det — annars skickas ditt lösenord och din token okrypterat över nätverket.",
@@ -26,7 +29,9 @@ export default {
 
     // Login
     selectUser: "Vem tittar?",
+    serverTooOld: "Den här servern kör Jellyfin {version}. OcenFin är gjort för 12.2 och senare, så allt kanske inte fungerar.",
     passwordPrompt: "Ange lösenord för",
+    passwordNoneHint: "Lämna tomt om det inte finns något",
     loginText: "Logga in",
     errLogin: "Fel lösenord eller så misslyckades inloggningen.",
     manualLogin: "Manuell inloggning",

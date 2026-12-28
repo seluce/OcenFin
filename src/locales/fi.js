@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Valitse palvelin tai lisää uusi.",
+    firstServerPrompt: "Yhdistä OcenFin Jellyfin-palvelimeesi.",
     savedServers: "Tallennetut palvelimet",
     addServer: "Lisää uusi palvelin",
     discoverServers: "Etsi automaattisesti",
     discovering: "Etsitään lähiverkosta…",
     serverFound: "Löytyi:",
+    discoverNone: "Palvelinta ei löytynyt. Onko se päällä, ja onko televisio samassa verkossa? Voit myös kirjoittaa osoitteen itse.",
+    discoverKnown: "Kaikki löydetyt palvelimet ovat jo luettelossa.",
     serverManualEntry: "tai kirjoita osoite itse",
     serverAddressPlaceholder: "esim. 192.168.1.100:8096",
     insecureHttpHint: "Salaamaton yhteys. Käytä HTTPS:ää, jos palvelimesi tukee sitä – muuten salasanasi ja tunnuksesi kulkevat verkossa salaamattomina.",
@@ -26,7 +29,9 @@ export default {
 
     // Login
     selectUser: "Kuka katsoo?",
+    serverTooOld: "Tällä palvelimella on Jellyfin {version}. OcenFin on tehty versiolle 12.2 ja uudemmille, joten kaikki ei ehkä toimi.",
     passwordPrompt: "Anna salasana käyttäjälle",
+    passwordNoneHint: "Jätä tyhjäksi, jos salasanaa ei ole",
     loginText: "Kirjaudu",
     errLogin: "Väärä salasana tai kirjautuminen epäonnistui.",
     manualLogin: "Kirjaudu käsin",

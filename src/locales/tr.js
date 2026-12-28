@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Bir sunucu seçin veya yeni bir tane ekleyin.",
+    firstServerPrompt: "OcenFin'i Jellyfin sunucunuza bağlayın.",
     savedServers: "Kayıtlı sunucular",
     addServer: "Yeni sunucu ekle",
     discoverServers: "Otomatik ara",
     discovering: "Yerel ağ taranıyor…",
     serverFound: "Bulunan:",
+    discoverNone: "Sunucu bulunamadı. Sunucu çalışıyor mu, TV aynı ağda mı? Adresini kendiniz de girebilirsiniz.",
+    discoverKnown: "Bulunan tüm sunucular zaten listede.",
     serverManualEntry: "veya elle girin",
     serverAddressPlaceholder: "örn. 192.168.1.100:8096",
     insecureHttpHint: "Şifrelenmemiş bağlantı. Sunucunuz destekliyorsa HTTPS'i tercih edin — aksi halde şifreniz ve token'ınız ağda açık olarak iletilir.",
@@ -26,7 +29,9 @@ export default {
 
     // Login
     selectUser: "Kim izliyor?",
+    serverTooOld: "Bu sunucuda Jellyfin {version} çalışıyor. OcenFin 12.2 ve üzeri için yapıldı, bu yüzden bazı şeyler çalışmayabilir.",
     passwordPrompt: "Şifre girin:",
+    passwordNoneHint: "Yoksa boş bırakın",
     loginText: "Giriş yap",
     errLogin: "Şifre yanlış veya giriş başarısız oldu.",
     manualLogin: "Elle giriş",

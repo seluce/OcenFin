@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Vyberte server nebo přidejte nový.",
+    firstServerPrompt: "Připojte OcenFin ke svému serveru Jellyfin.",
     savedServers: "Uložené servery",
     addServer: "Přidat nový server",
     discoverServers: "Vyhledat automaticky",
     discovering: "Prohledávání místní sítě…",
     serverFound: "Nalezeno:",
+    discoverNone: "Nebyl nalezen žádný server. Běží a je televizor ve stejné síti? Adresu můžete zadat i ručně.",
+    discoverKnown: "Všechny nalezené servery už jsou v seznamu.",
     serverManualEntry: "nebo zadejte ručně",
     serverAddressPlaceholder: "např. 192.168.1.100:8096",
     insecureHttpHint: "Nešifrované připojení. Pokud to server umožňuje, použijte HTTPS — jinak vaše heslo a token putují sítí nechráněné.",
@@ -26,7 +29,9 @@ export default {
 
     // Login
     selectUser: "Kdo se dívá?",
+    serverTooOld: "Na tomto serveru běží Jellyfin {version}. OcenFin je určen pro verzi 12.2 a novější, takže něco nemusí fungovat.",
     passwordPrompt: "Zadejte heslo pro",
+    passwordNoneHint: "Nechte prázdné, pokud žádné není",
     loginText: "Přihlásit",
     errLogin: "Nesprávné heslo nebo se přihlášení nezdařilo.",
     manualLogin: "Ruční přihlášení",

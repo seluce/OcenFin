@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Sélectionnez un serveur ou ajoutez-en un nouveau.",
+    firstServerPrompt: "Connectez OcenFin à votre serveur Jellyfin.",
     savedServers: "Serveurs enregistrés",
     addServer: "Ajouter un serveur",
     discoverServers: "Recherche automatique",
     discovering: "Recherche sur le réseau local…",
     serverFound: "Trouvé :",
+    discoverNone: "Aucun serveur trouvé. Est-il allumé, et le téléviseur est-il sur le même réseau ? Vous pouvez aussi saisir son adresse.",
+    discoverKnown: "Tous les serveurs trouvés sont déjà dans la liste.",
     serverManualEntry: "ou saisir manuellement",
     serverAddressPlaceholder: "p. ex. 192.168.1.100:8096",
     insecureHttpHint: "Connexion non chiffrée. Préférez HTTPS si votre serveur le propose, sinon votre mot de passe et votre jeton circulent en clair sur le réseau.",
@@ -26,7 +29,9 @@ export default {
 
     // Login
     selectUser: "Qui regarde ?",
+    serverTooOld: "Ce serveur utilise Jellyfin {version}. OcenFin est conçu pour la version 12.2 et les suivantes : certaines choses peuvent ne pas fonctionner.",
     passwordPrompt: "Saisissez le mot de passe pour",
+    passwordNoneHint: "Laissez vide s'il n'y en a pas",
     loginText: "Connexion",
     errLogin: "Mot de passe invalide ou échec de la connexion.",
     manualLogin: "Connexion manuelle",

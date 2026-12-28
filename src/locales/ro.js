@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Alege un server sau adaugă unul nou.",
+    firstServerPrompt: "Conectează OcenFin la serverul tău Jellyfin.",
     savedServers: "Servere salvate",
     addServer: "Adaugă un server nou",
     discoverServers: "Caută automat",
     discovering: "Se caută în rețeaua locală…",
     serverFound: "Găsit:",
+    discoverNone: "Niciun server găsit. Este pornit, iar televizorul este în aceeași rețea? Poți introduce și adresa lui.",
+    discoverKnown: "Toate serverele găsite sunt deja în listă.",
     serverManualEntry: "sau introdu manual",
     serverAddressPlaceholder: "ex. 192.168.1.100:8096",
     insecureHttpHint: "Conexiune necriptată. Folosește HTTPS dacă serverul tău îl oferă – altfel parola și tokenul tău circulă necriptate prin rețea.",
@@ -26,7 +29,9 @@ export default {
 
     // Login
     selectUser: "Cine se uită?",
+    serverTooOld: "Acest server rulează Jellyfin {version}. OcenFin este făcut pentru versiunea 12.2 sau mai nouă, așa că unele lucruri s-ar putea să nu funcționeze.",
     passwordPrompt: "Introdu parola pentru",
+    passwordNoneHint: "Lasă gol dacă nu există",
     loginText: "Autentificare",
     errLogin: "Parolă greșită sau autentificarea a eșuat.",
     manualLogin: "Autentificare manuală",
