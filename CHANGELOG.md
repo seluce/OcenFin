@@ -7,8 +7,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 ### Internal
 
-- **A smaller app.** The package went from 2.7 to 2.3 MB: parts of the fonts, of the picture subtitle decoder and of the
-  player for converted streams that no TV or browser OcenFin runs on ever used are left out.
+- **A smaller app.** The package went from 2.7 to 1.9 MB: font styles the app never shows, and parts of the picture
+  subtitle decoder and of the player for converted streams that no TV or browser OcenFin runs on ever used, are left out.
 
 ## 2026.12.27
 
