@@ -6,6 +6,7 @@
   // the settings modal does not, and relying on that made the same component render the code
   // centred in one place and left-aligned in the other.
   // While no code has arrived yet a spinner holds the space (the code round trip takes a moment).
+  import Ring from './Ring.svelte';
   import { i18n } from '../i18n.svelte.js';
   let { code = null, qrSvg = null, class: klass = '' } = $props();
 </script>
@@ -30,6 +31,6 @@
   </div>
 {:else}
   <div class="flex justify-center py-10 {klass}">
-    <div class="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+    <Ring class="w-10 h-10" late />
   </div>
 {/if}

@@ -25,6 +25,7 @@
   import Library     from './components/Library.svelte';
   import Collection  from './components/Collection.svelte';
   import ViewBoundary from './components/ViewBoundary.svelte';
+  import Ring from './components/Ring.svelte';
   import { registerSession, listSyncGroups, createSyncGroup, joinSyncGroup, leaveSyncGroup, syncSocketUrl, setSyncIgnoreWait, measureClockOffset } from './syncplay.js';
   import { suppressTheme } from './thememusic.js';
   import { setTrackMemoryUser } from './trackmemory.js';
@@ -3132,7 +3133,7 @@
   ============================================================ -->
   {#if !initializing && (appPhase === 'servers' || appPhase === 'users')}
     {#await lazyLogin()}
-      <div class="h-full flex items-center justify-center"><div class="w-14 h-14 border-4 border-white/25 border-t-white rounded-full animate-spin"></div></div>
+      <div class="h-full flex items-center justify-center"><Ring late /></div>
     {:then Login}
       <Login
         bind:this={loginRef}
@@ -3264,7 +3265,7 @@
         {#if viewState === 'settings'}
           <ViewBoundary name="settings" onBack={() => backToDashboard('settings')} onRetried={refocusView}>
           {#await lazySettings()}
-            <div class="h-full flex items-center justify-center"><div class="w-14 h-14 border-4 border-white/25 border-t-white rounded-full animate-spin"></div></div>
+            <div class="h-full flex items-center justify-center"><Ring late /></div>
           {:then Settings}
           <Settings
             {selectedUser} {selectedServer} {savedTokens} {settingsUnlocked}

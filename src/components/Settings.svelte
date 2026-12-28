@@ -12,6 +12,7 @@
            AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, soundForced, setSoundForced, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
+  import Ring from './Ring.svelte';
   import { parental, ageLimit, isKidProfile, setPinOptions, noteProfileEntered } from '../parentalpin.svelte.js';
   import { session } from '../session.svelte.js';
   import { focusFromPointer } from '../spatialnav.js';
@@ -1876,7 +1877,7 @@
             {#if avatarTab === 'recent'}
               {#if recentLoading}
                 <div class="flex justify-center py-10">
-                  <div class="w-8 h-8 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></div>
+                  <Ring class="w-10 h-10" late />
                 </div>
               {:else if recentTitles.length}
                 <!-- Posters of recently watched titles (newest first), cropped centered into the round avatar -->

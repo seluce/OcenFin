@@ -13,6 +13,7 @@
            isBackKey, makeFocusReturn, holdCardFocus, listAddCount, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
+  import Ring from './Ring.svelte';
   import { focusFromPointer } from '../spatialnav.js';
   import { posterQueue } from '../posterqueue.js';
   import { listLabel } from '../watchlist.svelte.js';
@@ -1441,7 +1442,7 @@
     {#if currentItems.length > 0 && firstLoadedIndex + currentItems.length < totalLibraryItems}
       <div {@attach infiniteScroll} class="w-full flex justify-center items-center py-12 mt-8" style="min-height:6rem">
         {#if isFetchingMore}
-          <div class="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+          <Ring class="w-10 h-10" late />
         {/if}
       </div>
     {/if}

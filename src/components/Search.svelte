@@ -4,6 +4,7 @@
   import CardStatus from './CardStatus.svelte';
   import PersonCard from './PersonCard.svelte';
   import PageNote from './PageNote.svelte';
+  import Ring from './Ring.svelte';
   import { session } from '../session.svelte.js';
   import { holdsTitles } from '../marks.js';
   import { onMount, onDestroy, tick } from 'svelte';
@@ -306,7 +307,7 @@
   <div class="mb-8 shrink-0 relative flex items-center bg-gray-800 rounded-2xl border-2 border-transparent
               focus-within:border-white shadow-xl">
     {#if isLoading && standing}
-      <div class="w-8 h-8 absolute left-6 top-1/2 -mt-4 border-4 border-blue-500 border-t-transparent rounded-full animate-spin pointer-events-none"></div>
+      <Ring class="w-8 h-8 absolute left-6 top-1/2 -translate-y-1/2 pointer-events-none" />
     {:else}
       <svg class="w-8 h-8 absolute left-6 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -391,7 +392,7 @@
   <!-- RESULTS -->
   {#if isLoading && !standing}
     <div bind:this={waitEl} tabindex="-1" role="status" aria-label={i18n.t.loading} class="flex-1 flex justify-center mt-20 focus:outline-none">
-      <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+      <Ring late />
     </div>
 
   {:else if searchFailed && query.trim().length >= 2}

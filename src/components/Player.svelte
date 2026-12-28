@@ -15,6 +15,7 @@
   import AddToPicker from './AddToPicker.svelte';
   import EpisodeCard from './EpisodeCard.svelte';
   import SeasonChips from './SeasonChips.svelte';
+  import Ring from './Ring.svelte';
   import { cardSteps } from '../cardsteps.svelte.js';
   import { lookahead } from '../lookahead.js';
   import { diagVideoFrames } from '../diag.js';
@@ -531,6 +532,7 @@
   // server refused stood there as playing. Until then no Playing and no Progress, and a Stopped says Failed: the server ends
   // the session and its transcode and leaves the title's marks alone.
   let shown = false;
+  const starting = () => !shown;   // the loading ring: late at a start, at once after a pause for data (300 ms late already, onWaiting)
 
   // Moving on FROM the outro means the episode is finished — even though the player deliberately
   // leaves before the picture ends: the countdown switches about 20 s after the credits start, and
@@ -2921,8 +2923,8 @@
   <!-- LOADING ANIMATION — visible while the video buffers or the NAS wakes up -->
   {#if isBuffering && !playbackError}
     <div class="absolute inset-0 flex items-center justify-center z-[30] pointer-events-none">
-      <div class="flex flex-col items-center gap-5">
-        <div class="w-20 h-20 border-4 border-white/20 border-t-white rounded-full animate-spin"></div>
+      <div class={['flex flex-col items-center gap-5', { late: starting() }]}>
+        <Ring class="w-20 h-20" tone="text-white" />
         <p class="text-white/50 text-lg font-medium tracking-wider">{i18n.t.loading}</p>
       </div>
     </div>

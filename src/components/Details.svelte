@@ -31,6 +31,7 @@
   import { cardSteps } from '../cardsteps.svelte.js';
   import TitleMeta from './TitleMeta.svelte';
   import PersonCard from './PersonCard.svelte';
+  import Ring from './Ring.svelte';
 
   let {
     item,
@@ -1629,7 +1630,7 @@
 <div bind:this={rootEl} class="-ml-24 flex flex-col h-full relative overflow-hidden" style:background-color={tint?.bg}>
   {#if isLoading}
     <div class="flex-1 flex items-center justify-center pl-24">
-      <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+      <Ring late />
     </div>
 
   {:else if loadError}
@@ -1799,7 +1800,7 @@
               class="bg-white hover:bg-gray-200 focus:bg-gray-200 text-black font-bold text-2xl px-12 py-4 rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-blue-500 flex items-center gap-3 shadow-lg">
               {#if playBusy === fullItem.Id}
-                <div class="w-8 h-8 p-1"><div class="w-full h-full border-[3px] border-black border-t-transparent rounded-full animate-spin"></div></div>
+                <Ring class="w-8 h-8 p-1" tone="text-black" />
               {:else}
                 <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 20 20"><path d="M4 4l12 6-12 6z"/></svg>
               {/if}
@@ -1818,7 +1819,7 @@
                 class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white font-bold text-lg px-8 py-4 rounded-xl
                        focus:outline-none focus:ring-4 focus:ring-blue-500 shadow-lg flex items-center gap-2">
                 {#if shuffleBusy === fullItem.Id}
-                  <div class="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  <Ring class="w-6 h-6" tone="text-white" />
                 {:else}
                   <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
                     <polyline points="16 3 21 3 21 8"/>

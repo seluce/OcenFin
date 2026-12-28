@@ -92,3 +92,6 @@ img { -webkit-user-drag: none; }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.96); } }
 .grow-in, .dialog-frame > * { animation: grow-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .pop-in { animation: pop-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* A sign of waiting that shows only where there is a wait: a title is there after ~0.2 s, and its ring flashed (§270). */
+@keyframes late-in { from { opacity: 0; } }
+.late { animation: late-in 150ms 300ms backwards; }

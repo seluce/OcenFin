@@ -17,10 +17,11 @@
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { i18n } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
-  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor, userImageUrl, makeFocusReturn, uiFade, DIALOG } from '../utils.js';
+  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor, userImageUrl, makeFocusReturn, DIALOG } from '../utils.js';
   import AppMark from './AppMark.svelte';
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
+  import Ring from './Ring.svelte';
 
   let {
     phase = $bindable('servers'), // 'servers' | 'users' — App controls the entry point (startup/profile switch/logout)
@@ -655,7 +656,7 @@
                   <span class="text-sm text-gray-400 block mt-0.5 truncate">{server.url}{#if server.url.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="ml-2 inline-block px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-[0.65rem] font-bold align-middle">HTTP</span>{/if}</span>
                 </div>
                 {#if isConnecting && pendingServer?.id === server.id}
-                  <div class="w-6 h-6 border-2 border-blue-400 border-t-transparent rounded-full animate-spin shrink-0 ml-4"></div>
+                  <Ring class="w-6 h-6 shrink-0 ml-4" tone="text-white" />
                 {:else}
                   <svg class="w-6 h-6 text-blue-400 shrink-0 ml-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
@@ -745,7 +746,7 @@
                    text-white font-bold text-lg py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-300"
           >
             {#if isDiscovering}
-              <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+              <Ring class="w-6 h-6" tone="text-white" />
               {i18n.t.discovering}
             {:else}
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -770,7 +771,7 @@
                     <span class="text-sm text-gray-400">{d.url}</span>
                   </div>
                   {#if isConnecting && connectingUrl === d.url}
-                    <div class="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin shrink-0"></div>
+                    <Ring class="w-5 h-5 shrink-0" tone="text-white" />
                   {:else}
                     <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
@@ -883,7 +884,7 @@
           <button onclick={() => authenticateUser(pendingUser.Name, password)}
             class="w-full flex items-center justify-center gap-3 bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
                    focus:outline-none focus:ring-4 focus:ring-white">
-            {#if signingIn}<div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>{/if}
+            {#if signingIn}<Ring class="w-5 h-5" tone="text-white" />{/if}
             {i18n.t.loginText}
           </button>
           <div class="flex flex-wrap justify-center gap-4">
@@ -925,7 +926,7 @@
           <button onclick={manualSignIn}
             class="w-full flex items-center justify-center gap-3 bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
                    focus:outline-none focus:ring-4 focus:ring-white">
-            {#if signingIn}<div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>{/if}
+            {#if signingIn}<Ring class="w-5 h-5" tone="text-white" />{/if}
             {i18n.t.loginText}
           </button>
           <button onclick={closeManualLogin} class={QUIET_BTN}>
@@ -960,7 +961,7 @@
                        sign the press seemed not to have been heard (§260) -->
                   {#if signingIn && pendingUser?.Id === user.Id}
                     <div class="absolute inset-1 rounded-full bg-black/50 flex items-center justify-center">
-                      <div class="w-28 h-28 border-4 border-white/25 border-t-white rounded-full animate-spin"></div>
+                      <Ring class="w-28 h-28" tone="text-white" />
                     </div>
                   {/if}
                 </div>
@@ -974,9 +975,7 @@
           <!-- Still asked for: a server waking up takes seconds, and the page said nothing (§260) — under the connection
                dialog nothing is asked. As tall as a row of profiles; late enough not to flash where the answer comes at
                once. It takes no focus, the first profile does. -->
-          <div in:uiFade|global={{ delay: 300 }} class="h-56 flex items-center">
-            <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-          </div>
+          <div class="h-56 flex items-center"><Ring late /></div>
         {/if}
 
         <!-- The other ways in, and the way back to the servers: one row of quiet buttons -->

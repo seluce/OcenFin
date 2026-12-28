@@ -11,11 +11,14 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   finished rows instead of to grey placeholders that vanish again a moment later.
 - **The start says what it waits for.** When the server does not answer, because it is still waking up for example, a line
   under the logo says so after a few seconds.
+- **One loading ring everywhere.** It looks like the ring in the logo now, and on pages it only appears when there really is a
+  wait, instead of flashing up each time a title opens.
 - **Tinos is as large as the other subtitle fonts.** Its small letters are lower, so at the same size setting it looked a step
   smaller; if you had set a larger size for it, you may want to go back a step.
 
 ### Fixed
 
+- **Loading rings turn with "Reduce animations" too.** They stood still, so a slow server looked like an app that hangs.
 - **Bold ASS subtitles are bold.** When a video brings no fonts of its own, bold lines were hard to tell from normal ones;
   they now get real bold letters.
 - **The first subtitle line no longer changes its font.** With Arimo, Noto Sans or Tinos chosen for text subtitles, it showed
