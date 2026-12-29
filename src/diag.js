@@ -5,6 +5,20 @@
 // Listeners are app-lifetime and registered once (`started`), like the root's own globals.
 import { dlog, logLabel, perfEnabled } from './utils.js';
 
+// Does the TV keep the pictures over a restart of the app (CODE-HEALTH §283)? Ten seconds in, how long each picture of the
+// start took from asking to there, and three of the same again past the cache, one after the other. Far below those =
+// they lay on the TV already. Numbers only, no address (§277).
+async function startPictures() {
+  const all = performance.getEntriesByType('resource').filter(e => e.initiatorType === 'img' && e.name.includes('/Images/') && e.responseEnd);
+  if (!all.length || !perfEnabled()) return;
+  const fresh = [];
+  for (const { name } of all.slice(0, 3)) {
+    const t = performance.now();
+    try { await (await fetch(name, { cache: 'no-store', quiet: true })).blob(); fresh.push(Math.round(performance.now() - t)); } catch { fresh.push('failed'); }
+  }
+  dlog(`[diag] pictures at the start: ${all.length}, ms each: ${all.map(e => Math.round(e.duration)).sort((a, b) => a - b).join(' ')} | three of them fresh from the server: ${fresh.join(' ')}`);
+}
+
 const FOC = 'button, [href], input, select, textarea';
 const secret = (el) => !!el?.closest?.('[data-secret]');   // the parental PIN's pad: where it was pressed says which digit (§260)
 const label = (el) => { const f = el?.closest?.(FOC); return f ? `${f.tagName} ${logLabel(f)}` : el?.tagName ?? null; };   // beside them its tag, not the page's or the dialog's text
@@ -22,6 +36,7 @@ let started = false;
 export function startPlatformDiagnostics() {
   if (started || !perfEnabled()) return;
   started = true;
+  if (performance.now() < 5000) setTimeout(startPictures, 10000);   // not when the log is switched on later
 
   // Engine and library: webOS 25 = Chromium 120, webOS 26 = Chromium 132 (LG's web-engine table).
   dlog('[diag] engine', {

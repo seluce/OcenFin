@@ -54,6 +54,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   now in the package as well.
 - **Updated library.** JASSUB 2.5.41, the engine for styled subtitles (ASS), draws with a little less work and handles damaged
   subtitle files more safely; nothing changes on screen.
+- **The diagnostic log times the start's pictures.** It shows whether the TV still had them from the last time or had to fetch
+  them from the server again.
 
 ## 2026.12.27
 
