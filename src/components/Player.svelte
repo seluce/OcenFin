@@ -1032,6 +1032,7 @@
     return i18n.t.secs.replace('{n}', s.toLocaleString(i18n.lang || 'en', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }));
   }
   let subtitleFetchToken = 0;      // ignores responses from a superseded switch
+  let subFetch = null;             // the request for the track's file (AbortController): given up with the next switch and on leaving (§282)
   let graphicRenderer = $state(null);      // libbitsub instance for the currently visible graphic-subtitle overlay
   let graphicObjectUrl = null;             // blob: URL of the prefetched track → revoked on dispose
   // Render graphic subtitles client-side? Only if enabled AND not everything is burned in anyway.
@@ -1083,6 +1084,8 @@
   let offsetTrack = null;
   function applySubtitleOverlay(index, ms) {
     subtitleFetchToken++;   // invalidate in-flight VTT fetches (otherwise a text overlay next to graphic/ASS)
+    subFetch?.abort(); subFetch = new AbortController();
+    const bytes = takeAhead(index);
     if (index !== offsetTrack) { subtitleOffset = 0; offsetTrack = index; }
     subtitleSettled();
     if (index === -1 || !ms) { disposeGraphic(); disposeAss(); subtitleCues = []; return; }
@@ -1095,11 +1098,11 @@
     if (stream && clientGraphicRender && (isPgs || isVob)) {
       disposeAss();
       subtitleCues = [];                    // no VTT overlay alongside
-      applyGraphicSubtitle(stream);         // the old renderer out first, then the new one
+      applyGraphicSubtitle(stream, bytes);  // the old renderer out first, then the new one
     } else if (stream && isAss && clientAssRender && (stream.DeliveryMethod || '').toLowerCase() !== 'encode') {
       disposeGraphic();
       subtitleCues = [];                    // libass renders itself → no VTT overlay alongside
-      applyAssSubtitle(stream, ms);         // original layout (positions, fonts, typesetting)
+      applyAssSubtitle(stream, ms, bytes);  // original layout (positions, fonts, typesetting)
     } else {
       disposeGraphic();                     // leaving graphic/ASS → remove the overlay immediately
       disposeAss();
@@ -1119,7 +1122,7 @@
   //  - one instance per media source: switching between its ASS tracks swaps the track in the running
   //    worker. A fresh start measured ~300 ms on the B4 (the first, with the WASM download, ~1 s).
   // If libass cannot start at all, the track still shows — as the plain text overlay.
-  async function applyAssSubtitle(stream, ms) {
+  async function applyAssSubtitle(stream, ms, bytes) {
     if (!videoElement) return;
     const myToken = ++subtitleFetchToken;   // same guard as the VTT path — see the checks below
     // Not fetched: the track before it went on drawing under this one's name (§260). The same track, set up again after
@@ -1132,18 +1135,16 @@
     };
     let content;
     try {
-      // Prefetched while the menu entry was focused → use those bytes instead of fetching again.
-      const cachedAss = subBlobs.get(stream.Index);
-      if (cachedAss) { content = await cachedAss.text(); }
+      if (bytes) content = await bytes.text();   // asked for ahead in the menu
       else {
         const url = assSubtitleUrl({ serverUrl: session.serverUrl, itemId: item.Id, mediaSourceId: ms.Id, stream, token: session.token });
-        // The ApiKey is in the URL → a simple GET, no preflight. No time bound: the server may extract the track
-        // from a large file first (utils.js, §157).
-        const res = await fetch(url, { timeout: 0 });
+        // The ApiKey is in the URL → a simple GET, no preflight. A signal of its own, so no time bound: the server may
+        // extract the track from a large file first (utils.js, §157).
+        const res = await fetch(url, { signal: subFetch.signal });
         if (!res.ok) { console.warn('[OcenFin] ASS fetch failed:', res.status); notFetched(); return; }
         content = await res.text();
       }
-    } catch (e) { console.warn('[OcenFin] ASS fetch error:', e?.message); notFetched(); return; }
+    } catch (e) { if (myToken === subtitleFetchToken) console.warn('[OcenFin] ASS fetch error:', e?.message); notFetched(); return; }
     // Superseded by a newer switch while we were awaiting? Then stop here. Without this a slow
     // response would set its track AFTER the newer one and win: switching ASS → PGS would end up
     // showing both renderers at once, and ASS → off would bring the subtitle back.
@@ -1294,7 +1295,7 @@
     rvfcPatched = true;
     dlog('[OcenFin] requestVideoFrameCallback replaced by rAF polyfill (webOS)');
   }
-  function applyGraphicSubtitle(stream) {
+  function applyGraphicSubtitle(stream, bytes) {
     if (!videoElement) return;
     const url = graphicSubtitleUrl({ serverUrl: session.serverUrl, stream, token: session.token });
     if (!url) {   // the server burns it in (an .idx/.sub pair), or its answer never came
@@ -1306,11 +1307,10 @@
     disposeGraphic();
     const codec = (stream?.Codec || '').toLowerCase();
     const t0 = performance.now();   // measure how long fetch+parse takes until the track is usable
-    // Prefetched while the menu entry was focused → hand the bytes over directly (a blob: URL is
-    // local and instant), otherwise fall back to the network URL.
+    // Asked for ahead in the menu → hand the bytes over directly (a blob: URL is local and instant), otherwise
+    // libbitsub loads it itself, and gives up with dispose().
     let mine = null;               // this switch's renderer — see onError
-    const cached = subBlobs.get(stream.Index);
-    if (cached) graphicObjectUrl = URL.createObjectURL(cached);
+    if (bytes) graphicObjectUrl = URL.createObjectURL(bytes);
     const opts = {
       video: videoElement, subUrl: graphicObjectUrl || url,
       displaySettings: { scale: graphicSubScale(), aspectMode: 'contain' },
@@ -1374,49 +1374,46 @@
     if (graphicRenderer) { try { graphicRenderer.dispose(); } catch {} graphicRenderer = null; }
     if (graphicObjectUrl) { URL.revokeObjectURL(graphicObjectUrl); graphicObjectUrl = null; }
   }
-  // Warm a subtitle track while its menu entry is focused. MEASURED: switching a 4668-cue PGS track
-  // took 1010 ms, of which 844 ms was the fetch — for just 36 kB, i.e. the server extracting the
-  // track on demand, not bandwidth. Fetching it while the user is still moving through the menu
-  // hides that latency almost entirely; the second fetch then hits an already extracted track.
-  // Only client-rendered tracks: burned-in ones are the server's job anyway.
-  // MEASURED: the server re-extracts on every request (prefetch 983 ms, real load 1.00 s, same
-  // 44 kB) and marks the response as non-cacheable — so warming the HTTP cache achieves nothing.
-  // We therefore keep the bytes ourselves and feed them straight to the renderer. ~44 kB per track.
-  const subBlobs = new Map();         // stream index → Blob, per player mount (resets per episode)
-  const prefetchedSubs = new Set();   // in flight or done → fetch each track only once
-  function prefetchSubtitle(menuStream) {
-    const ms = currentMediaSource;
-    if (!menuStream || !ms || prefetchedSubs.has(menuStream.Index)) return;
-    // Resolve the stream from currentMediaSource, exactly like applySubtitleOverlay does: only THOSE
-    // objects carry the server-computed DeliveryUrl. The menu's copies come from MediaStreams and
-    // lack it, and without it there is nothing to fetch.
-    const stream = (ms.MediaStreams || []).find(x => x.Index === menuStream.Index && x.Type === 'Subtitle');
-    if (!stream) return;
-    const codec = (stream.Codec || '').toLowerCase();
-    const isGraphic = CLIENT_SUB_CODECS.includes(codec);   // what libbitsub can render
-    const isAss     = ['ass', 'ssa'].includes(codec);
-    const url = (isGraphic && clientGraphicRender)
-      ? graphicSubtitleUrl({ serverUrl: session.serverUrl, stream, token: session.token })
-      : (isAss && clientAssRender)
-        ? assSubtitleUrl({ serverUrl: session.serverUrl, itemId: item.Id, mediaSourceId: ms.Id, stream, token: session.token })
-        : null;
+  // ── A track asked for ahead, in the menu ──
+  // While the focus stands on its entry, so that OK finds it here: a switch took a second on the B4, most of it the server's
+  // (it took the track out of the file for every request then; 12.2 keeps it, CODE-HEALTH §39, item 2 — the time logged below
+  // is the gauge). Only tracks drawn here from their own file: ASS, PGS, VobSub.
+  // Where the focus RESTS, one at a time, never the track already on screen (§282). Every entry passed used to be loaded, whole
+  // and kept: 240 MB on the way past twelve Blu-ray tracks, beside the running film. And while the server was still at the file,
+  // the waiting requests held all six connections of plain HTTP — nothing else got through, the film's reports included.
+  // Giving one up costs nothing: the first request has the server take ALL tracks out, and it goes on without us.
+  let subAhead = null, aheadTimer = null;   // { index, ctrl, blob }, blob once it is in
+  function askSubtitleAhead({ Index }) {
+    leaveSubtitle();
+    if (Index !== selectedSubtitleIndex && Index !== subAhead?.index) aheadTimer = setTimeout(() => loadAhead(Index), 250);
+  }
+  // The focus goes on. What is in stays, for an OK that comes back to it.
+  function leaveSubtitle() {
+    clearTimeout(aheadTimer);
+    if (subAhead && !subAhead.blob) { subAhead.ctrl.abort(); subAhead = null; }
+  }
+  function takeAhead(index) {
+    leaveSubtitle();
+    const blob = subAhead?.index === index ? subAhead.blob : null;
+    subAhead = null;
+    return blob;
+  }
+  function loadAhead(index) {
+    // From currentMediaSource, as in applySubtitleOverlay: only THOSE objects carry the server's DeliveryUrl, the menu's lack it.
+    const ms = currentMediaSource, stream = ms?.MediaStreams?.find(x => x.Index === index && x.Type === 'Subtitle');
+    const codec = (stream?.Codec || '').toLowerCase(), graphic = CLIENT_SUB_CODECS.includes(codec);   // what libbitsub can render
+    const url = graphic && clientGraphicRender ? graphicSubtitleUrl({ serverUrl: session.serverUrl, stream, token: session.token })
+      : ['ass', 'ssa'].includes(codec) && clientAssRender ? assSubtitleUrl({ serverUrl: session.serverUrl, itemId: item.Id, mediaSourceId: ms.Id, stream, token: session.token })
+      : null;
     if (!url) return;
-    // Graphic track focused → start the shared parse worker (worker + its own WASM instance) while
-    // the fetch is still running. This is the same promise the renderer requests itself on load and
-    // libbitsub deduplicates it, so it only moves the start earlier — no second mechanism, no extra
-    // state, no new fallback path. Saves the worker startup once per app session: the shared worker
-    // is a module singleton and is never terminated at runtime, so every later switch is warm.
-    // Fire-and-forget, but WITH catch: ready() passes a failed worker creation through, and an
-    // unhandled rejection would surface in the console on webOS. Needs libbitsub >= 1.11.0.
-    if (isGraphic) warmup().catch(() => {});
-    prefetchedSubs.add(stream.Index);
-    // The time is the gauge for dropping this prefetch: 12.2 serves graphic tracks straight from the
-    // extraction cache (jellyfin#18168) instead of through the encoder — CODE-HEALTH §39, item 2.
-    const t0 = performance.now();
-    fetch(url, { timeout: 0 })   // no time bound, as for the ASS file
+    // libbitsub's worker and its WASM meanwhile: once per app session (a singleton, never ended), the promise its renderer
+    // asks for itself. ready() passes a failed start through, hence the catch.
+    if (graphic) warmup().catch(() => {});
+    const mine = subAhead = { index, ctrl: new AbortController(), blob: null }, t0 = performance.now();
+    fetch(url, { signal: mine.ctrl.signal })   // no time bound, as for the ASS file
       .then(r => r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status)))
-      .then(b => { subBlobs.set(stream.Index, b); dlog('[OcenFin] subtitle prefetch:', stream.Index, codec, Math.round(b.size / 1024) + ' kB in ' + Math.round(performance.now() - t0) + ' ms'); })
-      .catch((e) => { prefetchedSubs.delete(stream.Index); dlog('[OcenFin] subtitle prefetch failed:', stream.Index, codec, e?.message); });   // failed → allow a retry
+      .then(b => { mine.blob = b; dlog('[OcenFin] subtitle prefetch:', index, codec, Math.round(b.size / 1024) + ' kB in ' + Math.round(performance.now() - t0) + ' ms'); })
+      .catch((e) => { if (subAhead === mine) { subAhead = null; dlog('[OcenFin] subtitle prefetch failed:', index, codec, e?.message); } });   // asked again with the next focus
   }
   // Apply a size change at runtime live to the running renderer.
   $effect(() => { const sc = subStep[1]; if (graphicRenderer) {
@@ -1472,7 +1469,7 @@
 
     const url = externalSubtitleUrl({ serverUrl: session.serverUrl, itemId: item.Id, mediaSourceId: ms.Id, stream, token: session.token });
     try {
-      const res = await fetch(url, { timeout: 0 });   // no time bound, as for the ASS file
+      const res = await fetch(url, { signal: subFetch.signal });   // no time bound, as for the ASS file
       if (myToken !== subtitleFetchToken) return;   // superseded
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const text = await res.text();
@@ -1490,8 +1487,9 @@
       subtitleSettled();
       dlog('[OcenFin] subtitles loaded:', subtitleCues.length, 'cues');
     } catch (e) {
+      if (myToken !== subtitleFetchToken) return;
       dlog('[OcenFin] subtitle fetch error:', e?.message);
-      if (myToken === subtitleFetchToken) subtitleSettled(false);
+      subtitleSettled(false);
     }
   }
 
@@ -1625,6 +1623,7 @@
   // subtitleSettled()) and answers at once. Only the asking counts, the answer is dropped as it begins. Once per title, not
   // with "only this episode" on, and nothing where the server has nothing to take out: a file beside the film, one burned in.
   const WARM_NEXT = 300;
+  let nextFetch = null;    // AbortController: given up on leaving, the server goes on
   let nextSource = null;   // { id, source } — the next title's own version, for nextStart()
   let nearNext = $derived(duration > 0 && duration - currentTime <= WARM_NEXT);
   $effect(() => {
@@ -1643,7 +1642,8 @@
       const url = CLIENT_SUB_CODECS.includes(codec) ? graphicSubtitleUrl({ ...at, stream: track((await peekPlaybackInfo(params)).mediaSource) })
         : ['ass', 'ssa'].includes(codec) && clientAssRender ? assSubtitleUrl({ ...at, stream }) : externalSubtitleUrl({ ...at, stream });
       if (!url || stale()) return;
-      const t0 = performance.now(), res = await fetch(url, { timeout: 0, quiet: true });   // no time bound, as for this title's own
+      nextFetch = new AbortController();
+      const t0 = performance.now(), res = await fetch(url, { signal: nextFetch.signal, quiet: true });   // no time bound, as for this title's own
       res.body?.cancel().catch(() => {});
       dlog('[OcenFin] next title, subtitle', stream.Index, codec, res.status, 'after', Math.round(performance.now() - t0), 'ms');
     } catch (e) { dlog('[OcenFin] next title, subtitle:', e?.message); }
@@ -1966,6 +1966,7 @@
     sourceLive = false;   // the destroy below empties the element — see positionTicks()
     if (hls) { try { hls.destroy(); } catch {} hls = null; }
     subtitleFetchToken++;   // a subtitle still loading (JASSUB's first start takes ~1 s) stands down
+    subFetch?.abort(); takeAhead(-1); nextFetch?.abort();   // or each title left early keeps a connection for minutes (§282)
     disposeGraphic();
     disposeAss();
     if (!left) reportPlaybackStopped(true);
@@ -3434,7 +3435,7 @@
             {#each subtitleMenu as stream (stream.Index)}
               {const l = $derived(trackNames.get(stream.Index))}
               <button onclick={() => changeTrack('subtitle', stream.Index)} data-selected={selectedSubtitleIndex === stream.Index || null}
-                onfocus={() => prefetchSubtitle(stream)} onmouseenter={() => prefetchSubtitle(stream)}
+                onfocus={() => askSubtitleAhead(stream)} onblur={leaveSubtitle} onmouseenter={() => askSubtitleAhead(stream)} onmouseleave={leaveSubtitle}
                 class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedSubtitleIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                 {l?.main}{#if l?.tech}<span class="opacity-70 in-data-selected:opacity-100">{' · ' + l.tech}</span>{/if}

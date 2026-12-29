@@ -1037,9 +1037,9 @@ export function hint(delay = 350) {
 // the request and went silent left a spinner for good — and on plain HTTP/1.1 six such requests take every connection
 // to the server, the rest of the app queued behind them, pictures included. FETCH_TIMEOUT bounds the wait for the
 // answer's HEADERS (the body is not bounded). Not for a caller with its own `signal` — it bounds itself — and not for
-// a Request object. `timeout` in the init (ms, 0 = none) is read by this wrapper only, fetch ignores it: subtitle files
-// take 0 (the server may extract them from a large file for minutes; the film plays meanwhile), the online subtitle
-// search 2 minutes (the server asks the providers). A request that runs out raises the banner only if the server does
+// a Request object. `timeout` in the init (ms, 0 = none) is read by this wrapper only, fetch ignores it: the online subtitle
+// search takes 2 minutes (the server asks the providers). A caller with a `signal` of its own has no bound here: subtitle
+// files (the server may extract them from a large file for minutes; the film plays meanwhile). A request that runs out raises the banner only if the server does
 // not answer a quick check either — one slow request on a healthy server is no lost connection.
 // `quiet: true`, read here only too, never raises it: a question nobody would miss (App's pageAfresh(), §260).
 const FETCH_TIMEOUT = 30000;
