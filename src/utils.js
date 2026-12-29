@@ -925,11 +925,13 @@ function _redactSecrets(msg) {
     .replace(/((?:https?|wss?):\/\/)(?:[^/\s"'\\?#@]*@)?(?:\[[^\]\s]*\]|[^/\s"'\\?#:]+)/gi, '$1[server]');
 }
 // What an element says, for a log line. Not under data-secret: the PIN pad's keys (§260), and whatever focusable shows a
-// profile's or a server's name (§277) — a log line names no profile either.
+// profile's or a server's name (§277) — a log line names no profile either. Of a panel or a dialog's frame only the tag: its
+// text is everything in it, a name in the heading included (§278).
 export function logLabel(el) {
   if (!el || el === document.body) return el ? '<BODY>' : '(nothing)';
   if (el.closest?.('[data-secret]')) return '(not logged)';
-  return (el.getAttribute?.('aria-label') || el.textContent || el.tagName || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  const says = el.getAttribute('aria-label') || (el.matches('button, [href], input, select, textarea') && el.textContent.trim());
+  return says ? says.replace(/\s+/g, ' ').trim().slice(0, 30) : `<${el.tagName}>`;
 }
 function _pushLog(level, args) {
   try {

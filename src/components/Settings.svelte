@@ -1997,7 +1997,7 @@
               </div>
             </div>
             <div class="h-px bg-gray-700"></div>
-            <button onclick={() => openModal('pinKids')}
+            <button onclick={() => openModal('pinKids')} data-secret
               class="flex items-center justify-between gap-6 w-full p-6 hover:bg-gray-700 focus:bg-gray-700
                      focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
               <div class="min-w-0">
@@ -2314,7 +2314,7 @@
         {#snippet pickerOption(opt)}
           <!-- Blue = the value in force, ring = focus (same rule as the language modal above). -->
           <button onclick={() => { picker.set(opt.key); closeModal(); }}
-            data-modal-current={picker.value === opt.key ? '' : null}
+            data-modal-current={picker.value === opt.key ? '' : null} data-secret={activeModal === 'pinKids' ? '' : null}
             class="w-full text-left {picker.grid ? 'px-5 py-3' : 'p-5'} text-xl font-bold text-white rounded-xl
                    focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white
                    {picker.value === opt.key ? 'bg-blue-600' : 'bg-gray-900 hover:bg-gray-700 focus:bg-gray-700'}">

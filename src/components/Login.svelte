@@ -50,8 +50,10 @@
   let isConnecting       = $state(false);
   let showAddServer      = $state(untrack(() => !savedServers.length)); // "Add new server" panel
   let isDiscovering      = $state(false);
-  let discoveredServers  = $state([]);
-  let searchNote         = $state('');    // what a search that brought nothing new has to say (a key of i18n)
+  let found              = $state([]);    // what the search met: { url, name, saved } — saved: it was in the list by then
+  let searched           = $state(false); // it has been through the whole network
+  // One that is in the list is left out; taken out of it while the search runs, it is a server to add like any other
+  let discoveredServers  = $derived(found.filter(d => !d.saved || !savedServers.some(s => s.url === d.url)));
   let newServerUrl       = $state('');
   let pendingServer      = $state(null);  // entry currently connecting (spinner / retry / error back)
   let connectingUrl      = $state('');    // …and the address it was typed or found under: the found row's spinner
@@ -249,20 +251,17 @@
   onDestroy(() => { alive = false; });
   async function discoverJellyfinServers() {
     if (isDiscovering) return;   // the panel closed and opened again: the search still running fills it (§260)
-    isDiscovering     = true;
-    discoveredServers = [];
-    searchNote        = '';
-    let known = false;
+    isDiscovering = true;
+    found         = [];
+    searched      = false;
     // Over as soon as a server is entered: the rest of the network has nothing to do with loading its profiles
-    const all = await searchNetwork((d) => {
-      if (savedServers.some(s => s.url === d.url)) { known = true; return; }
-      discoveredServers = [...discoveredServers, d];
+    searched = await searchNetwork((d) => {
+      found = [...found, { ...d, saved: savedServers.some(s => s.url === d.url) }];
       // On a fresh install focus still stands where the page put it: on to the first server, so one OK connects (§274).
       // With a list there the search was opened by hand, and OK pressed again would hit what has just come under it.
       if (discoveredServers.length === 1 && !savedServers.length)
         tick().then(() => { if (document.activeElement === searchBtn) foundEl?.querySelector('button')?.focus(); });
     }, () => alive && phase === 'servers');
-    if (all) searchNote = known ? 'discoverKnown' : 'discoverNone';
     isDiscovering = false;
   }
 
@@ -507,7 +506,7 @@
 <!-- Above the password: over the internet without https anybody on the way reads it along (§277). The list's HTTP badge
      says so only to a mouse. In the home network, where http is common, the badge is enough. -->
 {#snippet plainNote()}
-  {#if server?.url.startsWith('http://') && !isHomeAddress(server.url)}
+  {#if /^http:/i.test(server?.url) && !isHomeAddress(server.url)}
     <p class="-mt-2 mb-6 text-lg text-balance text-yellow-300">{i18n.t.insecureHttpHint}</p>
   {/if}
 {/snippet}
@@ -664,8 +663,8 @@
           </button>
 
           <!-- Discovered (new) servers, each as it answers -->
-          {#if !discoveredServers.length && !isDiscovering && searchNote}
-            <p class="text-gray-300 text-center">{i18n.t[searchNote]}</p>
+          {#if !discoveredServers.length && !isDiscovering && searched}
+            <p class="text-gray-300 text-center">{found.length ? i18n.t.discoverKnown : i18n.t.discoverNone}</p>
           {:else if discoveredServers.length > 0}
             <div bind:this={foundEl} class="flex flex-col gap-2">
               <p class="text-xs text-gray-400 uppercase tracking-wider font-bold">{i18n.t.serverFound}</p>

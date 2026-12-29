@@ -114,5 +114,7 @@ export function isHomeAddress(url) {
   return !host.includes('.') || /\.(local|localhost|localdomain|lan|home|internal|intranet|home\.arpa|fritz\.box|ts\.net)$|^fritz\.box$/.test(host);
 }
 
-/** An address as typed, or copied out of a browser: without spaces, a slash at the end, the web client's own path. */
-export const cleanAddress = (typed) => typed.trim().replace(/([^/])\/web(\/(index\.html)?([?#].*)?)?$/i, '$1').replace(/\/+$/, '');
+/** An address as typed, or copied out of a browser: without spaces, a slash at the end, the web client's own path. Scheme and
+ *  host in small letters: "Http://…" was saved as another server, and without its note about the open line (§278). */
+export const cleanAddress = (typed) => typed.trim().replace(/([^/])\/web(\/(index\.html)?([?#].*)?)?$/i, '$1').replace(/\/+$/, '')
+  .replace(/^(https?:\/\/)?[^/]*/i, (start) => start.toLowerCase());

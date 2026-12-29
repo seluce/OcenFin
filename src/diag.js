@@ -5,9 +5,9 @@
 // Listeners are app-lifetime and registered once (`started`), like the root's own globals.
 import { dlog, logLabel, perfEnabled } from './utils.js';
 
-const FOC = 'button, [href], input, select, textarea, [tabindex]';
+const FOC = 'button, [href], input, select, textarea';
 const secret = (el) => !!el?.closest?.('[data-secret]');   // the parental PIN's pad: where it was pressed says which digit (§260)
-const label = (el) => { const f = el?.closest?.(FOC); return f ? `${f.tagName} ${logLabel(f)}` : el?.tagName ?? null; };   // empty ground: its tag, not the page's text
+const label = (el) => { const f = el?.closest?.(FOC); return f ? `${f.tagName} ${logLabel(f)}` : el?.tagName ?? null; };   // beside them its tag, not the page's or the dialog's text
 
 // Counts per name, logged for the first few hits only — enough to answer "does it fire at all?".
 const counts = new Map();
