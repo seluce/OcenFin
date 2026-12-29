@@ -56,6 +56,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   subtitle files more safely; nothing changes on screen.
 - **The diagnostic log times the start's pictures.** It shows whether the TV still had them from the last time or had to fetch
   them from the server again.
+- **The diagnostic log no longer fills up in the library.** At the end of a library, every scroll wrote the same line again;
+  now it is there once.
 
 ## 2026.12.27
 

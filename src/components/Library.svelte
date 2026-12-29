@@ -873,6 +873,7 @@
   // Where the next page starts: a card a mark took out of the status filter stands here until its menu closes, but the server
   // no longer counts it — the page began one title too far and that one was missing (§260)
   const nextIndex = () => firstLoadedIndex + currentItems.filter(t => !isStray(t)).length;
+  let refusedAt = '';   // logged once per list and length: at the end every scroll asks, half of a log was this line (§283)
   async function loadMoreLibraryItems() {
     if (performance.now() - moreFailedAt < 1000) return;
     // isLoading is essential, not defensive: loadLibraryItems() empties currentItems and resets
@@ -883,8 +884,11 @@
     // session. Which library it hit depended purely on timing, so it looked like a Movies-vs-TV
     // difference (observed: Movies 451 items clamped to 50, TV Shows fine, reversed after a restart).
     if (isLoading || loadFailed || isFetchingMore || firstLoadedIndex + currentItems.length >= totalLibraryItems || !currentLibraryId) {
-      if (!isFetchingMore && currentLibraryId)
-        dlog('[Library] more refused', { have: firstLoadedIndex + currentItems.length, total: totalLibraryItems });
+      const have = firstLoadedIndex + currentItems.length, state = `${loadToken} ${have}/${totalLibraryItems}`;
+      if (!isFetchingMore && currentLibraryId && state !== refusedAt) {
+        refusedAt = state;
+        dlog('[Library] more refused', { have, total: totalLibraryItems });
+      }
       return;
     }
     isFetchingMore = true;
