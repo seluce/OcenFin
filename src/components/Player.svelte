@@ -1914,7 +1914,7 @@
     // Gone meanwhile (Back during the spinner, zapping to the next episode): onDestroy has already
     // run, so going on would start two intervals nothing ever clears, each holding this dead instance for days.
     if (destroyed || left) return;
-    progressTimer = setInterval(reportPlaybackProgress, 10000);
+    progressTimer = setInterval(() => { if (isPlaying) { pausedTicks = 0; reportPlaybackProgress(); } else keepTranscode(); }, 10000);
     updateClock();
     clockTimer = setInterval(updateClock, 15000);
   });
@@ -2123,6 +2123,17 @@
         body: sessionBody({ CanSeek: true, PositionTicks: positionTicks(), IsPaused: false, PlayMethod: playMethod }) });
     } catch { }
     finally { progressOut = false; }
+  }
+
+  // Paused, nothing is reported — and a transcode nobody asks for is ended by the server after 60 s, its files deleted, so
+  // going on started it anew (§276). Its own call for that, every 30 s; not Progress, which writes the position: a TV left
+  // paused would put its old place over the phone's. Not behind another app, and no longer than an hour.
+  let pausedTicks = 0;   // of 10 s
+  function keepTranscode() {
+    if (playMethod !== 'Transcode' || !playSessionId || left || !shown || document.hidden) return;
+    if (++pausedTicks % 3 || pausedTicks > 360) return;
+    fetch(`${session.serverUrl}/Sessions/Playing/Ping?playSessionId=${encodeURIComponent(playSessionId)}`,
+      { method: 'POST', headers: authHeaders(), timeout: 10000, quiet: true }).catch(() => {});
   }
 
   // Gated on the SESSION, not on the element: by the time this runs in onDestroy the element has

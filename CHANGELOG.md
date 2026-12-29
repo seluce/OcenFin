@@ -31,6 +31,9 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **A mistyped server address is easier to correct.** The message comes sooner, and Back puts you on the address you typed
   instead of on "Cancel"; an address copied from the browser, with `/web` at its end, works too.
+- **Going on after a pause no longer makes the server start over.** With a film the server converts, if only its sound, it
+  threw away its work after a minute of pause; the app now lets it know that you are still there, for up to an hour.
+- **The home screen's banner rests behind another app.** It went on turning and loading pictures that nobody saw.
 - **Loading rings turn with "Reduce animations" too.** They stood still, so a slow server looked like an app that hangs.
 - **Bold ASS subtitles are bold.** When a video brings no fonts of its own, bold lines were hard to tell from normal ones;
   they now get real bold letters.
