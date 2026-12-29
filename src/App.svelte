@@ -1,6 +1,6 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
-  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, noteListAdd, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, isShown, DIALOG } from './utils.js';
+  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, noteListAdd, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, isShown, logLabel, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -75,7 +75,7 @@
       // Past the usual wait anything a key press has reached since counts, the sidebar too: nobody is pulled out of it so late
       if (heldByOther(active) || (tries >= maxTries && active && active !== document.body && active !== from)) {
         stop();
-        dlog('[focus]', why, '· stood down, already on', (active.textContent || '').trim().slice(0, 24));
+        dlog('[focus]', why, '· stood down, already on', logLabel(active));
         return;
       }
       const main = document.querySelector('[data-focus-group="main"]');
@@ -92,7 +92,7 @@
       // open last (§210), and focus belongs on that one, not on the first.
       const current = target?.closest('[data-hbar]')?.querySelector('[data-hbar-current]');
       if (current && isShown(current)) target = current;
-      if (target) { stop(); target.focus(); dlog('[focus]', why, '→', (target.textContent || '').trim().slice(0, 24)); }
+      if (target) { stop(); target.focus(); dlog('[focus]', why, '→', logLabel(target)); }
     };
     const step = () => {
       attempt();
@@ -508,11 +508,8 @@
       // container, not on window) and the cause is outside this code, most likely webOS suspending
       // the app on its own inactivity timer. The duration is logged because the report says the
       // longer the screensaver ran, the more likely it is.
-      const a = document.activeElement;
       dlog('[screensaver] dismissed after', Math.round((Date.now() - screensaverShownAt) / 1000), 's',
-           '· view', viewState, '· playing', playerPlaying, '· focus',
-           !a || a === document.body ? '<BODY — nothing focused>' : a.closest('[data-secret]') ? 'PIN key'
-             : (a.getAttribute?.('aria-label') || a.textContent || a.tagName || '').trim().slice(0, 30));
+           '· view', viewState, '· playing', playerPlaying, '· focus', logLabel(document.activeElement));
       showScreensaver = false;
     }
     scheduleScreensaver();
@@ -1379,7 +1376,7 @@
                 if (!lockProfile('switched on')) { viewerUnknown = false; noteProfileEntered(selectedUser); }
                 fetchUsers(); // in the background for user switching
                 scheduleScreensaver();
-                dlog('[restore] auto-login successful:', selectedUser.Name);
+                dlog('[restore] auto-login successful');
                 return;
               }
             }
@@ -1622,7 +1619,7 @@
       if (!sharedProfile.markWatched || !members.length) return;
       const ok = await Promise.all(members.map(m => setPlayed(it, m.id, true, memberToken(m))));
       partnersPlayedCache = {};   // the members' watched lists changed
-      dlog('[Shared] finished', it.Name, '→ marked for', members.filter((m, i) => ok[i]).map(m => m.name).join(', ') || 'nobody');
+      dlog('[Shared] finished', it.Name, '→ marked for', ok.filter(Boolean).length, 'of', ok.length, 'members');
       // A member whose sign-in has expired is named, as by the library filter — film after film went unmarked in silence (§260)
       for (const m of members.filter((m, i) => !ok[i]))
         if ((await validateToken(memberToken(m))) === false && activeUserId === user) warnSharedMember(m);
@@ -1668,8 +1665,9 @@
   // worse than saying nothing. Reuses the admin-message overlay and two existing strings, so this
   // costs no new translations.
   let _sharedWarned = new Set();
+  const memberNo = (m) => `member ${sharedProfile.members.findIndex(x => x?.id === m.id) + 1}`;   // for the log: no names (§277)
   function warnSharedMember(m) {
-    console.warn('[Shared] no valid token for', m.name, '– please re-add profile.');
+    console.warn('[Shared] no valid token for', memberNo(m), '– please re-add profile.');
     if (_sharedWarned.has(m.id)) return;
     _sharedWarned.add(m.id);
     showRemoteMessage(i18n.t.sharedWatching, `${m.name}: ${i18n.t.sharedNeedsLogin}`, 9000);
@@ -1726,22 +1724,22 @@
           { headers: authHeaders(token) }
         );
         if (!res.ok) {
-          console.warn('[Shared] query failed for', m.name, '· HTTP', res.status);
+          console.warn('[Shared] query failed for', memberNo(m), '· HTTP', res.status);
           // A 401 is ALSO what a member gets for a library their account may not open — with a token
           // that is perfectly fine, and "sign in again" then asked for something that cannot help.
           // Only a token the server rejects outright needs signing in; otherwise that member simply
           // has nothing in this library to hide.
           if (res.status === 401 || res.status === 403) {
             if (await memberTokenDied(token)) warnSharedMember(m);
-            else dlog('[Shared]', m.name, 'has no access to this library — nothing to hide for them');
+            else dlog('[Shared]', memberNo(m), 'has no access to this library — nothing to hide for them');
           } else missed = true;
           return;
         }
         const list = (await res.json()).Items || [];
         for (const i of list) ids.add(i.Id);
         // How many and how long — what settles on the TV whether the filter costs anything.
-        dlog('[Shared]', m.name, '→', list.length, 'titles watched ·', Date.now() - t0, 'ms');
-      } catch (e) { missed = true; console.warn('[Shared] error for', m.name, e); }
+        dlog('[Shared]', memberNo(m), '→', list.length, 'titles watched ·', Date.now() - t0, 'ms');
+      } catch (e) { missed = true; console.warn('[Shared] error for', memberNo(m), e); }
     }));
     dlog('[Shared] library filter scanned in', Date.now() - tAll, 'ms (members in parallel)');
     // Cache stays valid for ITS library. A member missing: this visit filters by the other one, the next asks again (§260)
@@ -1776,7 +1774,7 @@
     // The whole address at every call, not pieced together in here: the api-audit reads only literal
     // addresses, and a parameter Jellyfin 13 drops must show up there (§197).
     const ask = async (m, what, url) => {   // m null = this profile
-      const t0 = Date.now(), who = m?.name ?? selectedUser?.Name, token = m ? memberToken(m) : undefined;
+      const t0 = Date.now(), who = m ? memberNo(m) : 'this profile', token = m ? memberToken(m) : undefined;
       try {
         const res = await fetch(url, { headers: authHeaders(token) });
         if (!res.ok) {
@@ -2683,8 +2681,7 @@
       if (active && active !== document.body && isShown(active) && !inLostDialog(active)) {
         // Stood down — something else restored focus first. Logged with the reason, because that is
         // how we tell a needed call from a redundant one: every view but the dashboard owns this.
-        dlog('[focus] card restore', why, '· stood down, already on',
-             (active.textContent || active.tagName || '').trim().slice(0, 24));
+        dlog('[focus] card restore', why, '· stood down, already on', logLabel(active));
         return;
       }
       if (el && document.contains(el) && isShown(el) && typeof el.focus === 'function') {

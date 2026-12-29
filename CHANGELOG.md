@@ -16,6 +16,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   none.
 - **The sign-in pages explain more.** A profile without a password is told to leave the field empty, and a server older than
   Jellyfin 12 is named as such, because some things will not work with it.
+- **A warning before an unprotected password.** If your server is reached over the internet without HTTPS, the sign-in page now
+  says that your password can be read along the way; until now only a small "HTTP" in the server list hinted at it.
+- **The log keeps your server and your names to itself.** Server addresses and profile names no longer appear in the
+  diagnostic log you attach to a bug report; the titles you played still do.
 - **One loading ring everywhere.** It looks like the ring in the logo now, and on pages it only appears when there really is a
   wait, instead of flashing up each time a title opens.
 - **Small text is larger.** The lines under the cards, the descriptions in the settings and the track lists in the player are

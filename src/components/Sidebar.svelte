@@ -133,7 +133,7 @@
   <!-- PROFILE BUTTON — it may have focus in the CLOSED bar (the pointer went away): the bar opens with the flyout, which
        only shows in it (§260) -->
   <button
-    bind:this={profileButton}
+    bind:this={profileButton} data-secret
     onclick={(e) => { e.stopPropagation(); if (showProfileMenu) closeFlyout(); else { isExpanded = showProfileMenu = true; onProfileMenu?.(); } }}
     class="group w-full px-5 mb-6 focus:outline-none flex items-center gap-4 relative"
   >

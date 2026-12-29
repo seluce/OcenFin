@@ -3,16 +3,11 @@
 // changes behaviour — it watches and writes lines starting with "[diag]". Run it once on webOS 25 (the
 // baseline: after the update there is no webOS 25 device left to ask), once on webOS 26, compare.
 // Listeners are app-lifetime and registered once (`started`), like the root's own globals.
-import { dlog, perfEnabled } from './utils.js';
+import { dlog, logLabel, perfEnabled } from './utils.js';
 
 const FOC = 'button, [href], input, select, textarea, [tabindex]';
-const secret = (el) => !!el?.closest?.('[data-secret]');   // the parental PIN's pad: the log is passed on, its digits are not (§260)
-const label = (el) => {
-  if (!el || el === document.body) return el ? 'BODY' : null;
-  if (secret(el)) return 'PIN key';
-  const t = (el.getAttribute?.('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30);
-  return `${el.tagName}${t ? ' "' + t + '"' : ''}`;
-};
+const secret = (el) => !!el?.closest?.('[data-secret]');   // the parental PIN's pad: where it was pressed says which digit (§260)
+const label = (el) => { const f = el?.closest?.(FOC); return f ? `${f.tagName} ${logLabel(f)}` : el?.tagName ?? null; };   // empty ground: its tag, not the page's text
 
 // Counts per name, logged for the first few hits only — enough to answer "does it fire at all?".
 const counts = new Map();
@@ -58,13 +53,13 @@ export function startPlatformDiagnostics() {
     if (e.keyCode !== 13 || okSeen >= 10) return;
     okSeen++;
     const under = lastPointer ? document.elementFromPoint(lastPointer[0], lastPointer[1]) : null;
-    lastOk = { t: performance.now(), focus: label(document.activeElement), underPointer: label(under?.closest(FOC) || under), cursor: cursorVisible };
+    lastOk = { t: performance.now(), focus: label(document.activeElement), underPointer: label(under), cursor: cursorVisible };
     dlog('[diag] OK keydown', lastOk);
   }, true);
   window.addEventListener('click', (e) => {
     const near = lastOk && performance.now() - lastOk.t < 600;
     if (++clicksSeen > 20) return;
-    dlog('[diag] click', { afterOk: !!near, target: label(e.target?.closest?.(FOC) || e.target), at: secret(e.target) ? null : `${Math.round(e.clientX)},${Math.round(e.clientY)}`, detail: e.detail, pointerType: e.pointerType ?? null });
+    dlog('[diag] click', { afterOk: !!near, target: label(e.target), at: secret(e.target) ? null : `${Math.round(e.clientX)},${Math.round(e.clientY)}`, detail: e.detail, pointerType: e.pointerType ?? null });
     if (near) lastOk = null;
   }, true);
 }

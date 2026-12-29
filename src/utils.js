@@ -910,6 +910,8 @@ function _stringify(args) {
 // streams), and the player logs such URLs — so an unmasked buffer handed out server address plus
 // a LIVE token to anyone who scanned a shared log. Redact at this one boundary and every present
 // and future log line is covered; the browser console keeps full URLs for local development.
+// The server's address goes as well, whoever's it is (§277): a log ends up in a public issue. Scheme, port and path stay —
+// they say what a fault may hang on.
 function _redactSecrets(msg) {
   let out = msg;
   if (session.token && session.token.length >= 8) out = out.split(session.token).join('[token]');
@@ -919,7 +921,15 @@ function _redactSecrets(msg) {
   return out
     .replace(/([?&](?:ApiKey|api_key)=)[^&"'\s\\]+/gi, '$1[token]')
     .replace(/([?&]Secret=)[^&"'\s\\]+/gi, '$1[secret]')
-    .replace(/(Token=")[^"]+(")/gi, '$1[token]$2');
+    .replace(/(Token=")[^"]+(")/gi, '$1[token]$2')
+    .replace(/((?:https?|wss?):\/\/)(?:[^/\s"'\\?#@]*@)?(?:\[[^\]\s]*\]|[^/\s"'\\?#:]+)/gi, '$1[server]');
+}
+// What an element says, for a log line. Not under data-secret: the PIN pad's keys (§260), and whatever focusable shows a
+// profile's or a server's name (§277) — a log line names no profile either.
+export function logLabel(el) {
+  if (!el || el === document.body) return el ? '<BODY>' : '(nothing)';
+  if (el.closest?.('[data-secret]')) return '(not logged)';
+  return (el.getAttribute?.('aria-label') || el.textContent || el.tagName || '').replace(/\s+/g, ' ').trim().slice(0, 30);
 }
 function _pushLog(level, args) {
   try {

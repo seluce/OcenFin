@@ -104,5 +104,15 @@ export async function resolveServer(input) {
   return (await firstReachable(https, 3000)) || plain;
 }
 
+/** Is this server in the home network? For the note in the password form (§277): http:// is common there, but over the
+ *  internet anybody on the way reads along. Private addresses, a VPN's (100.64/10 — Tailscale), names without a dot and the
+ *  endings routers give out. A domain of one's own that only leads home reads as the internet: nothing here can tell. */
+export function isHomeAddress(url) {
+  let host; try { host = new URL(url).hostname.toLowerCase(); } catch { return true; }
+  if (host.startsWith('[')) return /^\[(::1\]|f[cd]|fe[89ab])/.test(host);
+  if (/^\d+(\.\d+){3}$/.test(host)) return /^(10|127|192\.168|169\.254|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(host);
+  return !host.includes('.') || /\.(local|localhost|localdomain|lan|home|internal|intranet|home\.arpa|fritz\.box|ts\.net)$|^fritz\.box$/.test(host);
+}
+
 /** An address as typed, or copied out of a browser: without spaces, a slash at the end, the web client's own path. */
 export const cleanAddress = (typed) => typed.trim().replace(/([^/])\/web(\/(index\.html)?([?#].*)?)?$/i, '$1').replace(/\/+$/, '');

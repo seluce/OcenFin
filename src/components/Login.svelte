@@ -17,7 +17,7 @@
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { i18n } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
-  import { searchNetwork, resolveServer, cleanAddress } from '../serversearch.js';
+  import { searchNetwork, resolveServer, cleanAddress, isHomeAddress } from '../serversearch.js';
   import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor, userImageUrl, makeFocusReturn, DIALOG } from '../utils.js';
   import AppMark from './AppMark.svelte';
   import Dialog from './Dialog.svelte';
@@ -400,7 +400,7 @@
       } else {
         // Token rejected: do NOT delete the entry — it represents the user's wish to save.
         // After a successful password sign-in, App refreshes it via onTokenRefreshed.
-        dlog('[auth] stored token rejected for', user.Name, '— save preference kept, refreshed after password login');
+        dlog('[auth] stored token rejected — save preference kept, refreshed after password login');
       }
     }
 
@@ -504,6 +504,14 @@
   const QUIET_BTN = `${QUIET} py-3.5 text-gray-400 hover:text-white focus:text-white`;
 </script>
 
+<!-- Above the password: over the internet without https anybody on the way reads it along (§277). The list's HTTP badge
+     says so only to a mouse. In the home network, where http is common, the badge is enough. -->
+{#snippet plainNote()}
+  {#if server?.url.startsWith('http://') && !isHomeAddress(server.url)}
+    <p class="-mt-2 mb-6 text-lg text-balance text-yellow-300">{i18n.t.insecureHttpHint}</p>
+  {/if}
+{/snippet}
+
 <!-- A profile's picture, round, or its initial on its own colour -->
 {#snippet avatar(user, cls, letter)}
   <div class="{cls} rounded-full overflow-hidden">
@@ -547,7 +555,7 @@
             <div class="flex items-center gap-3">
               <button
                 onclick={() => connectToServer(server)}
-                data-server-id={server.id}
+                data-server-id={server.id} data-secret
                 {@attach focusOnMount(i === 0)}
                 class="flex-1 min-w-0 flex items-center justify-between p-5 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
                        rounded-xl text-left focus:outline-none focus:ring-4 focus:ring-white"
@@ -664,7 +672,7 @@
               {#each discoveredServers as d (d.url)}
                 <button
                   onclick={() => addAndConnectServer(d.url)}
-                  data-url={d.url}
+                  data-url={d.url} data-secret
                   class="flex items-center justify-between p-4 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
                          rounded-xl focus:outline-none focus:ring-4 focus:ring-white text-left"
                 >
@@ -780,6 +788,7 @@
         <div class="max-w-xl w-full flex flex-col items-center text-center">
           {@render avatar(pendingUser, 'w-32 h-32 mb-6', 'text-5xl')}
           <h2 class="text-3xl font-bold text-white mb-8">{i18n.t.passwordPrompt} {pendingUser.Name}</h2>
+          {@render plainNote()}
           <input
             type="password"
             bind:value={password}
@@ -812,6 +821,7 @@
       {:else if showManualLogin}
         <div class="max-w-xl w-full flex flex-col items-center text-center">
           <h2 class="text-4xl font-bold text-white mb-10">{i18n.t.manualLogin}</h2>
+          {@render plainNote()}
           <!-- Enter in the name moves on to the password. It used to sign in straight away, i.e. try
                the still empty password — an attempt toward the lockout that nobody asked for. -->
           <input
@@ -852,7 +862,7 @@
         {#if users.length > 0}
           <div bind:this={usersGridEl} class="flex flex-wrap justify-center gap-10">
             {#each users as user, i (user.Id)}
-              <button onclick={() => handleUserClick(user)} data-user-id={user.Id}
+              <button onclick={() => handleUserClick(user)} data-user-id={user.Id} data-secret
                 {@attach i === 0 && focusFirstProfile} class="flex flex-col items-center group isolate focus:outline-none">
                 <div class="relative scale-100 group-focus:scale-105 transition-transform duration-200">
                   {@render avatar(user, 'w-44 h-44 border-4 border-transparent group-focus:border-white group-focus:focus-glow shadow-xl', 'text-6xl')}

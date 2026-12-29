@@ -2406,7 +2406,7 @@
         <h2 class="{DIALOG.title} mb-2">{i18n.t.selectProfile}</h2>
         <div class="flex flex-col gap-2 max-h-[42vh] overflow-y-auto hide-scrollbar">
           {#each pickableUsers(sharedPickerSlot) as u (u.Id)}
-            <button onclick={() => chooseSharedUser(u)}
+            <button onclick={() => chooseSharedUser(u)} data-secret
               class="w-full text-left p-5 text-xl font-bold text-white rounded-xl
                      bg-gray-900 hover:bg-gray-700 focus:bg-gray-700
                      focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white">
