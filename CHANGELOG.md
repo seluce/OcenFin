@@ -50,6 +50,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   subtitle decoder and of the player for converted streams that no TV or browser OcenFin runs on ever used, are left out.
 - **The license texts come with the app.** The README only named the licenses of the libraries and fonts; their full texts are
   now in the package as well.
+- **Updated library.** JASSUB 2.5.41, the engine for styled subtitles (ASS), draws with a little less work and handles damaged
+  subtitle files more safely; nothing changes on screen.
 
 ## 2026.12.27
 
