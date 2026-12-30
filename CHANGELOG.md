@@ -52,8 +52,9 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   subtitle decoder and of the player for converted streams that no TV or browser OcenFin runs on ever used, are left out.
 - **The license texts come with the app.** The README only named the licenses of the libraries and fonts; their full texts are
   now in the package as well.
-- **Updated library.** JASSUB 2.5.41, the engine for styled subtitles (ASS), draws with a little less work and handles damaged
-  subtitle files more safely; nothing changes on screen.
+- **Updated libraries.** JASSUB 2.5.41, the engine for styled subtitles (ASS), draws with a little less work and handles damaged
+  subtitle files more safely; Svelte 5.63.1, the framework the app is built with, brings small bug fixes. Nothing changes on
+  screen.
 - **The diagnostic log times the start's pictures.** It shows whether the TV still had them from the last time or had to fetch
   them from the server again.
 - **The diagnostic log no longer fills up in the library.** At the end of a library, every scroll wrote the same line again;
