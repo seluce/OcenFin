@@ -1,7 +1,7 @@
 {
   "name": "OcenFin",
   "private": true,
-  "version": "2026.12.27",
+  "version": "2026.12.31",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,13 +11,13 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tailwindcss/vite": "^4.3.5",
-    "svelte": "^5.63.1",
+    "svelte": "^5.64.0",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.6"
   },
   "dependencies": {
     "hls.js": "^1.7.5",
-    "jassub": "^2.5.41",
+    "jassub": "^2.5.42",
     "libbitsub": "^2.0.2",
     "uqr": "^0.1.3"
   }
