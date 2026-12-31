@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Deixe vazio se não houver",
     loginText: "Iniciar sessão",
     errLogin: "Palavra-passe inválida ou falha ao iniciar sessão.",
+    errAccountRefused: "O servidor não permite o acesso a este perfil neste momento. Pode estar desativado ou fora do horário permitido.",
     manualLogin: "Início de sessão manual",
     username: "Nome de utilizador",
 

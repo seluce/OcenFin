@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Laissez vide s'il n'y en a pas",
     loginText: "Connexion",
     errLogin: "Mot de passe invalide ou échec de la connexion.",
+    errAccountRefused: "Le serveur n'autorise pas ce profil pour le moment. Il est peut-être désactivé ou en dehors de ses heures autorisées.",
     manualLogin: "Connexion manuelle",
     username: "Nom d'utilisateur",
 

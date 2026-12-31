@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Zostaw puste, jeśli go nie ma",
     loginText: "Zaloguj się",
     errLogin: "Nieprawidłowe hasło lub logowanie nie powiodło się.",
+    errAccountRefused: "Serwer nie wpuszcza teraz tego profilu. Może być wyłączony lub poza dozwolonymi godzinami.",
     manualLogin: "Logowanie ręczne",
     username: "Nazwa użytkownika",
 

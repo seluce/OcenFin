@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Nechte prázdné, pokud žádné není",
     loginText: "Přihlásit",
     errLogin: "Nesprávné heslo nebo se přihlášení nezdařilo.",
+    errAccountRefused: "Server teď tento profil nepouští dovnitř. Možná je zakázaný nebo mimo povolené hodiny.",
     manualLogin: "Ruční přihlášení",
     username: "Uživatelské jméno",
 

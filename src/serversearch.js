@@ -88,18 +88,23 @@ function httpsOf(url) {
   return [`https://${host}${port ? `:${port}` : ''}`, ...(port === '8920' ? [] : [`https://${host}:8920`])];
 }
 
-// The first of them that answers, asked in PARALLEL so the wait is one timeout; the list's order decides between several.
+// Typed with the scheme but without a port: Jellyfin's own, should nothing answer on the scheme's (§286).
+const withPort = (url, port) => /^https?:\/\/([^/:]+|\[[^\]]*\])(\/|$)/i.test(url) ? [url.replace(/^(\w+:\/\/[^/]*)/, `$1:${port}`)] : [];
+
+// The first of them that answers, asked in PARALLEL so the wait is one timeout; the list's order decides between several,
+// and once the preferred one is there nobody waits for the others.
 async function firstReachable(urls, ms) {
-  const hits = await Promise.all(urls.map(u => probeServer(u, ms).then(info => info && { url: u, info })));
-  return hits.find(Boolean) || null;
+  const asked = urls.map(url => probeServer(url, ms).then(info => info && { url, info }));
+  for (const answer of asked) { const hit = await answer; if (hit) return hit; }
+  return null;
 }
 
 /** The server behind what was typed or found: { url, info }, or null when nothing there is Jellyfin. HTTPS wins wherever
  *  the server offers it, so the encrypted way does not depend on anybody typing "https://"; a typed https:// is never
  *  given up for http. Both are asked at once: a wrong address is known after one timeout, not after two. */
 export async function resolveServer(input) {
-  if (/^https:/i.test(input)) return firstReachable([input], 4000);
-  const { https, http } = /^http:/i.test(input) ? { https: httpsOf(input), http: [input] } : schemeCandidates(input);
+  if (/^https:/i.test(input)) return firstReachable([input, ...withPort(input, 8920)], 4000);
+  const { https, http } = /^http:/i.test(input) ? { https: httpsOf(input), http: [input, ...withPort(input, 8096)] } : schemeCandidates(input);
   const plain = firstReachable(http, 4000);
   return (await firstReachable(https, 3000)) || plain;
 }
@@ -115,6 +120,7 @@ export function isHomeAddress(url) {
 }
 
 /** An address as typed, or copied out of a browser: without spaces, a slash at the end, the web client's own path. Scheme and
- *  host in small letters: "Http://…" was saved as another server, and without its note about the open line (§278). */
+ *  host in small letters: "Http://…" was saved as another server, and without its note about the open line (§278). An IPv6
+ *  address gets the brackets it needs: its last part was read as a port. */
 export const cleanAddress = (typed) => typed.trim().replace(/([^/])\/web(\/(index\.html)?([?#].*)?)?$/i, '$1').replace(/\/+$/, '')
-  .replace(/^(https?:\/\/)?[^/]*/i, (start) => start.toLowerCase());
+  .replace(/^(https?:\/\/)?[^/]*/i, (start) => start.toLowerCase()).replace(/^(https?:\/\/)?([\da-f]*:[\da-f]*:[\da-f:]*)(?=\/|$)/, '$1[$2]');

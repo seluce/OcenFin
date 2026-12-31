@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Lascia vuoto se non c'è",
     loginText: "Accedi",
     errLogin: "Password non valida o accesso non riuscito.",
+    errAccountRefused: "Il server non consente l'accesso a questo profilo in questo momento. Potrebbe essere disattivato o fuori dagli orari consentiti.",
     manualLogin: "Accesso manuale",
     username: "Nome utente",
 

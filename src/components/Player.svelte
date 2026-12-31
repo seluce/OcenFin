@@ -6,7 +6,7 @@
   import { trackLabels, soundLabel, videoCodecLabel, languageName, isForcedTrack } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
   import { titleText } from '../ahead.js';
-  import { getPlaybackInfoFast, prefetchPlaybackInfo, peekPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, subtitleBurns, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
+  import { getPlaybackInfoFast, refusalText, prefetchPlaybackInfo, peekPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, subtitleBurns, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
   import assRegular from 'jassub/dist/default.woff2?url';           // Liberation Sans, JASSUB's own …
@@ -567,6 +567,10 @@
     }
     return Math.round(livePosition() * 10000000);
   }
+  // The film's length, whenever the element has learnt it: a recording still growing or a linked stream says nothing or
+  // "endless" at first, and the bar stood without an end ("Infinity:NaN") for the whole film (§286).
+  // Not before loadedmetadata: with a length but the position still at 0:00 a recap was "now" for a moment.
+  function readDuration() { if (sourceLive && videoElement?.duration > 0) duration = runtimeSeconds(); }
   let resumeApplied = false;   // execute the resume jump only once
   let playSessionId = crypto.randomUUID();  // replaced by PlaybackInfo
   let playMethod    = $state('DirectPlay');         // DirectPlay | DirectStream | Transcode
@@ -580,7 +584,7 @@
   // After 'loadedmetadata', jump to the resume position (the file is seekable then). A transcode already STARTS there
   // (attachSource, §191) — then the element stands at it, or hls.js puts it there itself: no second jump.
   function seekToResume() {
-    duration = videoElement?.duration ?? 0;
+    readDuration();
     if (!resumeApplied && startTicks > 0 && videoElement) {
       resumeApplied = true;
       const at = startTicks / 10000000;
@@ -1065,11 +1069,12 @@
   // Every way a track goes on screen ends in subtitleSettled(), unless a newer one has taken over.
   // Said once per track, not again after every pause for data — and never for a forced one: nobody waits for text there, most
   // films have none for minutes. Its ring in the track menu and a failure still show.
-  let subWaiting = $state(false), subWaitSaid = false;
+  // Failed behind another app, or while the TV slept: nobody saw it said, so it is asked for once more on coming back.
+  let subWaiting = $state(false), subWaitSaid = false, subFailedAway = false;
   function subtitleSettled(ok = true) {
-    subWaiting = false;
+    subWaiting = false; subFailedAway = !ok && document.hidden;
     if (trackNote?.text) trackNote = null;
-    if (!ok) showNote({ text: 'failed' }, 6000);
+    if (!ok && !subFailedAway) showNote({ text: 'failed' }, 6000);
   }
   $effect(() => {
     if (!subWaiting || subWaitSaid || isBuffering || playbackError) return;   // while the film loads too, its ring says enough
@@ -1179,6 +1184,8 @@
       disposeAss();
       if (await startLibass(content, stream, ms, fonts, myToken)) return;
     } catch (e) {
+      // A damaged track, and another one picked meanwhile: that one is waiting for this very renderer.
+      if (myToken !== subtitleFetchToken) return;
       console.warn('[OcenFin] libass error:', e?.message || e);
       disposeAss();
     }
@@ -1383,9 +1390,14 @@
   // the waiting requests held all six connections of plain HTTP — nothing else got through, the film's reports included.
   // Giving one up costs nothing: the first request has the server take ALL tracks out, and it goes on without us.
   let subAhead = null, aheadTimer = null;   // { index, ctrl, blob }, blob once it is in
+  let pointed = null;   // the entry a really moving pointer came onto: walking the list with ▼ scrolls entries under a resting one
   function askSubtitleAhead({ Index }) {
-    leaveSubtitle();
+    pointed = null; leaveSubtitle();
     if (Index !== selectedSubtitleIndex && Index !== subAhead?.index) aheadTimer = setTimeout(() => loadAhead(Index), 250);
+  }
+  function pointAtSubtitle(e, stream) {
+    if (pointed === stream.Index || !(e.movementX || e.movementY)) return;
+    askSubtitleAhead(stream); pointed = stream.Index;
   }
   // The focus goes on. What is in stays, for an OK that comes back to it.
   function leaveSubtitle() {
@@ -1410,7 +1422,7 @@
     // asks for itself. ready() passes a failed start through, hence the catch.
     if (graphic) warmup().catch(() => {});
     const mine = subAhead = { index, ctrl: new AbortController(), blob: null }, t0 = performance.now();
-    fetch(url, { signal: mine.ctrl.signal })   // no time bound, as for the ASS file
+    fetch(url, { signal: mine.ctrl.signal, quiet: true })   // no time bound, as for the ASS file; nobody has picked it yet
       .then(r => r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status)))
       .then(b => { mine.blob = b; dlog('[OcenFin] subtitle prefetch:', index, codec, Math.round(b.size / 1024) + ' kB in ' + Math.round(performance.now() - t0) + ' ms'); })
       .catch((e) => { if (subAhead === mine) { subAhead = null; dlog('[OcenFin] subtitle prefetch failed:', index, codec, e?.message); } });   // asked again with the next focus
@@ -2168,7 +2180,11 @@
   // pagehide = final close/reload → clean Stopped (keepalive survives the teardown).
   // A page closed while on screen is reported hidden AFTER that: the Progress it flushed opened the ended session again (§260).
   let closing = false;
-  function onVisibilityChange() { if (document.hidden && !closing) flushProgress(); closing = false; }
+  function onVisibilityChange() {
+    if (document.hidden && !closing) flushProgress();
+    closing = false;
+    if (!document.hidden && subFailedAway) applySubtitleOverlay(selectedSubtitleIndex, currentMediaSource);
+  }
   function onPageHide() { if (left) return; closing = document.visibilityState === 'visible'; reportPlaybackStopped(true); }
 
   // ============================================================
@@ -2246,9 +2262,13 @@
     // made during the spinner restarted the title at 0:00. Same rule as positionTicks().
     lastPosition = livePosition();   // a jump still on its way had not reached lastPosition (§260)
     resumeFromHere();
-    await setupPlayback(selectedAudioIndex, selectedSubtitleIndex);
+    // The focus goes back at once: the panel is gone before the server has answered, and on <body> no key reached the player.
+    const ready = setupPlayback(selectedAudioIndex, selectedSubtitleIndex);
     await tick();
-    restoreControlFocus();   // also after a hard reload (audio switch / burned-in subtitle) onto the trigger
+    restoreControlFocus();
+    await ready;
+    await tick();
+    if (!playerContainer?.contains(document.activeElement)) restoreControlFocus();
   }
 
   // ============================================================
@@ -2989,6 +3009,7 @@
       }
       onProgressTick();
     }}
+    ondurationchange={readDuration}
     onloadedmetadata={() => {
       vlog('loadedmetadata', { dur: Math.round(videoElement?.duration || 0), w: videoElement?.videoWidth, h: videoElement?.videoHeight });
       sourceLive = true;        // from here the element's own currentTime is the truth again
@@ -3027,10 +3048,7 @@
         </svg>
         <div>
           <h2 class={DIALOG.title}>{i18n.t.playbackError}</h2>
-          <p class="text-lg text-gray-300 mt-3">{playbackRefusal === 'NotAllowed' ? i18n.t.playbackNotAllowed
-            : playbackRefusal === 'NoCompatibleStream' ? i18n.t.playbackNoStream
-            : playbackRefusal === 'RateLimitExceeded' ? i18n.t.playbackRateLimit
-            : i18n.t.playbackErrorHint}</p>
+          <p class="text-lg text-gray-300 mt-3">{i18n.t[refusalText(playbackRefusal) || 'playbackErrorHint']}</p>
         </div>
         <div class="flex gap-3 w-full">
           <button bind:this={retryBtn} onclick={retryPlayback} {@attach focusOnMount()}
@@ -3435,7 +3453,7 @@
             {#each subtitleMenu as stream (stream.Index)}
               {const l = $derived(trackNames.get(stream.Index))}
               <button onclick={() => changeTrack('subtitle', stream.Index)} data-selected={selectedSubtitleIndex === stream.Index || null}
-                onfocus={() => askSubtitleAhead(stream)} onblur={leaveSubtitle} onmouseenter={() => askSubtitleAhead(stream)} onmouseleave={leaveSubtitle}
+                onfocus={() => askSubtitleAhead(stream)} onblur={leaveSubtitle} onpointermove={(e) => pointAtSubtitle(e, stream)} onpointerleave={() => { if (pointed === stream.Index) { pointed = null; leaveSubtitle(); } }}
                 class="text-left p-3 rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
                        {selectedSubtitleIndex === stream.Index ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
                 {l?.main}{#if l?.tech}<span class="opacity-70 in-data-selected:opacity-100">{' · ' + l.tech}</span>{/if}

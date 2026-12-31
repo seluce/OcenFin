@@ -3145,7 +3145,7 @@
           const kept = loadCurrentSession();
           return savedTokens[sid]?.[uid] ?? (kept.serverId === sid && kept.userId === uid ? kept.token : undefined);
         }}
-        onValidateToken={(t) => validateToken(t)}
+        onValidateToken={(t) => validateToken(t, undefined, 'refused')}
         onServerConnected={(s) => { selectedServer = s; users = []; }}
         onFetchUsers={fetchUsers}
         onSaveServer={(s) => { savedServers = [...savedServers, s]; persistSavedServers(); }}

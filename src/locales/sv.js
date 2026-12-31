@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Lämna tomt om det inte finns något",
     loginText: "Logga in",
     errLogin: "Fel lösenord eller så misslyckades inloggningen.",
+    errAccountRefused: "Servern släpper inte in den här profilen just nu. Den kan vara inaktiverad eller utanför sina tillåtna tider.",
     manualLogin: "Manuell inloggning",
     username: "Användarnamn",
 

@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Jätä tyhjäksi, jos salasanaa ei ole",
     loginText: "Kirjaudu",
     errLogin: "Väärä salasana tai kirjautuminen epäonnistui.",
+    errAccountRefused: "Palvelin ei päästä tätä profiilia sisään juuri nyt. Se voi olla poistettu käytöstä tai sallittujen aikojen ulkopuolella.",
     manualLogin: "Kirjaudu käsin",
     username: "Käyttäjänimi",
 

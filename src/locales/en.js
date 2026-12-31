@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Leave empty if there is none",
     loginText: "Sign In",
     errLogin: "Invalid password or login failed.",
+    errAccountRefused: "The server is not letting this profile in at the moment. It may be disabled, or outside its allowed hours.",
     manualLogin: "Manual Sign In",
     username: "Username",
 

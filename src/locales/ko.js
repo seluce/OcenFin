@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "비밀번호가 없으면 비워 두세요",
     loginText: "로그인",
     errLogin: "비밀번호가 틀렸거나 로그인에 실패했습니다.",
+    errAccountRefused: "서버가 지금 이 프로필의 접속을 허용하지 않습니다. 비활성화되었거나 허용된 시간이 아닐 수 있습니다.",
     manualLogin: "직접 로그인",
     username: "사용자 이름",
 

@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Lasă gol dacă nu există",
     loginText: "Autentificare",
     errLogin: "Parolă greșită sau autentificarea a eșuat.",
+    errAccountRefused: "Serverul nu permite accesul acestui profil în acest moment. Poate fi dezactivat sau în afara orelor permise.",
     manualLogin: "Autentificare manuală",
     username: "Nume de utilizator",
 

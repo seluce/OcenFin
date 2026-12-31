@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Leeg laten als er geen is",
     loginText: "Inloggen",
     errLogin: "Ongeldig wachtwoord of inloggen mislukt.",
+    errAccountRefused: "De server laat dit profiel op dit moment niet toe. Misschien is het uitgeschakeld of buiten de toegestane tijden.",
     manualLogin: "Handmatig inloggen",
     username: "Gebruikersnaam",
 

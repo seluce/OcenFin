@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Hagyd üresen, ha nincs",
     loginText: "Bejelentkezés",
     errLogin: "Hibás jelszó, vagy nem sikerült a bejelentkezés.",
+    errAccountRefused: "A szerver jelenleg nem engedi be ezt a profilt. Lehet, hogy le van tiltva, vagy az engedélyezett időn kívül van.",
     manualLogin: "Bejelentkezés kézzel",
     username: "Felhasználónév",
 

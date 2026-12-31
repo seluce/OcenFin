@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Lad feltet være tomt, hvis der ikke er nogen",
     loginText: "Log ind",
     errLogin: "Forkert adgangskode, eller login mislykkedes.",
+    errAccountRefused: "Serveren lukker ikke denne profil ind lige nu. Den er måske deaktiveret eller uden for de tilladte tider.",
     manualLogin: "Manuelt login",
     username: "Brugernavn",
 

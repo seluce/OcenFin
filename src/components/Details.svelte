@@ -20,7 +20,7 @@
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel, videoCodecLabel } from '../tracklabel.js';
   import { playThemeFor, stopTheme, suppressTheme } from '../thememusic.js';
-  import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, startParams, prefetchPlaybackInfo, peekPlaybackInfo, playMethodOf, transcodeTargets, defaultAudioIndex, audioTranscodes, soundConverts, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
+  import { refusalText, buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, startParams, prefetchPlaybackInfo, peekPlaybackInfo, playMethodOf, transcodeTargets, defaultAudioIndex, audioTranscodes, soundConverts, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
@@ -383,7 +383,7 @@
       if (ask === planAsk) playPlan = describePlan(info.mediaSource, plan, src);
     } catch (e) {
       if (ask !== planAsk) return;
-      playPlan = { error: { NotAllowed: 'playbackNotAllowed', NoCompatibleStream: 'playbackNoStream', RateLimitExceeded: 'playbackRateLimit' }[e?.code] || 'miPlanFailed' };
+      playPlan = { error: refusalText(e?.code) || 'miPlanFailed' };
     }
   }
   // ---- Play asked ahead (§259) ----

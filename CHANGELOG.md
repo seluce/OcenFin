@@ -34,7 +34,17 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 ### Fixed
 
 - **A mistyped server address is easier to correct.** The message comes sooner, and Back puts you on the address you typed
-  instead of on "Cancel"; an address copied from the browser, with `/web` at its end, works too.
+  instead of on "Cancel"; an address copied from the browser, with `/web` at its end, works too, and so does one typed with
+  `http://` but without the port.
+- **A film the server refuses no longer plays.** Outside a child's allowed hours, for example, the app went around the refusal
+  and started the film anyway; now it says why it does not start.
+- **Signing in names the real reason.** A profile that is disabled or outside its allowed hours was told that its password was
+  wrong.
+- **Switching tracks is more reliable.** A damaged ASS track could take the next one down with it, a subtitle that failed while
+  you were in another app was missing without a word, and after a change of the audio track the remote could do nothing until
+  the server had answered.
+- **A video of unknown length shows a proper time.** With a recording that is still being written, for example, the player
+  could show "Infinity" instead of the length; it now takes the one from the server.
 - **Going on after a pause no longer makes the server start over.** With a film the server converts, if only its sound, it
   threw away its work after a minute of pause; the app now lets it know that you are still there, for up to an hour.
 - **The home screen's banner rests behind another app.** It went on turning and loading pictures that nobody saw.

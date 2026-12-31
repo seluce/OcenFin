@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Déjalo vacío si no hay ninguna",
     loginText: "Iniciar sesión",
     errLogin: "Contraseña incorrecta o error al iniciar sesión.",
+    errAccountRefused: "El servidor no permite el acceso a este perfil en este momento. Puede que esté desactivado o fuera de su horario permitido.",
     manualLogin: "Inicio de sesión manual",
     username: "Nombre de usuario",
 

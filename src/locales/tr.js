@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Yoksa boş bırakın",
     loginText: "Giriş yap",
     errLogin: "Şifre yanlış veya giriş başarısız oldu.",
+    errAccountRefused: "Sunucu bu profile şu anda izin vermiyor. Devre dışı bırakılmış ya da izin verilen saatlerin dışında olabilir.",
     manualLogin: "Elle giriş",
     username: "Kullanıcı adı",
 

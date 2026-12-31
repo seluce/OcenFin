@@ -34,6 +34,7 @@ export default {
     passwordNoneHint: "Leer lassen, wenn es keins gibt",
     loginText: "Anmelden",
     errLogin: "Falsches Passwort oder Anmeldung fehlgeschlagen.",
+    errAccountRefused: "Der Server lässt dieses Profil gerade nicht zu. Vielleicht ist es deaktiviert oder außerhalb seiner erlaubten Zeiten.",
     manualLogin: "Manuell anmelden",
     username: "Benutzername",
 

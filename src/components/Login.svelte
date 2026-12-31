@@ -32,7 +32,7 @@
     clientAuthHeader = '',        // auth header without a user reference (Quick Connect Initiate)
     authHeaderFor,                // (name) => auth header with a user-specific DeviceId
     getStoredToken,               // (serverId, userId) => token | undefined (quick switch)
-    onValidateToken,              // (token) => Promise<UserDto | true | false | null> — truthy: valid, null: no verdict (unreachable)
+    onValidateToken,              // (token) => Promise<UserDto | true | false | null> — truthy: valid, 'refused': the profile is not let in just now, null: no verdict (unreachable)
     onServerConnected,            // (server) => void — App sets selectedServer and drops the list of the one before
     onFetchUsers,                 // () => Promise<bool> — fills users (App state); false: no list came
     onSaveServer,                 // (server) => void — append + persist
@@ -387,7 +387,11 @@
       const valid = await onValidateToken?.(storedToken);
       if (run !== attempt) return;
       signingIn = false;
-      if (valid) {
+      if (valid === 'refused') {
+        // The profile itself is not let in just now (disabled, outside its hours): the right password would not open it either
+        loginError = i18n.t.errAccountRefused;
+        return;
+      } else if (valid) {
         // The profile as the server knows it NOW — the tile may be days old, and the parental PIN goes by its age limit (§260)
         onDone?.(valid.Id === user.Id ? valid : user, storedToken, 'token');
         return;
@@ -437,7 +441,8 @@
         // Whether a password was TYPED: only that one counts as proof for the parental PIN (App's enterProfile).
         onDone?.(data.User, data.AccessToken, pw ? 'password' : 'empty');
       } else if (run === attempt) {
-        loginError = i18n.t.errLogin;
+        // 401 is the password; 403 comes after it was right — "wrong password" had people try on until the account was locked (§286)
+        loginError = i18n.t[res.status === 403 ? 'errAccountRefused' : res.status === 401 ? 'errLogin' : 'errInvalid'];
       }
     } catch { if (run === attempt) loginError = i18n.t.errOffline; }
     finally { if (run === attempt) signingIn = false; }
