@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "서버를 선택하거나 새로 추가하세요.",
+    firstServerPrompt: "OcenFin을 Jellyfin 서버에 연결하세요.",
     savedServers: "저장된 서버",
     addServer: "새 서버 추가",
     discoverServers: "자동 검색",
     discovering: "로컬 네트워크 검색 중…",
     serverFound: "찾음:",
+    discoverNone: "서버를 찾지 못했습니다. 서버가 켜져 있고 TV가 같은 네트워크에 있나요? 주소를 직접 입력할 수도 있습니다.",
+    discoverKnown: "찾은 서버가 모두 이미 목록에 있습니다.",
     serverManualEntry: "또는 직접 입력",
     serverAddressPlaceholder: "예: 192.168.1.100:8096",
     insecureHttpHint: "암호화되지 않은 연결입니다. 서버가 HTTPS를 지원하면 HTTPS를 사용하세요. 그렇지 않으면 비밀번호와 토큰이 암호화되지 않은 채 네트워크로 전송됩니다.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "누가 시청하나요?",
+    serverTooOld: "이 서버는 Jellyfin {version} 버전입니다. OcenFin은 12.2 이상에 맞춰 만들어져 일부 기능이 작동하지 않을 수 있습니다.",
     passwordPrompt: "비밀번호 입력:",
+    passwordNoneHint: "비밀번호가 없으면 비워 두세요",
     loginText: "로그인",
     errLogin: "비밀번호가 틀렸거나 로그인에 실패했습니다.",
+    errAccountRefused: "서버가 지금 이 프로필의 접속을 허용하지 않습니다. 비활성화되었거나 허용된 시간이 아닐 수 있습니다.",
     manualLogin: "직접 로그인",
     username: "사용자 이름",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "확인할 수 없음",
     miTagTranscode: "변환됨",
     miTagBurned: "입혀짐",
+    connectingServer: "서버에 연결하는 중…",
     connectionLostMsg: "서버에 연결할 수 없습니다",
     connectionRetrying: "OcenFin이 몇 초마다 자동으로 다시 시도합니다.",
     retry: "다시 시도",
@@ -195,6 +202,8 @@ export default {
     audio: "오디오",
     subtitles: "자막",
     subtitleOff: "자막 없음",
+    subtitleWaiting: "서버에서 아직 자막을 준비하는 중…",
+    subtitleFailed: "자막을 불러올 수 없습니다.",
     subtitleSearch: "자막 검색…",
     subtitleSearchTitle: "자막 찾기",
     subtitleSearchNone: "찾은 자막이 없습니다. 서버에 OpenSubtitles 플러그인 같은 자막 제공자가 필요합니다.",

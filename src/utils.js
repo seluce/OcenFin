@@ -28,12 +28,13 @@ export function popIcon(button) {
 
 // Rows that arrive AFTER their page was first drawn fade in over 200 ms instead of popping in (§213). Opacity only:
 // geometry, focus and a restored scroll spot stand from the first frame, and a row drawn WITH the page (the home
-// screen from its cache) shows at once. Call it once in the page's script; the attachment it returns goes on the row.
+// screen from its cache, or under the splash that is only now going) shows at once. Call it once in the page's script;
+// the attachment it returns goes on the row.
 export function lateFade() {
   let drawn = false;
   requestAnimationFrame(() => { drawn = true; });
   return (node) => {
-    if (!drawn || !node.animate || document.body.dataset.reduceMotion === '1') return;
+    if (!drawn || !node.animate || document.body.dataset.reduceMotion === '1' || document.getElementById('splash')) return;
     node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
   };
 }
@@ -909,6 +910,8 @@ function _stringify(args) {
 // streams), and the player logs such URLs — so an unmasked buffer handed out server address plus
 // a LIVE token to anyone who scanned a shared log. Redact at this one boundary and every present
 // and future log line is covered; the browser console keeps full URLs for local development.
+// The server's address goes as well, whoever's it is (§277): a log ends up in a public issue. Scheme, port and path stay —
+// they say what a fault may hang on.
 function _redactSecrets(msg) {
   let out = msg;
   if (session.token && session.token.length >= 8) out = out.split(session.token).join('[token]');
@@ -918,7 +921,17 @@ function _redactSecrets(msg) {
   return out
     .replace(/([?&](?:ApiKey|api_key)=)[^&"'\s\\]+/gi, '$1[token]')
     .replace(/([?&]Secret=)[^&"'\s\\]+/gi, '$1[secret]')
-    .replace(/(Token=")[^"]+(")/gi, '$1[token]$2');
+    .replace(/(Token=")[^"]+(")/gi, '$1[token]$2')
+    .replace(/((?:https?|wss?):\/\/)(?:[^/\s"'\\?#@]*@)?(?:\[[^\]\s]*\]|[^/\s"'\\?#:]+)/gi, '$1[server]');
+}
+// What an element says, for a log line. Not under data-secret: the PIN pad's keys (§260), and whatever focusable shows a
+// profile's or a server's name (§277) — a log line names no profile either. Of a panel or a dialog's frame only the tag: its
+// text is everything in it, a name in the heading included (§278).
+export function logLabel(el) {
+  if (!el || el === document.body) return el ? '<BODY>' : '(nothing)';
+  if (el.closest?.('[data-secret]')) return '(not logged)';
+  const says = el.getAttribute('aria-label') || (el.matches('button, [href], input, select, textarea') && el.textContent.trim());
+  return says ? says.replace(/\s+/g, ' ').trim().slice(0, 30) : `<${el.tagName}>`;
 }
 function _pushLog(level, args) {
   try {
@@ -1024,9 +1037,9 @@ export function hint(delay = 350) {
 // the request and went silent left a spinner for good — and on plain HTTP/1.1 six such requests take every connection
 // to the server, the rest of the app queued behind them, pictures included. FETCH_TIMEOUT bounds the wait for the
 // answer's HEADERS (the body is not bounded). Not for a caller with its own `signal` — it bounds itself — and not for
-// a Request object. `timeout` in the init (ms, 0 = none) is read by this wrapper only, fetch ignores it: subtitle files
-// take 0 (the server may extract them from a large file for minutes; the film plays meanwhile), the online subtitle
-// search 2 minutes (the server asks the providers). A request that runs out raises the banner only if the server does
+// a Request object. `timeout` in the init (ms, 0 = none) is read by this wrapper only, fetch ignores it: the online subtitle
+// search takes 2 minutes (the server asks the providers). A caller with a `signal` of its own has no bound here: subtitle
+// files (the server may extract them from a large file for minutes; the film plays meanwhile). A request that runs out raises the banner only if the server does
 // not answer a quick check either — one slow request on a healthy server is no lost connection.
 // `quiet: true`, read here only too, never raises it: a question nobody would miss (App's pageAfresh(), §260).
 const FETCH_TIMEOUT = 30000;
@@ -1257,7 +1270,14 @@ export const SUB_STEPS = { '-2': [2.6, 0.85], '-1': [3.0, 0.92], '0': [3.4, 1.0]
 const SUB_COLORS = { white: '#ffffff', yellow: '#ffe14d', green: '#6dff6d', cyan: '#66e0ff' };
 // Font — deliberately ALWAYS set explicitly (even for 'system' → browser default stack), so the UI font choice
 // (html level) doesn't inherit through into the subtitles.
-const SUB_FONTS = { arimo: "font-family:'Arimo',sans-serif;", noto: "font-family:'Noto Sans',sans-serif;", tinos: "font-family:'Tinos',serif;" };
+const SUB_FONTS = { arimo: "'Arimo',sans-serif", noto: "'Noto Sans',sans-serif", tinos: "'Tinos',serif" };
+// The browser reads a bundled font only once a letter of it is on screen: a film's first line stood in the fallback font
+// for some 100 ms and jumped (§268). The Player waits for this before it hands the lines over; `text` picks the files (Cyrillic
+// is one of its own), 600 is .subtitle-box's weight.
+export function loadSubtitleFont(p, text) {
+  const font = SUB_FONTS[p.subtitleFont];
+  return font ? document.fonts.load(`600 1em ${font}`, text).catch(() => {}) : undefined;   // not readable → the fallback font
+}
 // `dim`: the HDR step as a factor (1 = as chosen) — the Player passes it while an HDR picture plays, the preview for
 // the HDR row only. Black edge, shadow and background stay black, so this is CSS brightness() on the whole line.
 export function subtitleTextStyle(p, dim = 1) {
@@ -1272,7 +1292,7 @@ export function subtitleTextStyle(p, dim = 1) {
   const bg = p.subtitleBackground === 'solid' ? 'background:#000;padding:0.05em 0.5em;border-radius:0.5vh;'
            : p.subtitleBackground === 'semi' ? 'background:rgba(0,0,0,.6);padding:0.05em 0.5em;border-radius:0.5vh;'
            : 'background:transparent;';
-  const font = SUB_FONTS[p.subtitleFont] ?? 'font-family:ui-sans-serif,system-ui,sans-serif;';
+  const font = `font-family:${SUB_FONTS[p.subtitleFont] ?? 'ui-sans-serif,system-ui,sans-serif'};`;
   // -webkit-text-fill-color in addition to color: added when the outline made webOS subtitles look black. The cause
   // was most likely the stroke drawn over the letters (above); kept, a no-op everywhere (§39 A9).
   return `font-size:${SUB_STEPS[asSubSize(p.subtitleSize)][0]}vh;color:${color};-webkit-text-fill-color:${color};${font}${edge}${bg}`;

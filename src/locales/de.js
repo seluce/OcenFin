@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Wähle einen Server oder füge einen neuen hinzu.",
+    firstServerPrompt: "Verbinde OcenFin mit deinem Jellyfin-Server.",
     savedServers: "Gespeicherte Server",
     addServer: "Neuen Server hinzufügen",
     discoverServers: "Automatisch suchen",
     discovering: "Suche im Heimnetzwerk …",
     serverFound: "Gefunden:",
+    discoverNone: "Kein Server gefunden. Läuft er, und ist der Fernseher im selben Netzwerk? Du kannst auch die Adresse eingeben.",
+    discoverKnown: "Alle gefundenen Server stehen schon in der Liste.",
     serverManualEntry: "oder manuell eingeben",
     serverAddressPlaceholder: "z. B. 192.168.1.100:8096",
     insecureHttpHint: "Unverschlüsselte Verbindung. Bevorzuge HTTPS, wenn dein Server es anbietet – sonst gehen Passwort und Token im Klartext übers Netz.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Wer schaut gerade?",
+    serverTooOld: "Auf diesem Server läuft Jellyfin {version}. OcenFin ist für 12.2 und neuer gemacht, manches funktioniert hier vielleicht nicht.",
     passwordPrompt: "Passwort eingeben für",
+    passwordNoneHint: "Leer lassen, wenn es keins gibt",
     loginText: "Anmelden",
     errLogin: "Falsches Passwort oder Anmeldung fehlgeschlagen.",
+    errAccountRefused: "Der Server lässt dieses Profil gerade nicht zu. Vielleicht ist es deaktiviert oder außerhalb seiner erlaubten Zeiten.",
     manualLogin: "Manuell anmelden",
     username: "Benutzername",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Konnte nicht ermittelt werden",
     miTagTranscode: "umgewandelt",
     miTagBurned: "eingebrannt",
+    connectingServer: "Verbindung zum Server wird hergestellt …",
     connectionLostMsg: "Server nicht erreichbar",
     connectionRetrying: "OcenFin versucht es alle paar Sekunden von selbst erneut.",
     retry: "Erneut versuchen",
@@ -195,6 +202,8 @@ export default {
     audio: "Audio",
     subtitles: "Untertitel",
     subtitleOff: "Keine Untertitel",
+    subtitleWaiting: "Der Server bereitet die Untertitel noch vor …",
+    subtitleFailed: "Die Untertitel konnten nicht geladen werden.",
     subtitleSearch: "Untertitel suchen …",
     subtitleSearchTitle: "Untertitel suchen",
     subtitleSearchNone: "Nichts gefunden. Dafür braucht der Server einen Untertitel-Anbieter, z. B. das OpenSubtitles-Plugin.",

@@ -1,7 +1,6 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
-  import { fade } from 'svelte/transition';
-  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, noteListAdd, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, isShown, DIALOG } from './utils.js';
+  import { storeLocal, clockMark, ageOf, isBackKey, mediaKey, focusOnMount, authHeaders, dlog, setDebug, uiFade, makeFocusReturn, installConnectionGuard, installEnterRepeatGuard, isRepeatedEnter, noteListAdd, perfMark, startPerfSampler, asArray, asObject, asNumber, asUiSize, asSubSize, asSubPosition, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, LIST_MAX, userImageUrl, isShown, logLabel, DIALOG } from './utils.js';
   import Dialog from './components/Dialog.svelte';
   import { startPlatformDiagnostics } from './diag.js';
   import { buildPlayQueue, playableFor } from './playback.js';
@@ -26,6 +25,7 @@
   import Library     from './components/Library.svelte';
   import Collection  from './components/Collection.svelte';
   import ViewBoundary from './components/ViewBoundary.svelte';
+  import Ring from './components/Ring.svelte';
   import { registerSession, listSyncGroups, createSyncGroup, joinSyncGroup, leaveSyncGroup, syncSocketUrl, setSyncIgnoreWait, measureClockOffset } from './syncplay.js';
   import { suppressTheme } from './thememusic.js';
   import { setTrackMemoryUser } from './trackmemory.js';
@@ -75,7 +75,7 @@
       // Past the usual wait anything a key press has reached since counts, the sidebar too: nobody is pulled out of it so late
       if (heldByOther(active) || (tries >= maxTries && active && active !== document.body && active !== from)) {
         stop();
-        dlog('[focus]', why, '· stood down, already on', (active.textContent || '').trim().slice(0, 24));
+        dlog('[focus]', why, '· stood down, already on', logLabel(active));
         return;
       }
       const main = document.querySelector('[data-focus-group="main"]');
@@ -92,7 +92,7 @@
       // open last (§210), and focus belongs on that one, not on the first.
       const current = target?.closest('[data-hbar]')?.querySelector('[data-hbar-current]');
       if (current && isShown(current)) target = current;
-      if (target) { stop(); target.focus(); dlog('[focus]', why, '→', (target.textContent || '').trim().slice(0, 24)); }
+      if (target) { stop(); target.focus(); dlog('[focus]', why, '→', logLabel(target)); }
     };
     const step = () => {
       attempt();
@@ -165,7 +165,9 @@
       },
     });
   });
-  let initializing = $state(true);    // splash screen until auto-login/startup is done
+  let initializing = $state(true);    // until auto-login/startup has decided what comes first
+  let splash       = $state(true);    // the splash (index.html) covers everything, a moment longer than that: dropSplash()
+  let serverSlow   = $state(false);   // the start has been waiting for the server for a while: the splash says so
   let dashboardReloadKey = $state(0); // incrementing forces a fresh reload of the dashboard
   let resumeStale = $state(0);        // counted up by playback and marks: dashboard fetches Resume/NextUp fresh (cache stays otherwise)
   let currentLibrary     = $state(null);  // { Id, Name, CollectionType } — active library (to Library.svelte)
@@ -199,6 +201,24 @@
     viewState = 'dashboard';
     scanShared();              // from here: on the home screen already, no view changes and its effect stays still (§260)
   }
+
+  // The splash goes with the first focus: that is the moment the first screen has something to operate — a row's card, a
+  // profile, the PIN pad. Taken away as soon as the start had decided, it uncovered placeholders that were gone again a
+  // moment later. A server that takes longer than a second does get them. Nothing is waited for: focus lands when it did.
+  function dropSplash() {
+    if (!splash) return;
+    splash = false;
+    perfMark('boot shown');
+    const el = document.getElementById('splash');
+    if (!el) return;
+    el.style.pointerEvents = 'none';
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduceAnimations ? 0 : 200, easing: 'ease-out', fill: 'forwards' }).onfinish = () => el.remove();
+  }
+  $effect(() => {
+    if (initializing || !splash) return;
+    const t = setTimeout(dropSplash, 1000);
+    return () => clearTimeout(t);
+  });
 
   // ============================================================
   // SERVER MANAGEMENT
@@ -488,11 +508,8 @@
       // container, not on window) and the cause is outside this code, most likely webOS suspending
       // the app on its own inactivity timer. The duration is logged because the report says the
       // longer the screensaver ran, the more likely it is.
-      const a = document.activeElement;
       dlog('[screensaver] dismissed after', Math.round((Date.now() - screensaverShownAt) / 1000), 's',
-           '· view', viewState, '· playing', playerPlaying, '· focus',
-           !a || a === document.body ? '<BODY — nothing focused>' : a.closest('[data-secret]') ? 'PIN key'
-             : (a.getAttribute?.('aria-label') || a.textContent || a.tagName || '').trim().slice(0, 30));
+           '· view', viewState, '· playing', playerPlaying, '· focus', logLabel(document.activeElement));
       showScreensaver = false;
     }
     scheduleScreensaver();
@@ -1239,7 +1256,8 @@
     installEnterRepeatGuard();
     // D-pad navigation (group focus model) — active everywhere. The Player is its
     // own focus group; its slider handles Left/Right itself.
-    createFocusManager(() => !navReordering);
+    createFocusManager(() => !navReordering && !splash);
+    window.addEventListener('focusin', () => { if (!initializing) dropSplash(); });
     // Boot milestone: the shell is wired up (listeners, focus manager, connection guard). The
     // second milestone follows below when the splash actually goes away.
     perfMark('boot shell');
@@ -1322,11 +1340,13 @@
             // swallows packets — each attempt hanging until the connect timeout — is not waited out
             // several times over.
             const tValidate = performance.now();
+            const slow = setTimeout(() => { serverSlow = true; }, 3000);
             let valid = await validateToken(saved.token, server.url, 'refused');
             while (valid === null && performance.now() - tValidate < 6000) {
               await new Promise(r => setTimeout(r, 1500));
               valid = await validateToken(saved.token, server.url, 'refused');
             }
+            clearTimeout(slow);
             if (valid === null || valid === 'refused') {
               // Only a REJECTED token may cost the saved session. Kept, so the next start signs in by
               // itself again; until then the profile selection of this server.
@@ -1356,7 +1376,7 @@
                 if (!lockProfile('switched on')) { viewerUnknown = false; noteProfileEntered(selectedUser); }
                 fetchUsers(); // in the background for user switching
                 scheduleScreensaver();
-                dlog('[restore] auto-login successful:', selectedUser.Name);
+                dlog('[restore] auto-login successful');
                 return;
               }
             }
@@ -1375,8 +1395,8 @@
       dlog('[restore] no auto-login → server selection');
       appPhase = 'servers';
     } finally {
-      initializing = false;   // hide the splash screen (whichever path)
-      perfMark('boot usable', `phase=${appPhase}`);   // splash gone → first screen is interactive
+      initializing = false;   // whichever path: the first screen starts building behind the splash
+      perfMark('boot usable', `phase=${appPhase}`);
     }
   });
 
@@ -1599,7 +1619,7 @@
       if (!sharedProfile.markWatched || !members.length) return;
       const ok = await Promise.all(members.map(m => setPlayed(it, m.id, true, memberToken(m))));
       partnersPlayedCache = {};   // the members' watched lists changed
-      dlog('[Shared] finished', it.Name, '→ marked for', members.filter((m, i) => ok[i]).map(m => m.name).join(', ') || 'nobody');
+      dlog('[Shared] finished', it.Name, '→ marked for', ok.filter(Boolean).length, 'of', ok.length, 'members');
       // A member whose sign-in has expired is named, as by the library filter — film after film went unmarked in silence (§260)
       for (const m of members.filter((m, i) => !ok[i]))
         if ((await validateToken(memberToken(m))) === false && activeUserId === user) warnSharedMember(m);
@@ -1645,8 +1665,9 @@
   // worse than saying nothing. Reuses the admin-message overlay and two existing strings, so this
   // costs no new translations.
   let _sharedWarned = new Set();
+  const memberNo = (m) => `member ${sharedProfile.members.findIndex(x => x?.id === m.id) + 1}`;   // for the log: no names (§277)
   function warnSharedMember(m) {
-    console.warn('[Shared] no valid token for', m.name, '– please re-add profile.');
+    console.warn('[Shared] no valid token for', memberNo(m), '– please re-add profile.');
     if (_sharedWarned.has(m.id)) return;
     _sharedWarned.add(m.id);
     showRemoteMessage(i18n.t.sharedWatching, `${m.name}: ${i18n.t.sharedNeedsLogin}`, 9000);
@@ -1703,22 +1724,22 @@
           { headers: authHeaders(token) }
         );
         if (!res.ok) {
-          console.warn('[Shared] query failed for', m.name, '· HTTP', res.status);
+          console.warn('[Shared] query failed for', memberNo(m), '· HTTP', res.status);
           // A 401 is ALSO what a member gets for a library their account may not open — with a token
           // that is perfectly fine, and "sign in again" then asked for something that cannot help.
           // Only a token the server rejects outright needs signing in; otherwise that member simply
           // has nothing in this library to hide.
           if (res.status === 401 || res.status === 403) {
             if (await memberTokenDied(token)) warnSharedMember(m);
-            else dlog('[Shared]', m.name, 'has no access to this library — nothing to hide for them');
+            else dlog('[Shared]', memberNo(m), 'has no access to this library — nothing to hide for them');
           } else missed = true;
           return;
         }
         const list = (await res.json()).Items || [];
         for (const i of list) ids.add(i.Id);
         // How many and how long — what settles on the TV whether the filter costs anything.
-        dlog('[Shared]', m.name, '→', list.length, 'titles watched ·', Date.now() - t0, 'ms');
-      } catch (e) { missed = true; console.warn('[Shared] error for', m.name, e); }
+        dlog('[Shared]', memberNo(m), '→', list.length, 'titles watched ·', Date.now() - t0, 'ms');
+      } catch (e) { missed = true; console.warn('[Shared] error for', memberNo(m), e); }
     }));
     dlog('[Shared] library filter scanned in', Date.now() - tAll, 'ms (members in parallel)');
     // Cache stays valid for ITS library. A member missing: this visit filters by the other one, the next asks again (§260)
@@ -1753,7 +1774,7 @@
     // The whole address at every call, not pieced together in here: the api-audit reads only literal
     // addresses, and a parameter Jellyfin 13 drops must show up there (§197).
     const ask = async (m, what, url) => {   // m null = this profile
-      const t0 = Date.now(), who = m?.name ?? selectedUser?.Name, token = m ? memberToken(m) : undefined;
+      const t0 = Date.now(), who = m ? memberNo(m) : 'this profile', token = m ? memberToken(m) : undefined;
       try {
         const res = await fetch(url, { headers: authHeaders(token) });
         if (!res.ok) {
@@ -2174,7 +2195,7 @@
 
   function handleGlobalBack(e) {
     if (!isBackKey(e)) return;   // Escape / Backspace (except in inputs) / remote 461
-    if (initializing) return;    // splash: nothing on screen to go back from yet
+    if (splash) return;          // nothing on screen to go back from yet
     // Confirmation dialog open → Back cancels it (instead of closing) — in every phase that asks
     if (showExitConfirm) { closeExitConfirm(); e.preventDefault(); return; }
     // The connection dialog is no step of its own: a dialog it lies over gets the key as it did before (§260)
@@ -2225,7 +2246,7 @@
   async function handlePlayKey(e) {
     const media = mediaKey(e);
     if (media !== 'play' && media !== 'playpause') return;
-    if (initializing || appPhase !== 'app' || viewState === 'player' || pinAsk || contextItem || showSyncPlay || showExitConfirm) return;
+    if (splash || appPhase !== 'app' || viewState === 'player' || pinAsk || contextItem || showSyncPlay || showExitConfirm) return;
     if (document.querySelector('[data-focus-trap]:not([data-away] *)')) return;   // a kept page's dialog is not on screen (§260)
     e.preventDefault();
     const card = document.activeElement?.closest?.('[data-focus-group="main"] [data-item-id]');
@@ -2660,8 +2681,7 @@
       if (active && active !== document.body && isShown(active) && !inLostDialog(active)) {
         // Stood down — something else restored focus first. Logged with the reason, because that is
         // how we tell a needed call from a redundant one: every view but the dashboard owns this.
-        dlog('[focus] card restore', why, '· stood down, already on',
-             (active.textContent || active.tagName || '').trim().slice(0, 24));
+        dlog('[focus] card restore', why, '· stood down, already on', logLabel(active));
         return;
       }
       if (el && document.contains(el) && isShown(el) && typeof el.focus === 'function') {
@@ -3008,22 +3028,19 @@
 <style>
   /* ── UI/VTT fonts (Settings → Appearance / → Subtitles) ───────────────────────
      Arimo and Noto Sans for the interface, plus Tinos (serif) for text subtitles; files in
-     src/fonts/ (Latin woff2, 4 styles each), bundled by Vite. ASS subtitles do not use them:
-     libass takes the fonts inside the file, else its own Liberation Sans (CODE-HEALTH §57).
+     src/fonts/ (Latin woff2, regular and bold), bundled by Vite, without hinting and glyph names (a new file goes
+     through .claude/size/strip.py, CODE-HEALTH §266). No italics: nothing in the app is set in them, and text subtitles
+     lose their <i> tags; should that change, the browser slants the upright font by itself. Tinos comes bold only —
+     .subtitle-box and the font's button in Settings are its only uses (CODE-HEALTH §267), and 12 % larger (size-adjust):
+     its small letters are 13 % lower than the other two's at the same size (§268). ASS subtitles use none of these:
+     libass takes the fonts inside the file, else Liberation Sans (CODE-HEALTH §57, §268: Player.svelte, startLibass).
      They used to be registered a second time under Windows names (Arial, Times New Roman, …)
      for assjs, which read browser fonts — gone with assjs, and Cousine (Courier New) with them. */
   @font-face { font-family: 'Arimo'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/arimo-regular.woff2') format('woff2'); }
   @font-face { font-family: 'Arimo'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/arimo-bold.woff2') format('woff2'); }
-  @font-face { font-family: 'Arimo'; font-style: italic; font-weight: 400; font-display: swap; src: url('./fonts/arimo-italic.woff2') format('woff2'); }
-  @font-face { font-family: 'Arimo'; font-style: italic; font-weight: 700; font-display: swap; src: url('./fonts/arimo-bolditalic.woff2') format('woff2'); }
   @font-face { font-family: 'Noto Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/notosans-regular.woff2') format('woff2'); }
   @font-face { font-family: 'Noto Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/notosans-bold.woff2') format('woff2'); }
-  @font-face { font-family: 'Noto Sans'; font-style: italic; font-weight: 400; font-display: swap; src: url('./fonts/notosans-italic.woff2') format('woff2'); }
-  @font-face { font-family: 'Noto Sans'; font-style: italic; font-weight: 700; font-display: swap; src: url('./fonts/notosans-bolditalic.woff2') format('woff2'); }
-  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/tinos-regular.woff2') format('woff2'); }
-  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/tinos-bold.woff2') format('woff2'); }
-  @font-face { font-family: 'Tinos'; font-style: italic; font-weight: 400; font-display: swap; src: url('./fonts/tinos-italic.woff2') format('woff2'); }
-  @font-face { font-family: 'Tinos'; font-style: italic; font-weight: 700; font-display: swap; src: url('./fonts/tinos-bolditalic.woff2') format('woff2'); }
+  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 700; size-adjust: 112%; font-display: swap; src: url('./fonts/tinos-bold.woff2') format('woff2'); }
   /* Cyrillic (Russian, Ukrainian — UI and VTT subtitles): Google's own "cyrillic" subsets, same versions
      as the Latin files (Arimo 1.341, Noto Sans 2.015, Tinos 1.340). unicode-range = Google's for that
      subset, so the browser fetches a file only when such a letter is on screen — nothing for anyone else.
@@ -3034,16 +3051,9 @@
      Tinos is static. Punctuation (’ « » — „) comes from the Latin files (CODE-HEALTH §81). */
   @font-face { font-family: 'Arimo'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/arimo-cyrillic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
   @font-face { font-family: 'Arimo'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/arimo-cyrillic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: 'Arimo'; font-style: italic; font-weight: 400; font-display: swap; src: url('./fonts/arimo-cyrillic-italic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: 'Arimo'; font-style: italic; font-weight: 700; font-display: swap; src: url('./fonts/arimo-cyrillic-italic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
   @font-face { font-family: 'Noto Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/notosans-cyrillic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
   @font-face { font-family: 'Noto Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/notosans-cyrillic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: 'Noto Sans'; font-style: italic; font-weight: 400; font-display: swap; src: url('./fonts/notosans-cyrillic-italic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: 'Noto Sans'; font-style: italic; font-weight: 700; font-display: swap; src: url('./fonts/notosans-cyrillic-italic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/tinos-cyrillic-regular.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 700; font-display: swap; src: url('./fonts/tinos-cyrillic-bold.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: 'Tinos'; font-style: italic; font-weight: 400; font-display: swap; src: url('./fonts/tinos-cyrillic-italic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: 'Tinos'; font-style: italic; font-weight: 700; font-display: swap; src: url('./fonts/tinos-cyrillic-bolditalic.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: 'Tinos'; font-style: normal; font-weight: 700; size-adjust: 112%; font-display: swap; src: url('./fonts/tinos-cyrillic-bold.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 
   /* TV scaling (10-foot UI): raises the rem-based base size so text and
      spacing look larger from couch distance. Standard browsers are 16px; 20px = +25%.
@@ -3092,13 +3102,6 @@
     --color-blue-600:var(--color-gray-500); --color-blue-900:var(--color-gray-700);
   }
 
-  /* Splash screen: logo pulses gently, overlay fades out */
-  .splash-logo { animation: splashPulse 1.6s ease-in-out infinite; }
-  @keyframes splashPulse {
-    0%, 100% { transform: scale(1);    opacity: 0.9; }
-    50%      { transform: scale(1.07); opacity: 1; }
-  }
-
   /* Reduce animations — controlled via data-reduce-motion on body */
   :global([data-reduce-motion="1"] *) {
     transition-duration: 0ms !important;
@@ -3113,27 +3116,9 @@
 
 <main class="h-screen w-full bg-gray-900 text-white overflow-hidden relative">
 
-  <!-- ============================================================
-       SPLASH SCREEN — until auto-login/startup is done
-  ============================================================ -->
-  {#if initializing}
-    <div class="fixed inset-0 z-[600] bg-gray-900 flex flex-col items-center justify-center" out:fade={{ duration: 400 }}>
-      <div class="splash-logo">
-        <svg viewBox="0 0 512 512" class="w-28 h-28 drop-shadow-2xl">
-          <defs>
-            <linearGradient id="splashG" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#3B82F6"/>
-              <stop offset="1" stop-color="#1D4ED8"/>
-            </linearGradient>
-          </defs>
-          <rect x="0" y="0" width="512" height="512" rx="118" ry="118" fill="url(#splashG)"/>
-          <circle cx="256" cy="256" r="118" fill="none" stroke="#ffffff" stroke-width="64"/>
-        </svg>
-      </div>
-      <!-- Capitals written out: CSS `uppercase` follows <html lang>, and Turkish makes the i an İ (OCENFİN). -->
-      <p class="mt-6 text-2xl font-bold tracking-widest text-gray-300">OCENFIN</p>
-      <div class="mt-8 w-10 h-10 border-4 border-gray-700 border-t-blue-500 rounded-full animate-spin"></div>
-    </div>
+  <!-- The splash itself stands in index.html; this is the one word the app adds to it. -->
+  {#if splash && serverSlow}
+    <p class="fixed inset-x-0 top-[66vh] z-[601] text-center text-2xl text-gray-400" transition:uiFade={{ duration: 200 }}>{i18n.t.connectingServer}</p>
   {/if}
 
   <!-- ============================================================
@@ -3145,7 +3130,7 @@
   ============================================================ -->
   {#if !initializing && (appPhase === 'servers' || appPhase === 'users')}
     {#await lazyLogin()}
-      <div class="h-full flex items-center justify-center"><div class="w-14 h-14 border-4 border-white/25 border-t-white rounded-full animate-spin"></div></div>
+      <div class="h-full flex items-center justify-center"><Ring late /></div>
     {:then Login}
       <Login
         bind:this={loginRef}
@@ -3160,7 +3145,7 @@
           const kept = loadCurrentSession();
           return savedTokens[sid]?.[uid] ?? (kept.serverId === sid && kept.userId === uid ? kept.token : undefined);
         }}
-        onValidateToken={(t) => validateToken(t)}
+        onValidateToken={(t) => validateToken(t, undefined, 'refused')}
         onServerConnected={(s) => { selectedServer = s; users = []; }}
         onFetchUsers={fetchUsers}
         onSaveServer={(s) => { savedServers = [...savedServers, s]; persistSavedServers(); }}
@@ -3277,7 +3262,7 @@
         {#if viewState === 'settings'}
           <ViewBoundary name="settings" onBack={() => backToDashboard('settings')} onRetried={refocusView}>
           {#await lazySettings()}
-            <div class="h-full flex items-center justify-center"><div class="w-14 h-14 border-4 border-white/25 border-t-white rounded-full animate-spin"></div></div>
+            <div class="h-full flex items-center justify-center"><Ring late /></div>
           {:then Settings}
           <Settings
             {selectedUser} {selectedServer} {savedTokens} {settingsUnlocked}

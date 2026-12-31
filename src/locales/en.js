@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Select a server or add a new one.",
+    firstServerPrompt: "Connect OcenFin to your Jellyfin server.",
     savedServers: "Saved Servers",
     addServer: "Add New Server",
     discoverServers: "Search Automatically",
     discovering: "Searching local network…",
     serverFound: "Found:",
+    discoverNone: "No server found. Is it running, and is the TV on the same network? You can also enter its address.",
+    discoverKnown: "All servers found are already in the list.",
     serverManualEntry: "or enter manually",
     serverAddressPlaceholder: "e.g. 192.168.1.100:8096",
     insecureHttpHint: "Unencrypted connection. Prefer HTTPS if your server offers it — otherwise your password and token travel the network in the clear.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Who's watching?",
+    serverTooOld: "This server runs Jellyfin {version}. OcenFin is made for 12.2 and newer, so some things may not work.",
     passwordPrompt: "Enter password for",
+    passwordNoneHint: "Leave empty if there is none",
     loginText: "Sign In",
     errLogin: "Invalid password or login failed.",
+    errAccountRefused: "The server is not letting this profile in at the moment. It may be disabled, or outside its allowed hours.",
     manualLogin: "Manual Sign In",
     username: "Username",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Could not be determined",
     miTagTranscode: "converted",
     miTagBurned: "burned in",
+    connectingServer: "Connecting to the server…",
     connectionLostMsg: "Server not reachable",
     connectionRetrying: "OcenFin tries again by itself every few seconds.",
     retry: "Retry",
@@ -195,6 +202,8 @@ export default {
     audio: "Audio",
     subtitles: "Subtitles",
     subtitleOff: "No Subtitles",
+    subtitleWaiting: "The server is still preparing the subtitles…",
+    subtitleFailed: "The subtitles could not be loaded.",
     subtitleSearch: "Search subtitles…",
     subtitleSearchTitle: "Find subtitles",
     subtitleSearchNone: "Nothing found. The server needs a subtitle provider for this, such as the OpenSubtitles plugin.",

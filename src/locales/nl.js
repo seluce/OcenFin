@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Kies een server of voeg een nieuwe toe.",
+    firstServerPrompt: "Verbind OcenFin met je Jellyfin-server.",
     savedServers: "Opgeslagen servers",
     addServer: "Nieuwe server toevoegen",
     discoverServers: "Automatisch zoeken",
     discovering: "Lokaal netwerk doorzoeken…",
     serverFound: "Gevonden:",
+    discoverNone: "Geen server gevonden. Staat hij aan en zit de tv op hetzelfde netwerk? Je kunt ook het adres invoeren.",
+    discoverKnown: "Alle gevonden servers staan al in de lijst.",
     serverManualEntry: "of handmatig invoeren",
     serverAddressPlaceholder: "bijv. 192.168.1.100:8096",
     insecureHttpHint: "Onversleutelde verbinding. Gebruik bij voorkeur HTTPS als je server dat aanbiedt — anders gaan je wachtwoord en token onversleuteld over het netwerk.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Wie kijkt er?",
+    serverTooOld: "Op deze server draait Jellyfin {version}. OcenFin is gemaakt voor 12.2 en nieuwer, dus sommige dingen werken misschien niet.",
     passwordPrompt: "Voer het wachtwoord in voor",
+    passwordNoneHint: "Leeg laten als er geen is",
     loginText: "Inloggen",
     errLogin: "Ongeldig wachtwoord of inloggen mislukt.",
+    errAccountRefused: "De server laat dit profiel op dit moment niet toe. Misschien is het uitgeschakeld of buiten de toegestane tijden.",
     manualLogin: "Handmatig inloggen",
     username: "Gebruikersnaam",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Kon niet worden bepaald",
     miTagTranscode: "omgezet",
     miTagBurned: "ingebrand",
+    connectingServer: "Verbinding maken met de server…",
     connectionLostMsg: "Server niet bereikbaar",
     connectionRetrying: "OcenFin probeert het om de paar seconden zelf opnieuw.",
     retry: "Opnieuw",
@@ -195,6 +202,8 @@ export default {
     audio: "Audio",
     subtitles: "Ondertitels",
     subtitleOff: "Geen ondertitels",
+    subtitleWaiting: "De server bereidt de ondertitels nog voor…",
+    subtitleFailed: "De ondertitels konden niet worden geladen.",
     subtitleSearch: "Ondertitels zoeken…",
     subtitleSearchTitle: "Ondertitels zoeken",
     subtitleSearchNone: "Niets gevonden. De server heeft hiervoor een ondertitelbron nodig, zoals de OpenSubtitles-plugin.",

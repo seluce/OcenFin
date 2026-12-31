@@ -17,10 +17,12 @@
   import QuickConnectPanel from './QuickConnectPanel.svelte';
   import { i18n } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
-  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor, userImageUrl, makeFocusReturn, uiFade, DIALOG } from '../utils.js';
+  import { searchNetwork, resolveServer, cleanAddress, isHomeAddress } from '../serversearch.js';
+  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor, userImageUrl, makeFocusReturn, DIALOG } from '../utils.js';
   import AppMark from './AppMark.svelte';
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
+  import Ring from './Ring.svelte';
 
   let {
     phase = $bindable('servers'), // 'servers' | 'users' — App controls the entry point (startup/profile switch/logout)
@@ -30,7 +32,7 @@
     clientAuthHeader = '',        // auth header without a user reference (Quick Connect Initiate)
     authHeaderFor,                // (name) => auth header with a user-specific DeviceId
     getStoredToken,               // (serverId, userId) => token | undefined (quick switch)
-    onValidateToken,              // (token) => Promise<UserDto | true | false | null> — truthy: valid, null: no verdict (unreachable)
+    onValidateToken,              // (token) => Promise<UserDto | true | false | null> — truthy: valid, 'refused': the profile is not let in just now, null: no verdict (unreachable)
     onServerConnected,            // (server) => void — App sets selectedServer and drops the list of the one before
     onFetchUsers,                 // () => Promise<bool> — fills users (App state); false: no list came
     onSaveServer,                 // (server) => void — append + persist
@@ -46,12 +48,16 @@
   // ── Flow state: lives only here and ends with the unmount ──
   let serverConnectError = $state('');
   let isConnecting       = $state(false);
-  let showAddServer      = $state(false); // "Add new server" panel
+  let showAddServer      = $state(untrack(() => !savedServers.length)); // "Add new server" panel
   let isDiscovering      = $state(false);
-  let discoveredServers  = $state([]);
+  let found              = $state([]);    // what the search met: { url, name, saved } — saved: it was in the list by then
+  let searched           = $state(false); // it has been through the whole network
+  // One that is in the list is left out; taken out of it while the search runs, it is a server to add like any other
+  let discoveredServers  = $derived(found.filter(d => !d.saved || !savedServers.some(s => s.url === d.url)));
   let newServerUrl       = $state('');
   let pendingServer      = $state(null);  // entry currently connecting (spinner / retry / error back)
   let connectingUrl      = $state('');    // …and the address it was typed or found under: the found row's spinner
+  let oldVersion         = $state('');    // the chosen server's version when it is older than OcenFin is made for
   let pendingUser        = $state(null);  // profile the password is being requested for
   let showPasswordForm   = $state(false);
   let showManualLogin    = $state(false);
@@ -118,7 +124,10 @@
   // $state because all three sit inside conditional blocks: the binding is written twice, the
   // element on mount and null on destroy, and the compiler requires a rune for that (§23).
   let serverListEl = $state();   // the saved-server rows, for the refocus after removing one
-  let addServerBtn = $state();   // where focus lands once the last saved server is gone
+  let addServerBtn = $state();   // opens and closes the panel — only where there is a list beside it
+  let searchBtn    = $state();   // where focus lands on a fresh install, and once the last saved server is gone
+  let foundEl      = $state();   // the servers found
+  let addressEl    = $state();   // the address field
   let usersGridEl  = $state();   // the profile tiles, for the return from the password form
   let usersRetryBtn = $state();  // "Try again" where the profiles should be: nothing else there takes focus
   let qcBtn         = $state();  // "Quick Connect", for the way back from its code
@@ -146,7 +155,7 @@
     onRemoveServer?.(id);
     tick().then(() => {
       const rows = serverListEl?.querySelectorAll('[data-remove-server]') || [];
-      (rows[Math.min(gap, rows.length - 1)] || addServerBtn)?.focus();
+      (rows[Math.min(gap, rows.length - 1)] || addServerBtn || searchBtn)?.focus();
     });
   }
 
@@ -197,7 +206,7 @@
         return true;
       }
       if (serverConnectError) { backToServerList(); return true; }
-      if (showAddServer) { showAddServer = false; tick().then(() => addServerBtn?.focus()); return true; }
+      if (showAddServer && savedServers.length) { showAddServer = false; tick().then(() => addServerBtn?.focus()); return true; }
       return false;
     }
     // qcSession as well as qcCode: while Initiate is still in flight there is no code on screen yet,
@@ -211,13 +220,14 @@
     return false;
   }
 
-  // The connect error's "back to the servers" took its own button away and left focus nowhere —
-  // there is no sidebar in this phase to catch it. Land on the server that failed.
+  // The connect error's "back" took its own button away and left focus nowhere — there is no sidebar in this phase to
+  // catch it. Land on what failed: the saved server, the one found, or the address typed, to put it right (§274).
   function backToServerList() {
-    const id = pendingServer?.id;
+    const id = pendingServer?.id, url = connectingUrl;
     serverConnectError = '';
     pendingServer = null;
-    tick().then(() => (serverListEl?.querySelector(`[data-server-id="${id}"]`) || addServerBtn)?.focus());
+    tick().then(() => (serverListEl?.querySelector(`[data-server-id="${id}"]`)
+      || [...(foundEl?.querySelectorAll('button') || [])].find(b => b.dataset.url === url) || addressEl || addServerBtn)?.focus());
   }
 
   // The list is asked again behind the picker (App, §260): a profile new at its front takes no focus from what is stood on.
@@ -237,66 +247,28 @@
   // SERVER DISCOVERY
   // ============================================================
 
-  async function getLocalIpViaWebRTC() {
-    return new Promise((resolve) => {
-      try {
-        const pc = new RTCPeerConnection({ iceServers: [] });
-        pc.createDataChannel('');
-        pc.createOffer().then(o => pc.setLocalDescription(o));
-        pc.onicecandidate = (e) => {
-          if (!e?.candidate) { pc.close(); resolve(null); return; }
-          const m = /([0-9]{1,3}(\.[0-9]{1,3}){3})/.exec(e.candidate.candidate);
-          if (m && !m[1].startsWith('127.')) { pc.close(); resolve(m[1]); }
-        };
-      } catch { resolve(null); }
-      setTimeout(() => resolve(null), 3000);
-    });
-  }
-
-  async function tryJellyfinServer(url) {
-    const ctrl  = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 1500);
-    try {
-      const res = await fetch(`${url}/System/Info/Public`, { signal: ctrl.signal });
-      if (res.ok) {
-        const data = await res.json();
-        return { url, name: data.ServerName || 'Jellyfin Server' };
-      }
-    } catch { } finally { clearTimeout(timer); }
-    return null;
-  }
-
+  let alive = true;
+  onDestroy(() => { alive = false; });
   async function discoverJellyfinServers() {
     if (isDiscovering) return;   // the panel closed and opened again: the search still running fills it (§260)
-    isDiscovering     = true;
-    discoveredServers = [];
-
-    const candidates = new Set([
-      'http://jellyfin.local:8096',
-      'https://jellyfin.local:8920',
-      'http://localhost:8096',
-    ]);
-
-    const localIp = await getLocalIpViaWebRTC();
-    if (localIp) {
-      const subnet = localIp.split('.').slice(0, 3).join('.');
-      for (const h of [1, 2, 3, 10, 50, 100, 101, 150, 200, 201, 250]) {
-        if (!localIp.endsWith(`.${h}`)) candidates.add(`http://${subnet}.${h}:8096`);
-      }
-    } else {
-      for (const s of ['192.168.0','192.168.1','192.168.2','10.0.0','10.0.1']) {
-        for (const h of [1, 2, 100, 101]) candidates.add(`http://${s}.${h}:8096`);
-      }
-    }
-
-    const results = await Promise.allSettled([...candidates].map(tryJellyfinServer));
-    discoveredServers = results
-      .filter(r => r.status === 'fulfilled' && r.value)
-      .map(r => r.value)
-      .filter(d => !savedServers.find(s => s.url === d.url)); // filter out already saved ones
-
+    isDiscovering = true;
+    found         = [];
+    searched      = false;
+    // Over as soon as a server is entered: the rest of the network has nothing to do with loading its profiles
+    searched = await searchNetwork((d) => {
+      found = [...found, { ...d, saved: savedServers.some(s => s.url === d.url) }];
+      // On a fresh install focus still stands where the page put it: on to the first server, so one OK connects (§274).
+      // With a list there the search was opened by hand, and OK pressed again would hit what has just come under it.
+      if (discoveredServers.length === 1 && !savedServers.length)
+        tick().then(() => { if (document.activeElement === searchBtn) foundEl?.querySelector('button')?.focus(); });
+    }, () => alive && phase === 'servers');
     isDiscovering = false;
   }
+
+  // Nothing saved — a fresh install, or the last server removed: the way to one stands open and searches by itself (§274)
+  $effect(() => {
+    if (phase === 'servers' && !savedServers.length) untrack(() => { showAddServer = true; discoverJellyfinServers(); });
+  });
 
   // ============================================================
   // CONNECT / ADD SERVER
@@ -327,6 +299,7 @@
         session.connectionLost = false;
         const data = await res.json();
         if (run !== attempt) return;
+        oldVersion = parseInt(data.Version) < 12 ? data.Version : '';
         // Update the server name if it changed
         if (data.ServerName && data.ServerName !== srv.name) {
           onRenameServer?.(srv.id, data.ServerName);
@@ -348,82 +321,10 @@
     }
   }
 
-  // Probe /System/Info/Public with a short timeout; returns Jellyfin's answer, read — null for anything else. Another
-  // service on 443 (a router's page, a NAS) may answer 200 with a page of its own (§260).
-  async function probeServer(url, ms = 4000) {
-    const ctrl  = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), ms);
-    try {
-      const r = await fetch(`${url}/System/Info/Public`, { signal: ctrl.signal });
-      const info = r.ok ? await r.json() : null;
-      return info?.Id ? info : null;
-    } catch { return null; } finally { clearTimeout(timer); }
-  }
-
-  // An http:// URL that was DISCOVERED (or typed with the scheme by habit) may well have an https
-  // counterpart. Ask the server once, at the moment one is actually chosen — the LAN scan itself
-  // stays fast and http-only, and this costs a single round trip for the one server being kept.
-  // Two candidates, probed in parallel so the wait is one timeout and not two: the same port
-  // (Jellyfin behind a proxy that serves both; typed without one, 443) and 8920 (Jellyfin's own https
-  // port). The same port wins if both answer, since that is what was actually found. Returns the original
-  // URL unchanged when nothing answers — an http server stays http, it simply gets the badge.
-  async function upgradeToHttps(url) {
-    const m = url.match(/^http:\/\/([^/]+)$/i);
-    if (!m) return url;
-    const host = m[1].replace(/:\d+$/, '');
-    const port = m[1].match(/:(\d+)$/)?.[1];
-    const candidates = [port ? `https://${host}:${port}` : `https://${host}`];
-    if (port !== '8920') candidates.push(`https://${host}:8920`);
-    const hits = await Promise.all(candidates.map(c => probeServer(c, 2500).then(r => r ? c : null)));
-    return hits.find(Boolean) || url;
-  }
-
-  // Turn what the user typed into a concrete server URL. A bare host (no scheme) is tried over
-  // HTTPS FIRST and only falls back to HTTP if that does not answer — so the encrypted default no
-  // longer depends on the user knowing to type "https://". An explicit scheme is always honoured:
-  // someone who deliberately typed http:// (a server with no cert) is not overridden.
-  // What to try for an input without a scheme, in order of preference. Jellyfin almost never sits
-  // on 443/80, so appending a scheme alone would probe the two ports it is least likely to answer
-  // on. Whatever the user DID supply always wins: an explicit port is used verbatim.
-  //   host:port  → exactly that, https first
-  //   1.2.3.4    → 8920 (Jellyfin https) then 8096 (Jellyfin http); an IP rarely has a proxy
-  //   my.domain  → 443 first (a reverse proxy on a real domain is the common case), then 8920,
-  //                then the plain ports — a domain is the one case where 443/80 are plausible
-  //   …/path     → a base path stays behind the port (§260); an IP with one is tried like a domain
-  function schemeCandidates(input) {
-    const [, host, path] = input.match(/^([^/]*)(.*)$/);
-    if (/:\d+$/.test(host))                                 return { https: [`https://${input}`], http: [`http://${input}`] };
-    if (!path && /^\d{1,3}(\.\d{1,3}){3}$/.test(host))     return { https: [`https://${host}:8920`], http: [`http://${host}:8096`] };
-    return { https: [`https://${input}`, `https://${host}:8920${path}`],
-             http:  [`http://${host}:8096${path}`, `http://${input}`] };
-  }
-
-  // First reachable candidate from a list, probed in PARALLEL so the wait is one timeout rather
-  // than one per candidate; list order decides which wins when several answer.
-  async function firstReachable(urls) {
-    const hits = await Promise.all(urls.map(u => probeServer(u, 3000).then(info => info ? { url: u, info } : null)));
-    return hits.find(Boolean) || null;
-  }
-
-  async function resolveServer(cleanUrl) {
-    if (/^https?:\/\//i.test(cleanUrl)) {
-      // Explicit http:// — from the discovery list or typed out of habit. Offer the encrypted
-      // counterpart before committing; if there is none, keep exactly what was asked for.
-      const target = cleanUrl.startsWith('http://') ? await upgradeToHttps(cleanUrl) : cleanUrl;
-      const info = await probeServer(target);
-      if (info) return { url: target, info };
-      if (target === cleanUrl) return null;
-      const orig = await probeServer(cleanUrl);          // upgrade probe raced us — fall back
-      return orig ? { url: cleanUrl, info: orig } : null;
-    }
-    const { https, http } = schemeCandidates(cleanUrl);
-    return (await firstReachable(https)) || (await firstReachable(http));
-  }
-
   let lastTried = '';   // the address typed or found last: "Try Again" asks it again when no saved server is pending
   async function addAndConnectServer(url) {
-    if (!url.trim()) return;
-    const cleanUrl = url.trim().replace(/\/$/, '');
+    const cleanUrl = cleanAddress(url);
+    if (!cleanUrl) return;
     if (isConnecting && connectingUrl === cleanUrl) return;
 
     // Fast path: the exact input, or it with a scheme, is already a saved server.
@@ -486,7 +387,11 @@
       const valid = await onValidateToken?.(storedToken);
       if (run !== attempt) return;
       signingIn = false;
-      if (valid) {
+      if (valid === 'refused') {
+        // The profile itself is not let in just now (disabled, outside its hours): the right password would not open it either
+        loginError = i18n.t.errAccountRefused;
+        return;
+      } else if (valid) {
         // The profile as the server knows it NOW — the tile may be days old, and the parental PIN goes by its age limit (§260)
         onDone?.(valid.Id === user.Id ? valid : user, storedToken, 'token');
         return;
@@ -498,7 +403,7 @@
       } else {
         // Token rejected: do NOT delete the entry — it represents the user's wish to save.
         // After a successful password sign-in, App refreshes it via onTokenRefreshed.
-        dlog('[auth] stored token rejected for', user.Name, '— save preference kept, refreshed after password login');
+        dlog('[auth] stored token rejected — save preference kept, refreshed after password login');
       }
     }
 
@@ -536,7 +441,8 @@
         // Whether a password was TYPED: only that one counts as proof for the parental PIN (App's enterProfile).
         onDone?.(data.User, data.AccessToken, pw ? 'password' : 'empty');
       } else if (run === attempt) {
-        loginError = i18n.t.errLogin;
+        // 401 is the password; 403 comes after it was right — "wrong password" had people try on until the account was locked (§286)
+        loginError = i18n.t[res.status === 403 ? 'errAccountRefused' : res.status === 401 ? 'errLogin' : 'errInvalid'];
       }
     } catch { if (run === attempt) loginError = i18n.t.errOffline; }
     finally { if (run === attempt) signingIn = false; }
@@ -596,11 +502,19 @@
   // The sign-in pages' two shapes besides the main button (§218): a field as the search's (grey, white edge on focus),
   // a quiet button (no ground until focused, then grey with the white ring — the settings' categories, the open sidebar).
   // Padding, size and colour stay out of the shared part, so a caller adds its own without two of one kind meeting.
-  const FIELD = 'w-full bg-gray-800 text-white rounded-xl border-2 border-transparent focus:border-white focus:outline-none placeholder-gray-500';
+  const FIELD = 'w-full bg-gray-800 text-white rounded-xl border-2 border-transparent focus:border-white focus:outline-none placeholder-gray-400';
   const QUIET = 'flex items-center justify-center gap-3 px-6 rounded-xl text-lg font-bold hover:bg-gray-800 focus:bg-gray-800 '
     + 'focus:outline-none focus:ring-4 focus:ring-white';
   const QUIET_BTN = `${QUIET} py-3.5 text-gray-400 hover:text-white focus:text-white`;
 </script>
+
+<!-- Above the password: over the internet without https anybody on the way reads it along (§277). The list's HTTP badge
+     says so only to a mouse. In the home network, where http is common, the badge is enough. -->
+{#snippet plainNote()}
+  {#if /^http:/i.test(server?.url) && !isHomeAddress(server.url)}
+    <p class="-mt-2 mb-6 text-lg text-balance text-yellow-300">{i18n.t.insecureHttpHint}</p>
+  {/if}
+{/snippet}
 
 <!-- A profile's picture, round, or its initial on its own colour -->
 {#snippet avatar(user, cls, letter)}
@@ -631,7 +545,7 @@
       <div class="text-center mb-2 flex flex-col items-center">
         <AppMark class="w-20 h-20 mb-4 drop-shadow-xl" />
         <h1 class="text-4xl font-bold text-white mb-2">{i18n.t.title}</h1>
-        <p class="text-gray-400 text-lg">{i18n.t.serverSelectPrompt}</p>
+        <p class="text-gray-400 text-lg">{savedServers.length ? i18n.t.serverSelectPrompt : i18n.t.firstServerPrompt}</p>
       </div>
 
       <!-- Saved servers + error message: own focus group -->
@@ -645,17 +559,17 @@
             <div class="flex items-center gap-3">
               <button
                 onclick={() => connectToServer(server)}
-                data-server-id={server.id}
+                data-server-id={server.id} data-secret
                 {@attach focusOnMount(i === 0)}
                 class="flex-1 min-w-0 flex items-center justify-between p-5 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
                        rounded-xl text-left focus:outline-none focus:ring-4 focus:ring-white"
               >
                 <div class="overflow-hidden">
                   <span class="text-xl font-bold text-white block truncate">{server.name}</span>
-                  <span class="text-sm text-gray-400 block mt-0.5 truncate">{server.url}{#if server.url.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="ml-2 inline-block px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-[0.65rem] font-bold align-middle">HTTP</span>{/if}</span>
+                  <span class="text-sm text-gray-300 block mt-0.5 truncate">{server.url}{#if server.url.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="ml-2 inline-block px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-xs leading-none font-bold align-middle">HTTP</span>{/if}</span>
                 </div>
                 {#if isConnecting && pendingServer?.id === server.id}
-                  <div class="w-6 h-6 border-2 border-blue-400 border-t-transparent rounded-full animate-spin shrink-0 ml-4"></div>
+                  <Ring class="w-6 h-6 shrink-0 ml-4" tone="text-white" />
                 {:else}
                   <svg class="w-6 h-6 text-blue-400 shrink-0 ml-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
@@ -701,7 +615,7 @@
               class="flex-1 bg-transparent border border-gray-600 hover:bg-gray-800 focus:bg-gray-800 text-gray-300 font-bold py-3 rounded-lg
                      focus:outline-none focus:ring-2 focus:ring-white"
             >
-              {i18n.t.backToServers}
+              {pendingServer ? i18n.t.backToServers : i18n.t.back}
             </button>
           </div>
         </div>
@@ -715,15 +629,10 @@
       <div data-focus-group="addserver" data-enter-first class="flex flex-col gap-6">
 
       <!-- Add new server (toggle panel) -->
-      <!-- focusOnMount when the list is empty: on a first ever start there are no saved servers, so
-           the list's own focusOnMount(i === 0) never runs and this is the only thing on screen worth
-           standing on — without it the first press of the remote went nowhere. The expression is
-           reactive, but both directions are harmless here: emptying the list rebuilds it ENABLED and
-           focuses this button, which is exactly where removeServer() sends focus anyway, and adding
-           a server connects and leaves this phase altogether. -->
+      <!-- Without a list there is nothing to close the panel for: it stands open, and focus starts on its search (§274). -->
+      {#if savedServers.length > 0}
       <button
         bind:this={addServerBtn}
-        {@attach focusOnMount(savedServers.length === 0)}
         onclick={() => { showAddServer = !showAddServer; if (showAddServer) discoverJellyfinServers(); }}
         class="{QUIET} w-full py-4 {showAddServer ? 'text-white' : 'text-gray-400 hover:text-white focus:text-white'}"
       >
@@ -733,6 +642,7 @@
         </svg>
         {showAddServer ? i18n.t.cancel : i18n.t.addServer}
       </button>
+      {/if}
 
       {#if showAddServer}
         <!-- On the page itself, not in a framed box (§218) -->
@@ -740,12 +650,14 @@
 
           <!-- Discovery. Dimmed while it searches, never disabled: that took focus off the button just pressed (§260) -->
           <button
+            bind:this={searchBtn}
+            {@attach focusOnMount(!savedServers.length)}
             onclick={discoverJellyfinServers}
             class="w-full flex items-center justify-center gap-3 {isDiscovering ? 'bg-blue-900' : 'bg-blue-600'}
-                   text-white font-bold text-lg py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-300"
+                   text-white font-bold text-lg py-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-white"
           >
             {#if isDiscovering}
-              <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+              <Ring class="w-6 h-6" tone="text-white" />
               {i18n.t.discovering}
             {:else}
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -755,22 +667,25 @@
             {/if}
           </button>
 
-          <!-- Discovered (new) servers -->
-          {#if discoveredServers.length > 0}
-            <div class="flex flex-col gap-2">
+          <!-- Discovered (new) servers, each as it answers -->
+          {#if !discoveredServers.length && !isDiscovering && searched}
+            <p class="text-gray-300 text-center">{found.length ? i18n.t.discoverKnown : i18n.t.discoverNone}</p>
+          {:else if discoveredServers.length > 0}
+            <div bind:this={foundEl} class="flex flex-col gap-2">
               <p class="text-xs text-gray-400 uppercase tracking-wider font-bold">{i18n.t.serverFound}</p>
               {#each discoveredServers as d (d.url)}
                 <button
                   onclick={() => addAndConnectServer(d.url)}
+                  data-url={d.url} data-secret
                   class="flex items-center justify-between p-4 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700
                          rounded-xl focus:outline-none focus:ring-4 focus:ring-white text-left"
                 >
                   <div>
                     <span class="text-lg font-bold text-white block">{d.name}</span>
-                    <span class="text-sm text-gray-400">{d.url}</span>
+                    <span class="text-sm text-gray-300">{d.url}</span>
                   </div>
                   {#if isConnecting && connectingUrl === d.url}
-                    <div class="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin shrink-0"></div>
+                    <Ring class="w-5 h-5 shrink-0" tone="text-white" />
                   {:else}
                     <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
@@ -793,9 +708,11 @@
             <!-- tvKeyboard here and nowhere else in this view: on the way to the OK button you pass
                  THROUGH this field, and a bare input opens the on-screen keyboard the moment focus
                  touches it. The password fields keep the direct behaviour — you land on those to
-                 type, so the keyboard coming straight up is the point. -->
+                 type, so the keyboard coming straight up is the point.
+                 type="url": the TV's keyboard then has the full stop and the other characters of an address at hand. -->
             <input
-              type="text"
+              type="url"
+              bind:this={addressEl}
               bind:value={newServerUrl}
               {@attach tvKeyboard}
               onkeydown={(e) => e.key === 'Enter' && addAndConnectServer(newServerUrl)}
@@ -851,8 +768,11 @@
       <!-- Server name as context -->
       {#if server}
         <p class="text-gray-400 text-xl font-medium tracking-wide">
-          {server.name} · <span class="text-gray-500">{server.url}</span>
+          {server.name} · {server.url}
         </p>
+        {#if oldVersion}
+          <p class="-mt-6 max-w-3xl text-center text-lg text-yellow-300">{i18n.t.serverTooOld.replace('{version}', oldVersion)}</p>
+        {/if}
       {/if}
 
       <!-- The sign-in steps stand on the page itself, not in a framed card (§218); buttons as everywhere: the main one
@@ -872,10 +792,12 @@
         <div class="max-w-xl w-full flex flex-col items-center text-center">
           {@render avatar(pendingUser, 'w-32 h-32 mb-6', 'text-5xl')}
           <h2 class="text-3xl font-bold text-white mb-8">{i18n.t.passwordPrompt} {pendingUser.Name}</h2>
+          {@render plainNote()}
           <input
             type="password"
             bind:value={password}
             aria-label={i18n.t.password}
+            placeholder={i18n.t.passwordNoneHint}
             class="{FIELD} p-5 text-2xl text-center mb-6"
             onkeydown={(e) => e.key === 'Enter' && authenticateUser(pendingUser.Name, password)}
             {@attach focusOnMount()}
@@ -883,7 +805,7 @@
           <button onclick={() => authenticateUser(pendingUser.Name, password)}
             class="w-full flex items-center justify-center gap-3 bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
                    focus:outline-none focus:ring-4 focus:ring-white">
-            {#if signingIn}<div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>{/if}
+            {#if signingIn}<Ring class="w-5 h-5" tone="text-white" />{/if}
             {i18n.t.loginText}
           </button>
           <div class="flex flex-wrap justify-center gap-4">
@@ -903,6 +825,7 @@
       {:else if showManualLogin}
         <div class="max-w-xl w-full flex flex-col items-center text-center">
           <h2 class="text-4xl font-bold text-white mb-10">{i18n.t.manualLogin}</h2>
+          {@render plainNote()}
           <!-- Enter in the name moves on to the password. It used to sign in straight away, i.e. try
                the still empty password — an attempt toward the lockout that nobody asked for. -->
           <input
@@ -925,7 +848,7 @@
           <button onclick={manualSignIn}
             class="w-full flex items-center justify-center gap-3 bg-blue-600 text-white font-bold text-xl py-4 rounded-xl mb-6
                    focus:outline-none focus:ring-4 focus:ring-white">
-            {#if signingIn}<div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>{/if}
+            {#if signingIn}<Ring class="w-5 h-5" tone="text-white" />{/if}
             {i18n.t.loginText}
           </button>
           <button onclick={closeManualLogin} class={QUIET_BTN}>
@@ -943,7 +866,7 @@
         {#if users.length > 0}
           <div bind:this={usersGridEl} class="flex flex-wrap justify-center gap-10">
             {#each users as user, i (user.Id)}
-              <button onclick={() => handleUserClick(user)} data-user-id={user.Id}
+              <button onclick={() => handleUserClick(user)} data-user-id={user.Id} data-secret
                 {@attach i === 0 && focusFirstProfile} class="flex flex-col items-center group isolate focus:outline-none">
                 <div class="relative scale-100 group-focus:scale-105 transition-transform duration-200">
                   {@render avatar(user, 'w-44 h-44 border-4 border-transparent group-focus:border-white group-focus:focus-glow shadow-xl', 'text-6xl')}
@@ -960,7 +883,7 @@
                        sign the press seemed not to have been heard (§260) -->
                   {#if signingIn && pendingUser?.Id === user.Id}
                     <div class="absolute inset-1 rounded-full bg-black/50 flex items-center justify-center">
-                      <div class="w-28 h-28 border-4 border-white/25 border-t-white rounded-full animate-spin"></div>
+                      <Ring class="w-28 h-28" tone="text-white" />
                     </div>
                   {/if}
                 </div>
@@ -974,9 +897,7 @@
           <!-- Still asked for: a server waking up takes seconds, and the page said nothing (§260) — under the connection
                dialog nothing is asked. As tall as a row of profiles; late enough not to flash where the answer comes at
                once. It takes no focus, the first profile does. -->
-          <div in:uiFade|global={{ delay: 300 }} class="h-56 flex items-center">
-            <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-          </div>
+          <div class="h-56 flex items-center"><Ring late /></div>
         {/if}
 
         <!-- The other ways in, and the way back to the servers: one row of quiet buttons -->

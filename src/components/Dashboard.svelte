@@ -337,7 +337,7 @@
     heroTimer = 0;
     if (!rotating || !alive || !shown || !showHero) return;
     heroTimer = setInterval(() => {
-      if (heroHasFocus || !heroFull || paused) return;   // held while you are on it, while it is not whole, while covered
+      if (heroHasFocus || !heroFull || paused || document.hidden) return;   // held while you are on it, while it is not whole, while covered or behind another app (§276)
       prevHeroIndex = heroIndex;
       heroIndex = (heroIndex + 1) % heroItems.length;
       preloadHero((heroIndex + 1) % heroItems.length);

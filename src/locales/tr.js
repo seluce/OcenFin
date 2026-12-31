@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Bir sunucu seçin veya yeni bir tane ekleyin.",
+    firstServerPrompt: "OcenFin'i Jellyfin sunucunuza bağlayın.",
     savedServers: "Kayıtlı sunucular",
     addServer: "Yeni sunucu ekle",
     discoverServers: "Otomatik ara",
     discovering: "Yerel ağ taranıyor…",
     serverFound: "Bulunan:",
+    discoverNone: "Sunucu bulunamadı. Sunucu çalışıyor mu, TV aynı ağda mı? Adresini kendiniz de girebilirsiniz.",
+    discoverKnown: "Bulunan tüm sunucular zaten listede.",
     serverManualEntry: "veya elle girin",
     serverAddressPlaceholder: "örn. 192.168.1.100:8096",
     insecureHttpHint: "Şifrelenmemiş bağlantı. Sunucunuz destekliyorsa HTTPS'i tercih edin — aksi halde şifreniz ve token'ınız ağda açık olarak iletilir.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Kim izliyor?",
+    serverTooOld: "Bu sunucuda Jellyfin {version} çalışıyor. OcenFin 12.2 ve üzeri için yapıldı, bu yüzden bazı şeyler çalışmayabilir.",
     passwordPrompt: "Şifre girin:",
+    passwordNoneHint: "Yoksa boş bırakın",
     loginText: "Giriş yap",
     errLogin: "Şifre yanlış veya giriş başarısız oldu.",
+    errAccountRefused: "Sunucu bu profile şu anda izin vermiyor. Devre dışı bırakılmış ya da izin verilen saatlerin dışında olabilir.",
     manualLogin: "Elle giriş",
     username: "Kullanıcı adı",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Belirlenemedi",
     miTagTranscode: "dönüştürülür",
     miTagBurned: "gömülü",
+    connectingServer: "Sunucuya bağlanılıyor…",
     connectionLostMsg: "Sunucuya ulaşılamıyor",
     connectionRetrying: "OcenFin birkaç saniyede bir kendiliğinden yeniden dener.",
     retry: "Tekrar dene",
@@ -195,6 +202,8 @@ export default {
     audio: "Ses",
     subtitles: "Altyazılar",
     subtitleOff: "Altyazı yok",
+    subtitleWaiting: "Sunucu altyazıları hâlâ hazırlıyor…",
+    subtitleFailed: "Altyazılar yüklenemedi.",
     subtitleSearch: "Altyazı ara…",
     subtitleSearchTitle: "Altyazı bul",
     subtitleSearchNone: "Hiçbir şey bulunamadı. Bunun için sunucuda OpenSubtitles eklentisi gibi bir altyazı sağlayıcısı gerekir.",

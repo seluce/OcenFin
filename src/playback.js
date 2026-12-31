@@ -304,7 +304,10 @@ export async function getPlaybackInfo({
   if (!res.ok) {
     const txt = await res.text().catch(() => '');
     console.error(`[OcenFin] PlaybackInfo HTTP ${res.status}:`, txt.slice(0, 300));
-    throw new Error(`PlaybackInfo HTTP ${res.status}`);
+    // A no is an answer too (§286): 403 = the profile is not let in just now (a child outside its hours), 404 = the title is
+    // gone, or hidden from it, 401 = the sign-in is over. Without a code the Player fell back to the file's own address,
+    // which the server hands out to anybody — and the film ran all the same.
+    throw Object.assign(new Error(`PlaybackInfo HTTP ${res.status}`), { code: { 401: 'SignedOut', 403: 'AccountRefused', 404: 'NotFound' }[res.status] });
   }
   const data = await res.json();
   // The server can answer 200 and still refuse: NotAllowed (the profile may not play it),
@@ -340,6 +343,10 @@ export async function getPlaybackInfo({
   if (ms?.TranscodingUrl) dlog('[OcenFin] TranscodingUrl:', ms.TranscodingUrl);
   return { mediaSource: ms, playSessionId: data.PlaySessionId || null };
 }
+
+// The server's reason in words (a key of the locales), for the Player's error page and the title page's media info.
+export const refusalText = (code) => ({ NotAllowed: 'playbackNotAllowed', NoCompatibleStream: 'playbackNoStream',
+  RateLimitExceeded: 'playbackRateLimit', AccountRefused: 'errAccountRefused' })[code];
 
 // What a start asks the server for — ONE spelling, `plan` = playbackPlan()'s: the Player's start and its next episode, the
 // title page's media info and its Play (§259). An answer asked ahead is taken only where all of it is the same.

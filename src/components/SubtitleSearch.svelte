@@ -9,6 +9,7 @@
   import { session } from '../session.svelte.js';
   import { authHeaders, focusOnMount, ratingLabel, DIALOG } from '../utils.js';
   import Dialog from './Dialog.svelte';
+  import Ring from './Ring.svelte';
   import { onDestroy, onMount, tick } from 'svelte';
 
   let {
@@ -105,7 +106,7 @@
 
     <div class="flex-1 min-h-0 -m-1 p-1 overflow-y-auto hide-scrollbar flex flex-col gap-2 scroll-py-4">
       {#if status === 'searching'}
-        <div class="py-10 flex justify-center"><div class="w-10 h-10 border-4 border-gray-600 border-t-blue-500 rounded-full animate-spin"></div></div>
+        <div class="py-10 flex justify-center"><Ring class="w-10 h-10" late /></div>
       {:else if status === 'failed'}
         <p class="py-8 text-center text-red-400 font-semibold">{i18n.t.subtitleSearchFailed}</p>
       {:else if status === 'later'}
@@ -128,7 +129,7 @@
               {#if r.MachineTranslated || r.AiTranslated}<span class="px-2 py-0.5 rounded bg-amber-800/60 text-amber-200 text-xs font-bold">{i18n.t.subtitleMachine}</span>{/if}
             </div>
             {#if busyId === r.Id}
-              <div class="w-6 h-6 border-2 border-gray-500 border-t-blue-400 rounded-full animate-spin shrink-0"></div>
+              <Ring class="w-6 h-6 shrink-0" tone="text-white" />
             {/if}
           </button>
         {/each}

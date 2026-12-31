@@ -3,6 +3,73 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## 2026.12.31
+
+### Changed
+
+- **A calmer start.** The logo stays where the TV shows it, its ring turns when loading takes longer, and it gives way to the
+  finished rows instead of to grey placeholders that vanish again a moment later.
+- **The start says what it waits for.** When the server does not answer, because it is still waking up for example, a line
+  under the logo says so after a few seconds.
+- **The first start finds your server by itself.** The search used to try a handful of usual addresses and said nothing when
+  none answered; it now goes through the TV's whole home network, shows each server as it answers, and tells you when there is
+  none.
+- **The sign-in pages explain more.** A profile without a password is told to leave the field empty, and a server older than
+  Jellyfin 12 is named as such, because some things will not work with it.
+- **A warning before an unprotected password.** If your server is reached over the internet without HTTPS, the sign-in page now
+  says that your password can be read along the way; until now only a small "HTTP" in the server list hinted at it.
+- **The log keeps your server and your names to itself.** Server addresses and profile names no longer appear in the
+  diagnostic log you attach to a bug report; the titles you played still do.
+- **One loading ring everywhere.** It looks like the ring in the logo now, and on pages it only appears when there really is a
+  wait, instead of flashing up each time a title opens.
+- **Small text is larger.** The lines under the cards, the descriptions in the settings and the track lists in the player are
+  easier to read from the sofa, and a few pale texts are brighter.
+- **Subtitles that take a while say so.** The first time, the server has to take them out of the video file, which can take
+  minutes with a big file; the player now tells you that it is still at it, and also when it did not work.
+- **The next episode's subtitles are ready sooner.** The app asks for them a few minutes before the episode ends, so the
+  server can prepare them in time.
+- **Tinos is as large as the other subtitle fonts.** Its small letters are lower, so at the same size setting it looked a step
+  smaller; if you had set a larger size for it, you may want to go back a step.
+
+### Fixed
+
+- **A mistyped server address is easier to correct.** The message comes sooner, and Back puts you on the address you typed
+  instead of on "Cancel"; an address copied from the browser, with `/web` at its end, works too, and so does one typed with
+  `http://` but without the port.
+- **A film the server refuses no longer plays.** Outside a child's allowed hours, for example, the app went around the refusal
+  and started the film anyway; now it says why it does not start.
+- **Signing in names the real reason.** A profile that is disabled or outside its allowed hours was told that its password was
+  wrong.
+- **Switching tracks is more reliable.** A damaged ASS track could take the next one down with it, a subtitle that failed while
+  you were in another app was missing without a word, and after a change of the audio track the remote could do nothing until
+  the server had answered.
+- **A video of unknown length shows a proper time.** With a recording that is still being written, for example, the player
+  could show "Infinity" instead of the length; it now takes the one from the server.
+- **Going on after a pause no longer makes the server start over.** With a film the server converts, if only its sound, it
+  threw away its work after a minute of pause; the app now lets it know that you are still there, for up to an hour.
+- **The home screen's banner rests behind another app.** It went on turning and loading pictures that nobody saw.
+- **The subtitle list no longer loads every track you pass.** Only the one you stop at is fetched ahead; with many tracks,
+  the app could load a lot beside the running film, or stop telling the server for a while where you are.
+- **Loading rings turn with "Reduce animations" too.** They stood still, so a slow server looked like an app that hangs.
+- **Bold ASS subtitles are bold.** When a video brings no fonts of its own, bold lines were hard to tell from normal ones;
+  they now get real bold letters.
+- **The first subtitle line no longer changes its font.** With Arimo, Noto Sans or Tinos chosen for text subtitles, it showed
+  in another font for a moment and then jumped.
+
+### Internal
+
+- **A smaller app.** The package went from 2.7 to 2.0 MB: font styles the app never shows, and parts of the picture
+  subtitle decoder and of the player for converted streams that no TV or browser OcenFin runs on ever used, are left out.
+- **The license texts come with the app.** The README only named the licenses of the libraries and fonts; their full texts are
+  now in the package as well.
+- **Updated libraries.** JASSUB 2.5.42, the engine for styled subtitles (ASS), draws with a little less work and handles damaged
+  subtitle files more safely; Svelte 5.64.0, the framework the app is built with, brings small bug fixes. Nothing changes on
+  screen.
+- **The diagnostic log times the start's pictures.** It shows whether the TV still had them from the last time or had to fetch
+  them from the server again.
+- **The diagnostic log no longer fills up in the library.** At the end of a library, every scroll wrote the same line again;
+  now it is there once.
+
 ## 2026.12.27
 
 ### Changed

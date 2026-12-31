@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Välj en server eller lägg till en ny.",
+    firstServerPrompt: "Anslut OcenFin till din Jellyfin-server.",
     savedServers: "Sparade servrar",
     addServer: "Lägg till ny server",
     discoverServers: "Sök automatiskt",
     discovering: "Söker i det lokala nätverket…",
     serverFound: "Hittade:",
+    discoverNone: "Ingen server hittades. Är den igång, och är tv:n på samma nätverk? Du kan också ange adressen.",
+    discoverKnown: "Alla servrar som hittades finns redan i listan.",
     serverManualEntry: "eller ange manuellt",
     serverAddressPlaceholder: "t.ex. 192.168.1.100:8096",
     insecureHttpHint: "Okrypterad anslutning. Välj HTTPS om din server erbjuder det — annars skickas ditt lösenord och din token okrypterat över nätverket.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Vem tittar?",
+    serverTooOld: "Den här servern kör Jellyfin {version}. OcenFin är gjort för 12.2 och senare, så allt kanske inte fungerar.",
     passwordPrompt: "Ange lösenord för",
+    passwordNoneHint: "Lämna tomt om det inte finns något",
     loginText: "Logga in",
     errLogin: "Fel lösenord eller så misslyckades inloggningen.",
+    errAccountRefused: "Servern släpper inte in den här profilen just nu. Den kan vara inaktiverad eller utanför sina tillåtna tider.",
     manualLogin: "Manuell inloggning",
     username: "Användarnamn",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Kunde inte fastställas",
     miTagTranscode: "konverteras",
     miTagBurned: "inbränd",
+    connectingServer: "Ansluter till servern…",
     connectionLostMsg: "Servern går inte att nå",
     connectionRetrying: "OcenFin försöker igen av sig själv med några sekunders mellanrum.",
     retry: "Försök igen",
@@ -195,6 +202,8 @@ export default {
     audio: "Ljud",
     subtitles: "Undertexter",
     subtitleOff: "Inga undertexter",
+    subtitleWaiting: "Servern förbereder fortfarande undertexterna…",
+    subtitleFailed: "Undertexterna kunde inte läsas in.",
     subtitleSearch: "Sök undertexter…",
     subtitleSearchTitle: "Hitta undertexter",
     subtitleSearchNone: "Inget hittades. Servern behöver en undertextleverantör för det, till exempel tillägget OpenSubtitles.",

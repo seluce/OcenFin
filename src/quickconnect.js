@@ -88,7 +88,7 @@ export function startQuickConnect(serverUrl, clientAuthHeader, onCode) {
           });
           if (!authRes.ok) return finish(reject, 'qcError');
           const authData = await authRes.json();
-          dlog('[auth] quick connect confirmed for', authData.User?.Name);
+          dlog('[auth] quick connect confirmed');
           finish(resolve, { user: authData.User, token: authData.AccessToken });
         } catch { /* transient — the next poll tries again */ }
         finally { if (!settled) timer = setTimeout(poll, POLL_MS); }

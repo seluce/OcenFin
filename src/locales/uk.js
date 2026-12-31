@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Виберіть сервер або додайте новий.",
+    firstServerPrompt: "Під’єднайте OcenFin до свого сервера Jellyfin.",
     savedServers: "Збережені сервери",
     addServer: "Додати новий сервер",
     discoverServers: "Шукати автоматично",
     discovering: "Пошук у локальній мережі…",
     serverFound: "Знайдено:",
+    discoverNone: "Сервер не знайдено. Чи він працює і чи телевізор у тій самій мережі? Адресу можна ввести й вручну.",
+    discoverKnown: "Усі знайдені сервери вже є у списку.",
     serverManualEntry: "або введіть вручну",
     serverAddressPlaceholder: "напр. 192.168.1.100:8096",
     insecureHttpHint: "Незашифроване з’єднання. Якщо сервер підтримує HTTPS, використовуйте його — інакше ваш пароль і токен передаються мережею відкрито.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Хто дивиться?",
+    serverTooOld: "На цьому сервері працює Jellyfin {version}. OcenFin створено для версії 12.2 і новіших, тож дещо може не працювати.",
     passwordPrompt: "Введіть пароль для",
+    passwordNoneHint: "Залиште порожнім, якщо його немає",
     loginText: "Увійти",
     errLogin: "Неправильний пароль або не вдалося увійти.",
+    errAccountRefused: "Сервер зараз не впускає цей профіль. Можливо, його вимкнено або зараз не дозволений для нього час.",
     manualLogin: "Вхід вручну",
     username: "Ім’я користувача",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Не вдалося визначити",
     miTagTranscode: "перекодована",
     miTagBurned: "вшиті",
+    connectingServer: "Підключення до сервера…",
     connectionLostMsg: "Сервер недоступний",
     connectionRetrying: "OcenFin сам повторює спробу кожні кілька секунд.",
     retry: "Повторити",
@@ -195,6 +202,8 @@ export default {
     audio: "Звук",
     subtitles: "Субтитри",
     subtitleOff: "Без субтитрів",
+    subtitleWaiting: "Сервер ще готує субтитри…",
+    subtitleFailed: "Не вдалося завантажити субтитри.",
     subtitleSearch: "Шукати субтитри…",
     subtitleSearchTitle: "Знайти субтитри",
     subtitleSearchNone: "Нічого не знайдено. Для цього серверу потрібен постачальник субтитрів, наприклад плагін OpenSubtitles.",

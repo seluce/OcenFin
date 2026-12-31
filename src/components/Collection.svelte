@@ -23,6 +23,7 @@
   import PosterCard from './PosterCard.svelte';
   import SortChips from './SortChips.svelte';
   import PageNote from './PageNote.svelte';
+  import Ring from './Ring.svelte';
   import { session } from '../session.svelte.js';
 
   // focusItemId: the card to land on after the parent brought us back (from Details, say). Passed
@@ -583,7 +584,7 @@
         class="ml-4 shrink-0 bg-blue-600 text-white font-bold px-6 py-3 rounded-xl
                focus:outline-none focus:ring-4 focus:ring-white flex items-center gap-2">
         {#if busy === 'all'}
-          <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+          <Ring class="w-5 h-5" tone="text-white" />
         {:else}
           <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         {/if}
@@ -593,7 +594,7 @@
         class="shrink-0 bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white font-bold px-6 py-3 rounded-xl
                focus:outline-none focus:ring-4 focus:ring-blue-500 flex items-center gap-2">
         {#if busy === 'random'}
-          <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+          <Ring class="w-5 h-5" tone="text-white" />
         {:else}
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
             <polyline points="16 3 21 3 21 8"/>

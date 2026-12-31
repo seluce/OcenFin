@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Velg en server, eller legg til en ny.",
+    firstServerPrompt: "Koble OcenFin til Jellyfin-serveren din.",
     savedServers: "Lagrede servere",
     addServer: "Legg til ny server",
     discoverServers: "Søk automatisk",
     discovering: "Søker i det lokale nettverket…",
     serverFound: "Funnet:",
+    discoverNone: "Fant ingen server. Kjører den, og er TV-en på samme nettverk? Du kan også skrive inn adressen.",
+    discoverKnown: "Alle serverne som ble funnet, er allerede i listen.",
     serverManualEntry: "eller skriv inn manuelt",
     serverAddressPlaceholder: "f.eks. 192.168.1.100:8096",
     insecureHttpHint: "Ukryptert tilkobling. Velg HTTPS hvis serveren din tilbyr det — ellers sendes passordet og tokenet ditt ukryptert over nettverket.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Hvem ser på?",
+    serverTooOld: "Denne serveren kjører Jellyfin {version}. OcenFin er laget for 12.2 og nyere, så noe virker kanskje ikke.",
     passwordPrompt: "Skriv inn passord for",
+    passwordNoneHint: "La feltet stå tomt hvis det ikke finnes noe",
     loginText: "Logg inn",
     errLogin: "Feil passord, eller innloggingen mislyktes.",
+    errAccountRefused: "Serveren slipper ikke inn denne profilen akkurat nå. Den kan være deaktivert eller utenfor tillatt tid.",
     manualLogin: "Manuell innlogging",
     username: "Brukernavn",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Kunne ikke fastslås",
     miTagTranscode: "konverteres",
     miTagBurned: "innbrent",
+    connectingServer: "Kobler til serveren…",
     connectionLostMsg: "Serveren kan ikke nås",
     connectionRetrying: "OcenFin prøver selv på nytt med noen sekunders mellomrom.",
     retry: "Prøv igjen",
@@ -195,6 +202,8 @@ export default {
     audio: "Lyd",
     subtitles: "Undertekster",
     subtitleOff: "Ingen undertekster",
+    subtitleWaiting: "Serveren klargjør fortsatt undertekstene…",
+    subtitleFailed: "Undertekstene kunne ikke lastes inn.",
     subtitleSearch: "Søk etter undertekster…",
     subtitleSearchTitle: "Finn undertekster",
     subtitleSearchNone: "Fant ingenting. Serveren trenger en undertekstleverandør for det, for eksempel OpenSubtitles-utvidelsen.",

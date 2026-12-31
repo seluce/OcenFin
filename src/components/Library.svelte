@@ -13,6 +13,7 @@
            isBackKey, makeFocusReturn, holdCardFocus, listAddCount, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
+  import Ring from './Ring.svelte';
   import { focusFromPointer } from '../spatialnav.js';
   import { posterQueue } from '../posterqueue.js';
   import { listLabel } from '../watchlist.svelte.js';
@@ -872,6 +873,7 @@
   // Where the next page starts: a card a mark took out of the status filter stands here until its menu closes, but the server
   // no longer counts it — the page began one title too far and that one was missing (§260)
   const nextIndex = () => firstLoadedIndex + currentItems.filter(t => !isStray(t)).length;
+  let refusedAt = '';   // logged once per list and length: at the end every scroll asks, half of a log was this line (§283)
   async function loadMoreLibraryItems() {
     if (performance.now() - moreFailedAt < 1000) return;
     // isLoading is essential, not defensive: loadLibraryItems() empties currentItems and resets
@@ -882,8 +884,11 @@
     // session. Which library it hit depended purely on timing, so it looked like a Movies-vs-TV
     // difference (observed: Movies 451 items clamped to 50, TV Shows fine, reversed after a restart).
     if (isLoading || loadFailed || isFetchingMore || firstLoadedIndex + currentItems.length >= totalLibraryItems || !currentLibraryId) {
-      if (!isFetchingMore && currentLibraryId)
-        dlog('[Library] more refused', { have: firstLoadedIndex + currentItems.length, total: totalLibraryItems });
+      const have = firstLoadedIndex + currentItems.length, state = `${loadToken} ${have}/${totalLibraryItems}`;
+      if (!isFetchingMore && currentLibraryId && state !== refusedAt) {
+        refusedAt = state;
+        dlog('[Library] more refused', { have, total: totalLibraryItems });
+      }
       return;
     }
     isFetchingMore = true;
@@ -1441,7 +1446,7 @@
     {#if currentItems.length > 0 && firstLoadedIndex + currentItems.length < totalLibraryItems}
       <div {@attach infiniteScroll} class="w-full flex justify-center items-center py-12 mt-8" style="min-height:6rem">
         {#if isFetchingMore}
-          <div class="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+          <Ring class="w-10 h-10" late />
         {/if}
       </div>
     {/if}

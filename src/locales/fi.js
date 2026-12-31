@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Valitse palvelin tai lisää uusi.",
+    firstServerPrompt: "Yhdistä OcenFin Jellyfin-palvelimeesi.",
     savedServers: "Tallennetut palvelimet",
     addServer: "Lisää uusi palvelin",
     discoverServers: "Etsi automaattisesti",
     discovering: "Etsitään lähiverkosta…",
     serverFound: "Löytyi:",
+    discoverNone: "Palvelinta ei löytynyt. Onko se päällä, ja onko televisio samassa verkossa? Voit myös kirjoittaa osoitteen itse.",
+    discoverKnown: "Kaikki löydetyt palvelimet ovat jo luettelossa.",
     serverManualEntry: "tai kirjoita osoite itse",
     serverAddressPlaceholder: "esim. 192.168.1.100:8096",
     insecureHttpHint: "Salaamaton yhteys. Käytä HTTPS:ää, jos palvelimesi tukee sitä – muuten salasanasi ja tunnuksesi kulkevat verkossa salaamattomina.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Kuka katsoo?",
+    serverTooOld: "Tällä palvelimella on Jellyfin {version}. OcenFin on tehty versiolle 12.2 ja uudemmille, joten kaikki ei ehkä toimi.",
     passwordPrompt: "Anna salasana käyttäjälle",
+    passwordNoneHint: "Jätä tyhjäksi, jos salasanaa ei ole",
     loginText: "Kirjaudu",
     errLogin: "Väärä salasana tai kirjautuminen epäonnistui.",
+    errAccountRefused: "Palvelin ei päästä tätä profiilia sisään juuri nyt. Se voi olla poistettu käytöstä tai sallittujen aikojen ulkopuolella.",
     manualLogin: "Kirjaudu käsin",
     username: "Käyttäjänimi",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Ei voitu selvittää",
     miTagTranscode: "muunnetaan",
     miTagBurned: "poltettu",
+    connectingServer: "Yhdistetään palvelimeen…",
     connectionLostMsg: "Palvelimeen ei saada yhteyttä",
     connectionRetrying: "OcenFin yrittää itse uudelleen muutaman sekunnin välein.",
     retry: "Yritä uudelleen",
@@ -195,6 +202,8 @@ export default {
     audio: "Ääni",
     subtitles: "Tekstitykset",
     subtitleOff: "Ei tekstitystä",
+    subtitleWaiting: "Palvelin valmistelee vielä tekstityksiä…",
+    subtitleFailed: "Tekstityksiä ei voitu ladata.",
     subtitleSearch: "Etsi tekstityksiä…",
     subtitleSearchTitle: "Etsi tekstitys",
     subtitleSearchNone: "Mitään ei löytynyt. Palvelin tarvitsee tähän tekstityspalvelun, esimerkiksi OpenSubtitles-lisäosan.",

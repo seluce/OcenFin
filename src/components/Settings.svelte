@@ -12,6 +12,7 @@
            AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, soundForced, setSoundForced, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
+  import Ring from './Ring.svelte';
   import { parental, ageLimit, isKidProfile, setPinOptions, noteProfileEntered } from '../parentalpin.svelte.js';
   import { session } from '../session.svelte.js';
   import { focusFromPointer } from '../spatialnav.js';
@@ -508,7 +509,7 @@
        : (tvInfo.screenWidth ? `${tvInfo.screenWidth}×${tvInfo.screenHeight}` : null));
   // Tri-state: true → yes (green), false → no (gray), undefined → unknown (muted)
   const capText  = (v) => v === true ? i18n.t.statusYes : v === false ? i18n.t.statusNo : i18n.t.statusUnknown;
-  const capClass = (v) => v === true ? 'text-green-400' : v === false ? 'text-gray-400' : 'text-gray-600';
+  const capClass = (v) => v === true ? 'text-green-400' : v === false ? 'text-gray-400' : 'text-gray-500';
   // The status cards are only read, but each takes focus (§220): nothing else below "Help & FAQ" could, and the D-pad
   // would never bring them into view. Focused, the whole card (with its heading) comes into view.
   const scrollGroupIntoView = (e) => {
@@ -988,7 +989,7 @@
            focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
     <div>
       <span class="text-2xl text-white font-medium block">{label}</span>
-      {#if desc}<span class="text-gray-400 mt-1 block text-sm">{desc}</span>{/if}
+      {#if desc}<span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{desc}</span>{/if}
     </div>
     {@render switchPill(on)}
   </button>
@@ -1001,7 +1002,7 @@
            focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
     <div>
       <span class="text-2xl text-white font-medium block">{label}</span>
-      <span class="text-gray-400 mt-1 block text-sm">{desc}</span>
+      <span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{desc}</span>
     </div>
     <svg class="w-7 h-7 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
@@ -1085,7 +1086,7 @@
                  focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
           <div>
             <span class="text-2xl text-white font-medium block">{i18n.t.language}</span>
-            <span class="text-gray-400 mt-1 block text-sm">{i18n.t.languageDesc}</span>
+            <span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{i18n.t.languageDesc}</span>
           </div>
           <span class="text-xl font-bold text-gray-300">{currentLangName}</span>
         </button>
@@ -1095,7 +1096,7 @@
         <!-- Interface size — its own item, scales the entire app -->
         <div class="p-6">
           <span class="text-2xl text-white font-medium block">{i18n.t.uiSize}</span>
-          <span class="text-gray-400 mt-1 mb-4 block text-sm">{i18n.t.uiSizeDesc}</span>
+          <span class="text-gray-400 in-focus:text-gray-300 mt-1 mb-4 block text-sm">{i18n.t.uiSizeDesc}</span>
           <!-- Five steps of 10 % (CODE-HEALTH §94); the label is the language's own percent format
                ("80 %", "80%", "%80"), so it needs no translation. -->
           <div class="flex gap-3">
@@ -1116,7 +1117,7 @@
              The buttons each show themselves in their own font (preview). -->
         <div class="p-6">
           <span class="text-2xl text-white font-medium block">{i18n.t.uiFont}</span>
-          <span class="text-gray-400 mt-1 mb-4 block text-sm">{i18n.t.uiFontDesc}</span>
+          <span class="text-gray-400 in-focus:text-gray-300 mt-1 mb-4 block text-sm">{i18n.t.uiFontDesc}</span>
           <div class="flex gap-3">
             {#each [['system', i18n.t.fontSystem, ''], ['arimo', 'Arimo', "'Arimo', sans-serif"], ['noto', 'Noto Sans', "'Noto Sans', sans-serif"]] as [val, label, fam]}
               <button onclick={() => setUiFont(val)}
@@ -1134,7 +1135,7 @@
         <!-- Accent color — its own item, changes the highlight color -->
         <div class="p-6">
           <span class="text-2xl text-white font-medium block">{i18n.t.accentColor}</span>
-          <span class="text-gray-400 mt-1 mb-4 block text-sm">{i18n.t.accentColorDesc}</span>
+          <span class="text-gray-400 in-focus:text-gray-300 mt-1 mb-4 block text-sm">{i18n.t.accentColorDesc}</span>
           <!-- gap-3, not 4: eleven swatches stay on one line up to 120 % interface size (CODE-HEALTH §96). -->
           <!-- The swatches, the menu's icon and eye buttons, the poster avatars and the password eyes name themselves in a
                hint (§171), as the title page's icon buttons do: a TV shows no title tooltip on focus -->
@@ -1165,7 +1166,7 @@
              details page's end time follow it too, with the corner clock off. -->
         <div class="p-6">
           <span class="text-2xl text-white font-medium block">{i18n.t.clockFormat}</span>
-          <span class="text-gray-400 mt-1 mb-4 block text-sm">{i18n.t.clockFormatDesc}</span>
+          <span class="text-gray-400 in-focus:text-gray-300 mt-1 mb-4 block text-sm">{i18n.t.clockFormatDesc}</span>
           <div class="flex gap-3">
             {#each [['auto', i18n.t.clockAuto],['24h', i18n.t.clock24h],['12h', i18n.t.clock12h]] as [val, label]}
               <button onclick={() => setClockFormat(val)}
@@ -1208,7 +1209,7 @@
                            ? 'bg-blue-600 text-white ring-4 ring-white scale-[1.02] shadow-xl'
                            : 'hover:bg-gray-700 focus:bg-gray-700 focus:ring-4 focus:ring-white'}">
                   <svg class="w-6 h-6 shrink-0 opacity-50" fill="currentColor" viewBox="0 0 24 24"><path d="M8 6h2v2H8V6zm0 5h2v2H8v-2zm0 5h2v2H8v-2zm6-10h2v2h-2V6zm0 5h2v2h-2v-2zm0 5h2v2h-2v-2z"/></svg>
-                  <span class="text-lg flex-1 {homeGrabbed === entry.id ? '' : entry.toggle && !displaySettings[entry.toggle] ? 'text-gray-500' : 'text-gray-200'}">{entry.label}</span>
+                  <span class="text-lg flex-1 {homeGrabbed === entry.id ? '' : entry.toggle && !displaySettings[entry.toggle] ? 'text-gray-400' : 'text-gray-200'}">{entry.label}</span>
                   {#if homeGrabbed === entry.id}
                     <span class="text-sm font-medium opacity-90 whitespace-nowrap">{i18n.t.navGrabbedHint}</span>
                   {/if}
@@ -1519,7 +1520,7 @@
                   class="flex-1 text-left p-4 rounded-xl focus:outline-none focus:ring-4 focus:ring-white
                          {screensaverSettings.mode === val ? 'bg-blue-600 text-white' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}">
                   <span class="block font-bold text-lg">{label}</span>
-                  <span class="block text-sm mt-0.5 {screensaverSettings.mode === val ? 'text-white/80' : 'text-gray-400'}">{desc}</span>
+                  <span class="block text-sm mt-0.5 {screensaverSettings.mode === val ? '' : 'text-gray-400'}">{desc}</span>
                 </button>
               {/each}
             </div>
@@ -1565,7 +1566,7 @@
                    focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left last:rounded-b-2xl">
             <div>
               <span class="text-2xl text-white font-medium block">{i18n.t.screensaverPreview}</span>
-              <span class="text-gray-400 mt-0.5 block text-sm">{i18n.t.screensaverPreviewDesc}</span>
+              <span class="text-gray-400 in-focus:text-gray-300 mt-0.5 block text-sm">{i18n.t.screensaverPreviewDesc}</span>
             </div>
             <!-- An eye — "look at it" — in the stroke style of the other rows' chevrons. -->
             <svg class="w-7 h-7 text-gray-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
@@ -1665,7 +1666,7 @@
              stacked + flex-1 so every button is reachable via D-pad) -->
         <div class="p-6">
           <span class="text-2xl text-white font-medium block">{i18n.t.seekInterval}</span>
-          <span class="text-gray-400 mt-1 mb-4 block text-sm">{i18n.t.seekIntervalDesc}</span>
+          <span class="text-gray-400 in-focus:text-gray-300 mt-1 mb-4 block text-sm">{i18n.t.seekIntervalDesc}</span>
           {#each [['seekBack', i18n.t.seekBack, SEEK_BACK_STEPS], ['seekForward', i18n.t.seekForward, SEEK_FORWARD_STEPS]] as [key, label, steps], i}
             <span class="text-lg text-gray-200 block mb-3 {i ? 'mt-5' : ''}">{label}</span>
             <div class="flex gap-3">
@@ -1760,7 +1761,7 @@
                 <div class="flex items-center justify-between gap-6">
                   <div>
                     <span class="text-2xl text-white font-medium block">{row.title}</span>
-                    <span class="text-gray-400 mt-1 block text-sm">{row.desc}</span>
+                    <span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{row.desc}</span>
                   </div>
                   <div class="flex items-center gap-3 shrink-0">
                     <button data-ok-repeats onclick={(e) => stepSubStyle(row, -row.step, e.currentTarget)}
@@ -1774,7 +1775,7 @@
                 </div>
               {:else}
               <span class="text-2xl text-white font-medium block {row.desc ? '' : 'mb-4'}">{row.title}</span>
-              {#if row.desc}<span class="text-gray-400 mt-1 mb-4 block text-sm">{row.desc}</span>{/if}
+              {#if row.desc}<span class="text-gray-400 in-focus:text-gray-300 mt-1 mb-4 block text-sm">{row.desc}</span>{/if}
               <div class="flex gap-3">
                 {#each row.options as [val, label, fam]}
                   <button onclick={(e) => pickSubStyle(row, val, label, e.currentTarget)}
@@ -1831,7 +1832,7 @@
           </div>
           <div class="flex-1">
             <span class="text-2xl text-white font-medium block">{i18n.t.profilePicture}</span>
-            <span class="text-gray-400 mt-1 block text-sm">{i18n.t.profilePictureHint}</span>
+            <span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{i18n.t.profilePictureHint}</span>
           </div>
           <!-- One button (§220): the picture is saved in the dialog; for a moment after, it says so -->
           <button onclick={openAvatarModal}
@@ -1876,7 +1877,7 @@
             {#if avatarTab === 'recent'}
               {#if recentLoading}
                 <div class="flex justify-center py-10">
-                  <div class="w-8 h-8 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></div>
+                  <Ring class="w-10 h-10" late />
                 </div>
               {:else if recentTitles.length}
                 <!-- Posters of recently watched titles (newest first), cropped centered into the round avatar -->
@@ -1945,7 +1946,7 @@
                  focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
           <div>
             <span class="text-2xl text-white font-medium block">{i18n.t.changePassword}</span>
-            <span class="text-gray-400 mt-1 block text-sm">{i18n.t.changePwDesc}</span>
+            <span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{i18n.t.changePwDesc}</span>
           </div>
           <svg class="w-7 h-7 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
@@ -1960,7 +1961,7 @@
                  focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
           <div>
             <span class="text-2xl text-white font-medium block">{i18n.t.quickConnect}</span>
-            <span class="text-gray-400 mt-1 block text-sm">{i18n.t.qcDesc}</span>
+            <span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{i18n.t.qcDesc}</span>
           </div>
           <svg class="w-7 h-7 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
@@ -1982,7 +1983,7 @@
             <div class="flex items-center justify-between gap-6 p-6">
               <div class="min-w-0">
                 <span class="text-2xl text-white font-medium block">{i18n.t.pinTitle}</span>
-                <span class="text-gray-400 mt-1 block text-sm">{i18n.t.pinThisTv}</span>
+                <span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{i18n.t.pinThisTv}</span>
               </div>
               <div class="flex gap-3 shrink-0">
                 <button onclick={() => openPin('change')} data-pin-row
@@ -1996,12 +1997,12 @@
               </div>
             </div>
             <div class="h-px bg-gray-700"></div>
-            <button onclick={() => openModal('pinKids')}
+            <button onclick={() => openModal('pinKids')} data-secret
               class="flex items-center justify-between gap-6 w-full p-6 hover:bg-gray-700 focus:bg-gray-700
                      focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left first:rounded-t-2xl last:rounded-b-2xl">
               <div class="min-w-0">
                 <span class="text-2xl text-white font-medium block">{i18n.t.pinKids}</span>
-                <span class="text-gray-400 mt-1 block text-sm">{kidNames || (limitedUsers.length ? i18n.t.pinKidsNoProfile : i18n.t.pinKidsNone)}</span>
+                <span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{kidNames || (limitedUsers.length ? i18n.t.pinKidsNoProfile : i18n.t.pinKidsNone)}</span>
               </div>
               <span class="text-xl font-bold text-gray-300 shrink-0">{pinUpToLabel(parental.upTo)}</span>
             </button>
@@ -2024,7 +2025,7 @@
                    hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white text-left">
             <div>
               <span class="text-xl text-white font-bold block">{i18n.t.clearCache}</span>
-              <span class="text-gray-400 mt-1 block text-sm">{i18n.t.clearCacheDesc}</span>
+              <span class="text-gray-400 in-focus:text-gray-300 mt-1 block text-sm">{i18n.t.clearCacheDesc}</span>
             </div>
             <svg class="w-7 h-7 text-gray-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
@@ -2036,7 +2037,7 @@
                    hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-white text-left">
             <div>
               <span class="text-xl text-white font-bold block">{i18n.t.resetPrefs}</span>
-              <span class="mt-1 block text-sm {resetDone ? 'text-gray-100' : 'text-gray-400'}">{resetDone ? i18n.t.resetPrefsDone : i18n.t.resetPrefsDesc}</span>
+              <span class="mt-1 block text-sm {resetDone ? 'text-gray-100' : 'text-gray-400 in-focus:text-gray-300'}">{resetDone ? i18n.t.resetPrefsDone : i18n.t.resetPrefsDesc}</span>
             </div>
             {#if resetDone}
               <svg class="w-7 h-7 text-white shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -2059,7 +2060,7 @@
               <span class="text-2xl text-white font-medium block truncate">{selectedServer.name}</span>
               <span class="flex items-center gap-2 mt-1 min-w-0">
                 <span class="text-gray-400 text-sm truncate">{selectedServer.url}</span>
-                {#if selectedServer.url?.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="shrink-0 px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-[0.65rem] font-bold">HTTP</span>{/if}
+                {#if selectedServer.url?.startsWith('http://')}<span title={i18n.t.insecureHttpHint} class="shrink-0 px-1.5 py-0.5 rounded bg-yellow-900/70 text-yellow-300 text-xs leading-none font-bold">HTTP</span>{/if}
               </span>
             {/if}
           </div>
@@ -2096,7 +2097,7 @@
                hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left">
         <div class="pr-4">
           <span class="text-2xl text-white font-medium block">{i18n.t.logShow}</span>
-          <span class="text-gray-400 mt-0.5 block text-sm">{i18n.t.logShowDesc}</span>
+          <span class="text-gray-400 in-focus:text-gray-300 mt-0.5 block text-sm">{i18n.t.logShowDesc}</span>
         </div>
         <svg class="w-7 h-7 text-gray-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
       </button>
@@ -2107,7 +2108,7 @@
                hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white text-left">
         <div class="pr-4">
           <span class="text-2xl text-white font-medium block">{i18n.t.helpFaq}</span>
-          <span class="text-gray-400 mt-0.5 block text-sm">{i18n.t.helpFaqHint}</span>
+          <span class="text-gray-400 in-focus:text-gray-300 mt-0.5 block text-sm">{i18n.t.helpFaqHint}</span>
         </div>
         <svg class="w-7 h-7 text-gray-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 6.75h.008v.008H6.75V6.75zM6.75 16.5h.008v.008H6.75V16.5zM16.5 6.75h.008v.008H16.5V6.75zM13.5 13.5h.008v.008H13.5V13.5zM13.5 19.5h.008v.008H13.5V19.5zM19.5 13.5h.008v.008H19.5V13.5zM19.5 19.5h.008v.008H19.5V19.5zM16.5 16.5h.008v.008H16.5V16.5z"/></svg>
       </button>
@@ -2128,7 +2129,7 @@
           <span class="text-xl text-gray-300">{label}</span>
           <div class="flex flex-wrap gap-2">
             {#each list as c}
-              <span class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gray-700/60 text-lg font-semibold {codecs[c.k] ? 'text-white' : 'text-gray-500'}"
+              <span class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gray-700/60 text-lg font-semibold {codecs[c.k] ? 'text-white' : 'text-gray-400'}"
                 aria-label="{c.l}: {codecs[c.k] ? i18n.t.statusYes : i18n.t.statusNo}{c.f ? `, ${i18n.t.statusForced}` : ''}">
                 {#if codecs[c.k]}
                   <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
@@ -2313,7 +2314,7 @@
         {#snippet pickerOption(opt)}
           <!-- Blue = the value in force, ring = focus (same rule as the language modal above). -->
           <button onclick={() => { picker.set(opt.key); closeModal(); }}
-            data-modal-current={picker.value === opt.key ? '' : null}
+            data-modal-current={picker.value === opt.key ? '' : null} data-secret={activeModal === 'pinKids' ? '' : null}
             class="w-full text-left {picker.grid ? 'px-5 py-3' : 'p-5'} text-xl font-bold text-white rounded-xl
                    focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white
                    {picker.value === opt.key ? 'bg-blue-600' : 'bg-gray-900 hover:bg-gray-700 focus:bg-gray-700'}">
@@ -2405,7 +2406,7 @@
         <h2 class="{DIALOG.title} mb-2">{i18n.t.selectProfile}</h2>
         <div class="flex flex-col gap-2 max-h-[42vh] overflow-y-auto hide-scrollbar">
           {#each pickableUsers(sharedPickerSlot) as u (u.Id)}
-            <button onclick={() => chooseSharedUser(u)}
+            <button onclick={() => chooseSharedUser(u)} data-secret
               class="w-full text-left p-5 text-xl font-bold text-white rounded-xl
                      bg-gray-900 hover:bg-gray-700 focus:bg-gray-700
                      focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white">

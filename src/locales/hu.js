@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Válassz szervert, vagy adj hozzá újat.",
+    firstServerPrompt: "Csatlakoztasd az OcenFint a Jellyfin-szerveredhez.",
     savedServers: "Mentett szerverek",
     addServer: "Új szerver hozzáadása",
     discoverServers: "Automatikus keresés",
     discovering: "Keresés a helyi hálózaton…",
     serverFound: "Találat:",
+    discoverNone: "Nem található szerver. Fut, és a tévé ugyanazon a hálózaton van? A címét kézzel is megadhatod.",
+    discoverKnown: "Minden megtalált szerver már szerepel a listában.",
     serverManualEntry: "vagy add meg kézzel",
     serverAddressPlaceholder: "pl. 192.168.1.100:8096",
     insecureHttpHint: "Titkosítatlan kapcsolat. Ha a szervered támogatja, használj HTTPS-t – különben a jelszavad és a tokened titkosítás nélkül megy át a hálózaton.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Ki néz most?",
+    serverTooOld: "Ezen a szerveren Jellyfin {version} fut. Az OcenFin a 12.2-es és újabb verziókhoz készült, ezért előfordulhat, hogy valami nem működik.",
     passwordPrompt: "Bejelentkezés:",
+    passwordNoneHint: "Hagyd üresen, ha nincs",
     loginText: "Bejelentkezés",
     errLogin: "Hibás jelszó, vagy nem sikerült a bejelentkezés.",
+    errAccountRefused: "A szerver jelenleg nem engedi be ezt a profilt. Lehet, hogy le van tiltva, vagy az engedélyezett időn kívül van.",
     manualLogin: "Bejelentkezés kézzel",
     username: "Felhasználónév",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Nem sikerült megállapítani",
     miTagTranscode: "átalakítva",
     miTagBurned: "beégetve",
+    connectingServer: "Csatlakozás a szerverhez…",
     connectionLostMsg: "A szerver nem érhető el",
     connectionRetrying: "Az OcenFin néhány másodpercenként magától újra próbálkozik.",
     retry: "Újra",
@@ -195,6 +202,8 @@ export default {
     audio: "Hang",
     subtitles: "Feliratok",
     subtitleOff: "Nincs felirat",
+    subtitleWaiting: "A szerver még előkészíti a feliratokat…",
+    subtitleFailed: "A feliratokat nem sikerült betölteni.",
     subtitleSearch: "Felirat keresése…",
     subtitleSearchTitle: "Felirat keresése",
     subtitleSearchNone: "Nincs találat. Ehhez a szervernek feliratszolgáltató kell, például az OpenSubtitles bővítmény.",

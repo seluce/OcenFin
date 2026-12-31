@@ -9,11 +9,14 @@ export default {
 
     // Server management
     serverSelectPrompt: "Wybierz serwer lub dodaj nowy.",
+    firstServerPrompt: "Połącz OcenFin ze swoim serwerem Jellyfin.",
     savedServers: "Zapisane serwery",
     addServer: "Dodaj serwer",
     discoverServers: "Szukaj automatycznie",
     discovering: "Przeszukiwanie sieci lokalnej…",
     serverFound: "Znaleziono:",
+    discoverNone: "Nie znaleziono serwera. Czy jest włączony, a telewizor jest w tej samej sieci? Możesz też wpisać jego adres.",
+    discoverKnown: "Wszystkie znalezione serwery są już na liście.",
     serverManualEntry: "lub wprowadź ręcznie",
     serverAddressPlaceholder: "np. 192.168.1.100:8096",
     insecureHttpHint: "Połączenie nieszyfrowane. Wybierz HTTPS, jeśli serwer je udostępnia — inaczej hasło i token wędrują przez sieć otwartym tekstem.",
@@ -26,9 +29,12 @@ export default {
 
     // Login
     selectUser: "Kto ogląda?",
+    serverTooOld: "Na tym serwerze działa Jellyfin {version}. OcenFin jest przeznaczony dla wersji 12.2 i nowszych, więc coś może nie działać.",
     passwordPrompt: "Wprowadź hasło dla",
+    passwordNoneHint: "Zostaw puste, jeśli go nie ma",
     loginText: "Zaloguj się",
     errLogin: "Nieprawidłowe hasło lub logowanie nie powiodło się.",
+    errAccountRefused: "Serwer nie wpuszcza teraz tego profilu. Może być wyłączony lub poza dozwolonymi godzinami.",
     manualLogin: "Logowanie ręczne",
     username: "Nazwa użytkownika",
 
@@ -117,6 +123,7 @@ export default {
     miPlanFailed: "Nie udało się ustalić",
     miTagTranscode: "konwertowana",
     miTagBurned: "wtopione",
+    connectingServer: "Łączenie z serwerem…",
     connectionLostMsg: "Serwer nieosiągalny",
     connectionRetrying: "OcenFin sam ponawia próbę co kilka sekund.",
     retry: "Ponów",
@@ -195,6 +202,8 @@ export default {
     audio: "Audio",
     subtitles: "Napisy",
     subtitleOff: "Bez napisów",
+    subtitleWaiting: "Serwer wciąż przygotowuje napisy…",
+    subtitleFailed: "Nie udało się wczytać napisów.",
     subtitleSearch: "Szukaj napisów…",
     subtitleSearchTitle: "Szukaj napisów",
     subtitleSearchNone: "Nic nie znaleziono. Serwer potrzebuje do tego dostawcy napisów, np. wtyczki OpenSubtitles.",

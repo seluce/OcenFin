@@ -20,7 +20,7 @@
   import { pickDefaultTracks, rememberChoice, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel, videoCodecLabel } from '../tracklabel.js';
   import { playThemeFor, stopTheme, suppressTheme } from '../thememusic.js';
-  import { buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, startParams, prefetchPlaybackInfo, peekPlaybackInfo, playMethodOf, transcodeTargets, defaultAudioIndex, audioTranscodes, soundConverts, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
+  import { refusalText, buildPlayQueue, playableFor, hasEarlierEpisodes, markEarlierPlayed, playbackPlan, startParams, prefetchPlaybackInfo, peekPlaybackInfo, playMethodOf, transcodeTargets, defaultAudioIndex, audioTranscodes, soundConverts, subtitleBurns, PLAY_METHODS, DIRECT_MAX_BITRATE } from '../playback.js';
   import { session } from '../session.svelte.js';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import AddToPicker from './AddToPicker.svelte';
@@ -31,6 +31,7 @@
   import { cardSteps } from '../cardsteps.svelte.js';
   import TitleMeta from './TitleMeta.svelte';
   import PersonCard from './PersonCard.svelte';
+  import Ring from './Ring.svelte';
 
   let {
     item,
@@ -382,7 +383,7 @@
       if (ask === planAsk) playPlan = describePlan(info.mediaSource, plan, src);
     } catch (e) {
       if (ask !== planAsk) return;
-      playPlan = { error: { NotAllowed: 'playbackNotAllowed', NoCompatibleStream: 'playbackNoStream', RateLimitExceeded: 'playbackRateLimit' }[e?.code] || 'miPlanFailed' };
+      playPlan = { error: refusalText(e?.code) || 'miPlanFailed' };
     }
   }
   // ---- Play asked ahead (§259) ----
@@ -1598,7 +1599,7 @@
 </script>
 
 <!-- A track that turns the playback into a transcode, said before it is picked (playbackPlan's rule, §149) -->
-{#snippet trackTag(key)}<span class="shrink-0 ml-3 text-xs text-amber-300">{i18n.t[key]}</span>{/snippet}
+{#snippet trackTag(key)}<span class="shrink-0 ml-3 text-xs text-amber-300 in-data-active:text-white">{i18n.t[key]}</span>{/snippet}
 
 <!-- The track chips' pieces (§216). The chevron turns by `transform`, not Tailwind's rotate-180 (the `rotate` property):
      on an SVG element Chromium cannot run that one on the compositor, so it cost the main thread a frame each (§223). -->
@@ -1615,13 +1616,13 @@
 <!-- An audio or subtitle track: language, forced/SDH/original and what its title adds, then codec or format dimmer (tracklabel.js, §138) -->
 {#snippet trackName(s)}
   {const l = $derived(trackNames.get(s?.Index))}
-  {#if l}{l.main}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{/if}
+  {#if l}{l.main}{#if l.tech}<span class="opacity-70 in-data-active:opacity-100">{' · ' + l.tech}</span>{/if}{/if}
 {/snippet}
 
 <!-- A version as the list and its field name it: its own name, then resolution, range and codec dimmer (sourceLabels) -->
 {#snippet versionLabel(src)}
   {const l = $derived(sourceLabels.get(src?.Id))}
-  {#if l}{#if l.name}{l.name}{#if l.tech}<span class="opacity-70">{' · ' + l.tech}</span>{/if}{:else}{l.tech}{/if}{#if l.extra}<span class="opacity-70">{' · ' + l.extra}</span>{/if}{/if}
+  {#if l}{#if l.name}{l.name}{#if l.tech}<span class="opacity-70 in-data-active:opacity-100">{' · ' + l.tech}</span>{/if}{:else}{l.tech}{/if}{#if l.extra}<span class="opacity-70 in-data-active:opacity-100">{' · ' + l.extra}</span>{/if}{/if}
 {/snippet}
 
 <!-- -ml-24: the page (its title colour too) and its backdrop run under the sidebar's rail to the screen's edge (§217); its
@@ -1629,7 +1630,7 @@
 <div bind:this={rootEl} class="-ml-24 flex flex-col h-full relative overflow-hidden" style:background-color={tint?.bg}>
   {#if isLoading}
     <div class="flex-1 flex items-center justify-center pl-24">
-      <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+      <Ring late />
     </div>
 
   {:else if loadError}
@@ -1799,7 +1800,7 @@
               class="bg-white hover:bg-gray-200 focus:bg-gray-200 text-black font-bold text-2xl px-12 py-4 rounded-xl
                      focus:outline-none focus:ring-4 focus:ring-blue-500 flex items-center gap-3 shadow-lg">
               {#if playBusy === fullItem.Id}
-                <div class="w-8 h-8 p-1"><div class="w-full h-full border-[3px] border-black border-t-transparent rounded-full animate-spin"></div></div>
+                <Ring class="w-8 h-8 p-1" tone="text-black" />
               {:else}
                 <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 20 20"><path d="M4 4l12 6-12 6z"/></svg>
               {/if}
@@ -1818,7 +1819,7 @@
                 class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white font-bold text-lg px-8 py-4 rounded-xl
                        focus:outline-none focus:ring-4 focus:ring-blue-500 shadow-lg flex items-center gap-2">
                 {#if shuffleBusy === fullItem.Id}
-                  <div class="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  <Ring class="w-6 h-6" tone="text-white" />
                 {:else}
                   <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
                     <polyline points="16 3 21 3 21 8"/>
@@ -2236,7 +2237,7 @@
 {#snippet miHeading(g)}
   <h3 class="{DIALOG.heading} flex items-center gap-2.5 mb-2">
     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d={MI_ICONS[g.key]}/></svg>
-    {g.label}{#if g.count}<span class="ml-1 text-gray-500 tabular-nums">{g.count}</span>{/if}
+    {g.label}{#if g.count}<span class="ml-1 text-gray-400 tabular-nums">{g.count}</span>{/if}
   </h3>
 {/snippet}
 {#if showMediaInfo && fullItem?.MediaSources?.length}
@@ -2251,7 +2252,7 @@
           {#each miGroups as g, i (g.key)}
             <button tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => miGo(i)}
               class="-mb-px pb-3 text-lg font-bold border-b-[3px] focus:outline-none {i === miCurrent ? 'text-white border-blue-500' : 'text-gray-400 border-transparent hover:text-white'}">
-              {g.label}{#if g.count}<span class="ml-2 font-semibold tabular-nums {i === miCurrent ? 'text-gray-300' : 'text-gray-500'}">{g.count}</span>{/if}
+              {g.label}{#if g.count}<span class="ml-2 font-semibold tabular-nums {i === miCurrent ? 'text-gray-300' : 'text-gray-400'}">{g.count}</span>{/if}
             </button>
           {/each}
         </div>
@@ -2314,18 +2315,18 @@
                       </div>
                       {#if s.Type === 'Video'}
                         <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
-                          {#if s.Codec}<div><span class="text-gray-500">Codec:&nbsp;</span>{[videoCodecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
-                          {#if s.Width}<div><span class="text-gray-500">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
-                          {#if rangeDetail(s)}<div><span class="text-gray-500">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
-                          {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                          {#if frameRateLabel(s)}<div><span class="text-gray-500">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
-                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-500">{i18n.t.miBitrate}:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
+                          {#if s.Codec}<div><span class="text-gray-400">Codec:&nbsp;</span>{[videoCodecLabel(s), s.Profile].filter(Boolean).join(' ')}</div>{/if}
+                          {#if s.Width}<div><span class="text-gray-400">{i18n.t.miResolution}:&nbsp;</span>{s.Width}×{s.Height}{s.IsInterlaced ? ` · ${i18n.t.miInterlaced}` : ''}</div>{/if}
+                          {#if rangeDetail(s)}<div><span class="text-gray-400">{i18n.t.miRange}:&nbsp;</span>{rangeDetail(s)}</div>{/if}
+                          {#if s.BitDepth}<div><span class="text-gray-400">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
+                          {#if frameRateLabel(s)}<div><span class="text-gray-400">{i18n.t.miFramerate}:&nbsp;</span>{frameRateLabel(s)}</div>{/if}
+                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-400">{i18n.t.miBitrate}:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
                         </div>
                       {:else if s.Type === 'Audio' && (s.SampleRate || s.BitDepth || s.BitRate)}
                         <div class="grid grid-cols-2 gap-x-6 gap-y-1 mt-1 text-base text-gray-300">
-                          {#if s.SampleRate}<div><span class="text-gray-500">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
-                          {#if s.BitDepth}<div><span class="text-gray-500">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
-                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-500">{i18n.t.miBitrate}:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
+                          {#if s.SampleRate}<div><span class="text-gray-400">{i18n.t.miSampleRate}:&nbsp;</span>{kHz(s.SampleRate)}</div>{/if}
+                          {#if s.BitDepth}<div><span class="text-gray-400">{i18n.t.miBitDepth}:&nbsp;</span>{s.BitDepth} bit</div>{/if}
+                          {#if bitrateLabel(s.BitRate)}<div><span class="text-gray-400">{i18n.t.miBitrate}:&nbsp;</span>{bitrateLabel(s.BitRate)}</div>{/if}
                         </div>
                       {/if}
                     </div>
