@@ -17,6 +17,15 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 - **Chapter names that say something stay.** A name like "Chapter 5: The Arrival" used to be shortened to "Chapter 5".
 - **Very large libraries stay quick.** Scrolling through thousands of titles in one go made every key press slower, down to the
   app hanging. Only the rows near the screen are kept in the page now, so it stays quick however far you scroll.
+- **Posters come sooner while you scroll fast.** Holding the arrow key left many blurred placeholders on screen although the TV
+  had the pictures already; more of them are fetched at once now if they come quickly.
+
+### Fixed
+
+- **A filter after a letter starts at the top again.** Jumping to a letter, scrolling back up to the beginning and then choosing
+  a filter used to show a list that began in the middle of the alphabet.
+- **"New to both" keeps your place.** When the title you were on left the list, the selection could land dozens of titles away.
+  It now goes to the next one that is still there.
 
 ## 2026.12.31
 

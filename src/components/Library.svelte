@@ -9,7 +9,7 @@
   import { diagCount } from '../diag.js';
   import { session } from '../session.svelte.js';
   import { i18n } from '../i18n.svelte.js';
-  import { getItemSubtitle, getItemImageUrl, backdropPreview, blurUp, itemBlurHash, longPress, isShown,
+  import { getItemSubtitle, getItemImageUrl, backdropPreview, blurUp, decodeAhead, itemBlurHash, longPress, isShown,
            isBackKey, makeFocusReturn, holdCardFocus, listAddCount, authHeaders, dlog, markContentChange, libraryIcon, parseRating } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
@@ -336,7 +336,7 @@
   // card now at its place (§260). With no card there is no place to hold: from the cache they come with every library opened,
   // while the last one's empty list still stands.
   let sharedBtn = $state();
-  $effect.pre(() => { if (partnerPlayedIds) untrack(() => { holdCardFocus(libraryGrid, sharedBtn, () => {}); holdPlace(); }); });
+  $effect.pre(() => { if (partnerPlayedIds) untrack(() => { holdCardFocus(libraryGrid, sharedBtn, () => {}, keptCard); if (document.activeElement !== sharedBtn) holdPlace(); }); });
 
   // ── View cache (own LRU, at most 5 libraries) ──────────────
   // The FIRST page only (§253): it is shown for an explicit open, which starts at the top, and every card kept was
@@ -932,7 +932,9 @@
           randomRest = randomRest.slice(ids.length);
           totalLibraryItems = currentItems.length + fresh.length + randomRest.length;
         } else if (!fresh.length) totalLibraryItems = firstLoadedIndex + currentItems.length;
+        holdPlace();   // the first title with a year makes every row higher (secondLine)
         currentItems = [...currentItems, ...fresh];
+        decodeAhead(fresh);
         markContentChange();
         if (listCacheable) cacheLibraryView(currentLibraryId, { items: currentItems, total: totalLibraryItems });
       }
@@ -946,14 +948,17 @@
     if (!card()) { cards.keep(i); await tick(); }
     return card();
   }
+  export const keptCard = () => libraryGrid?.querySelector(`[data-item-id="${visibleLibraryItems[cards.keptAt]?.Id}"]`);   // where focus was, always in the page
   // Cards come or go above: called before, it has the focused card (else the topmost on screen) stand where it stood. The
   // scroller has overflow-anchor off for it (§260): Chromium corrected the offset by itself as well, and the two together
   // threw the focused card off the screen. With focus above the cards — a chip, a button of the heading — that is what stays
-  // in place: it was pushed off the screen, and OK there opened a random film (§260). `above`: how many cards come, if known.
-  function holdPlace(above = 0) {
-    const held = document.activeElement;
-    if (libraryScrollContainer?.contains(held) && !libraryGrid?.contains(held)) return;
-    cards.hold(libraryGrid?.contains(held) ? held.dataset.itemId : null, above);
+  // in place: it was pushed off the screen, and OK there opened a random film (§260). Whatever has focus, once the wheel has
+  // moved it off the screen it is the picture that stays (§291). `above`: cards come in above, and how many (0: not known).
+  function holdPlace(above) {
+    const el = document.activeElement, sc = libraryScrollContainer, at = sc?.contains(el) && el.getBoundingClientRect(), box = at && sc.getBoundingClientRect();
+    const seen = at && at.bottom > box.top && at.top < box.bottom;
+    if (seen && !libraryGrid?.contains(el)) return;
+    cards.hold(seen ? el.dataset.itemId : null, above);
   }
 
   // A held ▲ waits on the top loaded row while the page above is on its way (§260), as a held ▼ does on the last one: it ran
@@ -983,12 +988,13 @@
         if (myToken !== loadToken) return;
         // Same window check as when paging downwards — this page must still join the top of the list.
         if (newStart + count !== firstLoadedIndex) return;
-        const fresh = withoutKnown(items, currentItems), before = visibleLibraryItems.length;
+        const fresh = withoutKnown(items, currentItems);
         holdPlace(sharedWatchMode ? 0 : fresh.length);
         currentItems     = [...fresh, ...currentItems];
-        if (lastFocusedIdx >= 0) lastFocusedIdx += visibleLibraryItems.length - before;
+        decodeAhead(fresh);
         markContentChange();
         firstLoadedIndex = newStart;
+        if (!newStart) currentLetter = '';   // begins at its beginning again: a filter pressed now is not to start at the letter (§291)
       }
     } catch { } finally { if (myToken === loadToken) isFetchingPrev = false; }
   }
@@ -1079,7 +1085,6 @@
   // ── Open details: remember scroll/focus, then to App ───────
   let savedScroll  = 0;
   let lastFocusedId = null;
-  let lastFocusedIdx = -1;
   let lastFocusedEl = null;   // a control rather than a card ("Surprise me") — restoreView's last resort
   function openDetails(item) {
     rememberSpot(item);
@@ -1097,29 +1102,29 @@
     savedScroll   = libraryScrollContainer?.scrollTop || 0;
     lastFocusedId = item?.Id ?? null;
     lastFocusedEl = el;
-    // The POSITION in the rendered grid as well, because the card may not be there on the way back:
-    // App removes an item that no longer matches an active status filter (favourite taken off in
-    // Details), and it does so while restoreView() is already suspended on its tick — so the card
-    // is reliably gone by the time the id is looked up. Position is what survives that.
-    lastFocusedIdx = item ? visibleLibraryItems.findIndex(x => x.Id === item.Id) : -1;
+    // Its PLACE as well, because the card may not be there on the way back: App removes an item that no longer
+    // matches an active status filter (favourite taken off in Details), and it does so while restoreView() is
+    // already suspended on its tick — so the card is reliably gone by the time the id is looked up.
+    const at = item ? visibleLibraryItems.findIndex(x => x.Id === item.Id) : -1;
+    if (at >= 0) cards.keep(at);
   }
 
   // ── Callable from App via bind:this ─────────────────────────
   export async function restoreView() {
     dropStrays();
     await tick();
+    if (cards.fit()) await tick();   // the browser's window was resized meanwhile
     if (libraryScrollContainer) libraryScrollContainer.scrollTop = savedScroll;
     cards.arrange();
     posters.schedule();   // shown again: no scroll event if the offset is the same
     if (lastFocusedId && libraryGrid) {
       let at = visibleLibraryItems.findIndex(x => x.Id === lastFocusedId);
-      // Gone: the card that moved up into its place, so focus stays where the offset just put the
-      // view — falling back to the FIRST card would tear you out of position 200. Clamped, for an
-      // item removed from the end. Landing nowhere is the one option that is not available: the
-      // next key press would open the sidebar.
-      if (at < 0 && lastFocusedIdx >= 0) {
-        at = Math.min(lastFocusedIdx, visibleLibraryItems.length - 1);
-        dlog('[focus] library restore · card gone, took position', lastFocusedIdx, 'of', visibleLibraryItems.length);
+      // Gone: the next one that stayed, so focus is where the offset just put the view — falling back to the FIRST card
+      // would tear you out of position 200. Landing nowhere is the one option that is not available: the next key press
+      // would open the sidebar.
+      if (at < 0) {
+        at = cards.keptAt;
+        dlog('[focus] library restore · card gone, took position', at, 'of', visibleLibraryItems.length);
       }
       if (at >= 0) (await cardAt(at))?.focus();
     } else {
@@ -1177,7 +1182,7 @@
   holdsTitles(() => [currentItems, ...Object.values(viewCache).map(v => v.items)], (write, now) => {
     write();
     for (const id of now.keys()) marked.add(id);
-    if (isShown(libraryGrid) && !cardMenuOpen) holdCardFocus(libraryGrid, retryBtn || sharedBtn, dropStrays);   // sharedBtn: the last film "new to both" was just seen (§260)
+    if (isShown(libraryGrid) && !cardMenuOpen) holdCardFocus(libraryGrid, retryBtn || sharedBtn, dropStrays, keptCard);   // sharedBtn: the last film "new to both" was just seen (§260)
   });
 
   // ── Load on library change / reloadKey ──────────────────────
@@ -1333,7 +1338,7 @@
     <!-- Quick-filter chips: favorites + sorting. The ONE place to sort — a "Sort" button with a dialog
          of the very same options sat above it; pressing the active chip again flips the direction,
          and its arrow shows which way (hence "Name", no longer "Name (A-Z)" under a Z→A arrow). -->
-    <div bind:this={chipRow} class="flex gap-3 mb-6 px-2 py-3 overflow-x-auto hide-scrollbar">
+    <div bind:this={chipRow} onfocusin={cards.letGo} class="flex gap-3 mb-6 px-2 py-3 overflow-x-auto hide-scrollbar">
       <button onclick={() => toggleFilter('isFavorite')} data-fav-chip
         class="shrink-0 flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap
                focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105

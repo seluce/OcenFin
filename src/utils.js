@@ -104,7 +104,8 @@ export function makeFocusReturn() {
 // where the next key opens the sidebar. Then the card now standing at its place (the last one, if it was further down),
 // else `fallback`. A card that is still there but was moved in the page loses focus too (the browser drops it with the
 // move) and gets it back. `apply` makes the change; nothing happens if focus was not on a card of `root` or has moved on.
-export async function holdCardFocus(root, fallback, apply) {
+// `next`: the card now at its place where only a part of the cards is in the page (the library, §290).
+export async function holdCardFocus(root, fallback, apply, next) {
   const cards = () => root?.isConnected ? [...root.querySelectorAll('[data-item-id]')] : [];   // the list may be gone as a whole
   const el = document.activeElement;
   const at = el && root?.contains(el) ? cards().indexOf(el) : -1;
@@ -115,7 +116,7 @@ export async function holdCardFocus(root, fallback, apply) {
   if (now && now !== document.body) return;
   if (el.isConnected) { el.focus(); return; }
   const left = cards();
-  (left[Math.min(at, left.length - 1)] || fallback)?.focus();
+  (next?.() || left[Math.min(at, left.length - 1)] || fallback)?.focus();
 }
 
 // The sort chips of the person page and the favourites (§166/§169, `SortChips.svelte`): the library's three orders a
@@ -1638,6 +1639,38 @@ export function blurHashTint(hash) {
 // Svelte attachment (factory): set the decoded BlurHash as the background of an <img> (cached per hash).
 // On a hash change the attachment re-runs automatically (it is a reactive effect).
 const _blurCache = new Map();
+const BLURS = 1500;   // about 4 KB each; the app runs for days, so the oldest go
+const whenIdle = typeof requestIdleCallback === 'function' ? (run) => requestIdleCallback(run, { timeout: 300 }) : (run) => setTimeout(run);
+const noLonger = typeof requestIdleCallback === 'function' ? cancelIdleCallback : clearTimeout;
+const _due = new Map();   // hash → its decode on the way: the cards waiting for it
+// One decode per hash, in idle time. Without `apply` it is only for the cache; otherwise returns "no longer wanted".
+function decodeSoon(hash, apply) {
+  let due = _due.get(hash);
+  if (!due) {
+    due = { cards: new Set(), keep: !apply };
+    due.id = whenIdle(() => {
+      _due.delete(hash);
+      const t = perfEnabled() ? performance.now() : 0, url = decodeBlurHash(hash);
+      if (_blurCache.size >= BLURS) _blurCache.delete(_blurCache.keys().next().value);
+      _blurCache.set(hash, url);
+      if (t) perfSample('blur', performance.now() - t, { cached: _blurCache.size });
+      for (const show of due.cards) show(url);
+    });
+    _due.set(hash, due);
+  }
+  if (!apply) return;
+  due.cards.add(apply);
+  return () => {
+    due.cards.delete(apply);
+    if (due.cards.size || due.keep || _due.get(hash) !== due) return;
+    noLonger(due.id); _due.delete(hash);
+  };
+}
+// The titles of a library's page as it arrives: their cards are built only a few rows before they are on screen (§290), too late
+// for a hash decoded from there — whole rows came up as plain dark tiles (§291).
+export function decodeAhead(items) {
+  for (const it of items) { const hash = itemBlurHash(it); if (hash && !_blurCache.has(hash)) decodeSoon(hash); }
+}
 // What a poster shows while it waits its turn (posterqueue.js) and once it failed: a transparent pixel, so its BlurHash (the
 // <img>'s own background) shows through. Without a src Chromium draws the broken-image icon and the alt text over it, with
 // alt="" a silver 1 px frame.
@@ -1666,27 +1699,8 @@ export function blurUp(hash) {
     // a second of blocked main thread per page, which is precisely what an arrow press landed in
     // while scrolling. Deferring costs nothing visually: the placeholder appears a frame or two
     // later, and the real poster is still on its way regardless.
-    let cancelled = false;
-    const run = () => {
-      if (cancelled) return;
-      const again = _blurCache.get(hash);          // a sibling card with the same hash beat us to it
-      if (again !== undefined) { apply(again); return; }
-      // Cap: the app runs on the TV for days without a reload — unbounded, the cache would grow with
-      // every hash ever seen. Clearing is cheap (only a few re-decodes afterward).
-      if (_blurCache.size > 500) _blurCache.clear();
-      const t = perfEnabled() ? performance.now() : 0;
-      const url = decodeBlurHash(hash);
-      _blurCache.set(hash, url);
-      if (t) perfSample('blur', performance.now() - t, { cached: _blurCache.size });
-      apply(url);
-    };
-    // timeout keeps it bounded: while scrolling hard there may be no idle time at all, and a
+    // The timeout (whenIdle) keeps it bounded: while scrolling hard there may be no idle time at all, and a
     // placeholder that never arrives would be worse than one that costs a slice of a busy frame.
-    const idle = typeof requestIdleCallback === 'function';
-    const id = idle ? requestIdleCallback(run, { timeout: 300 }) : setTimeout(run, 0);
-    return () => {
-      cancelled = true;
-      if (idle) cancelIdleCallback(id); else clearTimeout(id);
-    };
+    return decodeSoon(hash, apply);
   };
 }

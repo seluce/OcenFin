@@ -2693,7 +2693,8 @@
       if (el && !el.isConnected && spot) {
         const own = spot.grid.isConnected, grid = own ? spot.grid : spot.beside;
         const cards = grid?.isConnected && isShown(grid) ? [...grid.querySelectorAll(':scope > [data-item-id]')] : [];
-        const next = cards[own ? Math.min(spot.index, cards.length - 1) : 0];
+        // The library's grid holds only some of its cards, and not the same ones a moment later: it knows its own place (§291)
+        const next = (own && viewState === 'library' && libraryRef?.keptCard()) || cards[own ? Math.min(spot.index, cards.length - 1) : 0];
         if (next) { focusInPlace(next); dlog('[focus] card restore', why, own ? '· the card now at its place' : '· the next row'); return; }
       }
       const matches = id ? [...document.querySelectorAll(`[data-item-id="${id}"]`)].filter(isShown) : [];
