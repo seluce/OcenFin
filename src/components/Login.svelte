@@ -18,10 +18,11 @@
   import { i18n } from '../i18n.svelte.js';
   import { session } from '../session.svelte.js';
   import { searchNetwork, resolveServer, cleanAddress, isHomeAddress } from '../serversearch.js';
-  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, initialColor, userImageUrl, makeFocusReturn, DIALOG } from '../utils.js';
+  import { focusOnMount, hint, tvKeyboard, dlog, isRepeatedEnter, makeFocusReturn, DIALOG } from '../utils.js';
   import AppMark from './AppMark.svelte';
   import Dialog from './Dialog.svelte';
   import PageNote from './PageNote.svelte';
+  import ProfilePicture from './ProfilePicture.svelte';
   import Ring from './Ring.svelte';
 
   let {
@@ -516,21 +517,6 @@
   {/if}
 {/snippet}
 
-<!-- A profile's picture, round, or its initial on its own colour -->
-{#snippet avatar(user, cls, letter)}
-  <div class="{cls} rounded-full overflow-hidden">
-    {#if user.PrimaryImageTag}
-      <img src={userImageUrl(user)} alt={user.Name} class="w-full h-full object-cover"/>
-    {:else}
-      <!-- No picture: the initial on a colour of its own per name (the avatar palette),
-           so several such profiles are told apart at a glance from the sofa. -->
-      <div class="w-full h-full flex items-center justify-center" style="background-color: {initialColor(user.Name)}">
-        <span class="{letter} font-bold text-white">{(user.Name || '').charAt(0)}</span>
-      </div>
-    {/if}
-  </div>
-{/snippet}
-
 <!-- ============================================================
      PHASE: SERVER SELECTION
 ============================================================ -->
@@ -790,7 +776,7 @@
       <!-- Password entry for the selected profile -->
       {:else if showPasswordForm && pendingUser}
         <div class="max-w-xl w-full flex flex-col items-center text-center">
-          {@render avatar(pendingUser, 'w-32 h-32 mb-6', 'text-5xl')}
+          <ProfilePicture user={pendingUser} class="w-32 h-32 mb-6" letter="text-5xl" />
           <h2 class="text-3xl font-bold text-white mb-8">{i18n.t.passwordPrompt} {pendingUser.Name}</h2>
           {@render plainNote()}
           <input
@@ -869,7 +855,7 @@
               <button onclick={() => handleUserClick(user)} data-user-id={user.Id} data-secret
                 {@attach i === 0 && focusFirstProfile} class="flex flex-col items-center group isolate focus:outline-none">
                 <div class="relative scale-100 group-focus:scale-105 transition-transform duration-200">
-                  {@render avatar(user, 'w-44 h-44 border-4 border-transparent group-focus:border-white group-focus:focus-glow shadow-xl', 'text-6xl')}
+                  <ProfilePicture {user} class="w-44 h-44 border-4 border-transparent group-focus:border-white group-focus:focus-glow shadow-xl" letter="text-6xl" />
                   <!-- The parental PIN's lock on the profiles that ask for it right now (§151), so the request comes as no
                        surprise. On the picture's edge, so the names stay centred under it. -->
                   {#if pinAsks?.(user)}

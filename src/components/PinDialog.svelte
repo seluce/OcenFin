@@ -11,8 +11,9 @@
   // `cancelLabel` ("Switch user"), `backCancels = false` (Back does nothing there) and `solid`.
   import { onDestroy, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
+  import ProfilePicture from './ProfilePicture.svelte';
   import { i18n } from '../i18n.svelte.js';
-  import { focusOnMount, hint, initialColor, userImageUrl, DIALOG } from '../utils.js';
+  import { focusOnMount, hint, DIALOG } from '../utils.js';
   import { checkPin, setPin, clearPin, pinWaitLeft, PIN_LENGTH } from '../parentalpin.svelte.js';
 
   let { mode = 'check', reason = '', user = null, cancelLabel = '', backCancels = true, solid = false,
@@ -85,15 +86,7 @@
   <div class="{DIALOG.panel} p-8 w-full max-w-lg mx-6 flex flex-col items-center gap-4">
     {#if user}
       <div class="flex items-center gap-4 max-w-full">
-        <div class="w-14 h-14 rounded-full overflow-hidden shrink-0">
-          {#if user.PrimaryImageTag}
-            <img src={userImageUrl(user)} alt="" class="w-full h-full object-cover"/>
-          {:else}
-            <div class="w-full h-full flex items-center justify-center" style="background-color: {initialColor(user.Name)}">
-              <span class="text-2xl font-bold text-white">{(user.Name || '').charAt(0)}</span>
-            </div>
-          {/if}
-        </div>
+        <ProfilePicture {user} />
         <span class="text-2xl font-bold text-white truncate">{user.Name}</span>
       </div>
     {/if}

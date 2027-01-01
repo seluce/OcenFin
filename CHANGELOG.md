@@ -19,6 +19,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   app hanging. Only the rows near the screen are kept in the page now, so it stays quick however far you scroll.
 - **Posters come sooner while you scroll fast.** Holding the arrow key left many blurred placeholders on screen although the TV
   had the pictures already; more of them are fetched at once now if they come quickly.
+- **Profile pictures for the shared profile.** The two people you picked for watching together now show with their pictures, and
+  so does the list you pick them from.
 
 ### Fixed
 

@@ -12,6 +12,7 @@
            AVATAR_ICONS, AVATAR_ICON_KEYS, AVATAR_COLORS, renderAvatarPng, renderImageAvatarPng, authHeaders, setDebug, runtimeVersions, getTvDeviceInfo, probeBrowserCodecs, soundForced, setSoundForced, formatLog, clearLogBuffer, uploadLog, makeFocusReturn, uiFade, isRepeatedEnter, UI_SIZES, SEEK_BACK_STEPS, SEEK_FORWARD_STEPS, orderHomeRows, SUB_POSITIONS, asSubPosition, asSubSize, subtitleTextStyle, SUB_HDR_MIN, SUB_HDR_STEP, asHdrDim, userImageUrl } from '../utils.js';
   import Dialog from './Dialog.svelte';
   import PinDialog from './PinDialog.svelte';
+  import ProfilePicture from './ProfilePicture.svelte';
   import Ring from './Ring.svelte';
   import { parental, ageLimit, isKidProfile, setPinOptions, noteProfileEntered } from '../parentalpin.svelte.js';
   import { session } from '../session.svelte.js';
@@ -1319,6 +1320,8 @@
                   {const m = $derived(sharedMembers[slot])}
                   <div class="bg-gray-900/60 border border-gray-700 rounded-xl p-4 flex flex-col items-center justify-center gap-2 min-h-[8rem]">
                     {#if m}
+                      <!-- The picture from the public list, so a changed one follows; a hidden profile is not in it and shows its initial -->
+                      <ProfilePicture class="w-16 h-16" user={{ Id: m.id, Name: m.name, PrimaryImageTag: publicUsers?.find(u => u.Id === m.id)?.PrimaryImageTag }} />
                       <span class="text-white font-bold text-lg text-center break-words">{m.name}</span>
                       {const token = $derived(sharedTokens[selectedServer?.id]?.[m.id] || savedTokens[selectedServer?.id]?.[m.id])}
                       {#if token && !rejectedTokens.includes(token)}
@@ -2408,10 +2411,11 @@
         <div class="flex flex-col gap-2 max-h-[42vh] overflow-y-auto hide-scrollbar">
           {#each pickableUsers(sharedPickerSlot) as u (u.Id)}
             <button onclick={() => chooseSharedUser(u)} data-secret
-              class="w-full text-left p-5 text-xl font-bold text-white rounded-xl
+              class="w-full flex items-center gap-4 text-left px-5 py-4 text-xl font-bold text-white rounded-xl
                      bg-gray-900 hover:bg-gray-700 focus:bg-gray-700
                      focus:outline-none focus:ring-inset focus:ring-4 focus:ring-white">
-              {u.Name}
+              <ProfilePicture class="w-10 h-10" letter="text-lg" user={u} />
+              <span class="min-w-0 break-words">{u.Name}</span>
             </button>
           {:else}
             <p class="text-gray-400 text-lg p-4">{i18n.t.noProfiles}</p>
@@ -2452,7 +2456,10 @@
           class="{DIALOG.primary} w-full text-xl py-4 mt-2 aria-disabled:opacity-50">{i18n.t.confirm}</button>
 
       {:else if activeModal === 'sharedPassword'}
-        <h2 class="{DIALOG.title} mb-2">{sharedPickerUser?.Name}</h2>
+        <div class="flex items-center gap-4 mb-2">
+          <ProfilePicture user={sharedPickerUser} />
+          <h2 class="{DIALOG.title} min-w-0 break-words">{sharedPickerUser?.Name}</h2>
+        </div>
         <input type="password" bind:value={sharedPw} placeholder={i18n.t.password}
           {@attach tvKeyboard}
           onkeydown={(e) => e.key === 'Enter' && commitSharedUser(sharedPickerUser, sharedPw)}
