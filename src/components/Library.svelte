@@ -50,9 +50,14 @@
   // last loaded row whenever a page of 25 (four rows) took longer to come than four presses, and stood on the
   // skeletons until it did. The first page stays 25: the library opens as quickly as before.
   const MORE_LIMIT = 50, MORE_AHEAD = 4000;
-  // A page ABOVE the list (after a letter jump) holds whole rows of six (§260): with 25 every card on screen moved one
-  // column to the right as it came in.
-  const PREV_LIMIT = 24;
+  // A page ABOVE the list (after a letter jump, or where the list let go of its cards) holds whole rows of six (§260): with 25
+  // every card on screen moved one column to the right as it came in. Eight rows, asked for before the last six are reached
+  // (§289): a held ▲ through a long list waited at the top row for pages of four, asked for three rows ahead.
+  const PREV_LIMIT = 48, PREV_AHEAD = 3000;
+  // A list scrolled through in one go lets go of its far end (§289): with thousands of cards in the page every key press cost
+  // more, to seconds at 6000. More than CUT_FROM cards above or below the focused one: KEEP of them stay on that side, the
+  // rest is asked for again on the way back.
+  const KEEP = 300, CUT_FROM = 600;
   // What a card reads (§126): SortName for the A–Z highlight, ChildCount for an empty playlist and the info box's
   // seasons, RecursiveItemCount for a series' watched share — the three of them only come when asked. A series' years
   // (EndDate, Status) come anyway: they are no ItemFields, and the server drops such a name unread (§129).
@@ -71,6 +76,7 @@
   let isFetchingPrev      = $state(false);
   let isLoading           = $state(false);
   let firstLoadedIndex    = $state(0);
+  let listStart           = 0;   // firstLoadedIndex as the list was loaded: 0, or its letter's. Beyond it the list's beginning is gone (§289)
   // The listing did not come (§172): "could not be loaded" with Retry — it used to say the library was empty, and a
   // request that threw raised the "server unreachable" banner by itself, past the fetch wrapper's check (§157).
   let loadFailed          = $state(false);
@@ -350,6 +356,13 @@
     const keys = Object.keys(viewCache);
     if (keys.length >= MAX_CACHED_VIEWS) delete viewCache[keys[0]];
     viewCache[libraryId] = { items: items.slice(0, libraryItemLimit), total, made: listsMade };
+  }
+
+  // … of the list on screen, as long as it still begins with it (§289)
+  function cacheFirstPage() {
+    if (!listCacheable) return;
+    if (!firstLoadedIndex) cacheLibraryView(currentLibraryId, { items: currentItems, total: totalLibraryItems });
+    else if (viewCache[currentLibraryId]) viewCache[currentLibraryId].total = totalLibraryItems;
   }
 
   function currentlyHasFilters() {
@@ -796,7 +809,7 @@
       listKey           = myToken;
       currentItems      = viewCache[lib.Id].items;
       totalLibraryItems = viewCache[lib.Id].total;
-      firstLoadedIndex  = 0;
+      firstLoadedIndex  = listStart = 0;
       isLoading         = false;   // another library's first page may still be out: its answer is dropped, and nobody else would end its skeletons (§253)
       dlog('[Library] from cache', { lib: lib.Name, items: currentItems.length, total: totalLibraryItems });
       return;
@@ -808,7 +821,7 @@
     const startIndex = letter !== null ? await letterStartIndex(lib.Id, letter) : 0;
     if (myToken !== loadToken) return;   // a newer request arrived during the count query
     if (startIndex === null) { loadFailed = true; isLoading = false; return; }   // the list from its beginning is not the letter's (§260)
-    firstLoadedIndex = startIndex;
+    firstLoadedIndex = listStart = startIndex;
 
     let url = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${lib.Id}&Fields=${LIST_FIELDS}${LIST_IMAGES}&SortBy=${currentSort.by}&SortOrder=${currentSort.order}&Limit=${libraryItemLimit}&StartIndex=${startIndex}`;
     url += listQuery;
@@ -927,11 +940,26 @@
           randomRest = randomRest.slice(ids.length);
           totalLibraryItems = currentItems.length + fresh.length + randomRest.length;
         } else if (!fresh.length) totalLibraryItems = firstLoadedIndex + currentItems.length;
-        currentItems = [...currentItems, ...fresh];
+        const at = focusedAt(), cut = at > CUT_FROM ? Math.floor((at - KEEP) / 60) * 60 : 0;   // whole rows at two, four, five and six columns
+        const putBack = cut ? holdPlace() : null;
+        currentItems = [...currentItems.slice(cut), ...fresh];
         markContentChange();
-        if (listCacheable) cacheLibraryView(currentLibraryId, { items: currentItems, total: totalLibraryItems });
+        if (cut) {
+          firstLoadedIndex += cut;
+          tick().then(putBack);
+          dlog('[Library] let go above', { cut, start: firstLoadedIndex, have: currentItems.length });
+        }
+        cacheFirstPage();
       }
     } catch { if (myToken === loadToken) moreFailed(); } finally { if (myToken === loadToken) isFetchingMore = false; }
+  }
+
+  // The focused card's place in the list, -1 where nothing may be let go of (§289): with focus anywhere else — a menu, a chip, a
+  // title page, the wheel's leftover far away — somebody may come back to a card that would be gone. Random cannot ask for
+  // what it showed before, and "new to both" would come back in other columns.
+  function focusedAt() {
+    if (sharedWatchMode || currentSort.by === 'Random' || !libraryGrid || !isShown(libraryScrollContainer)) return -1;
+    return Array.prototype.indexOf.call(libraryGrid.children, document.activeElement);
   }
 
   // Cards come or go above: called before, what it returns called after puts the focused card (else the first one there
@@ -944,8 +972,14 @@
     if (sc?.contains(held) && !libraryGrid?.contains(held)) return () => {};
     const el = libraryGrid?.contains(held) ? held : libraryGrid?.firstElementChild;
     const at = () => el ? el.offsetTop : sc?.scrollHeight;
-    const was = at();
-    return () => { if (sc && (!el || el.isConnected)) sc.scrollTop += at() - was; };
+    const was = at(), top = sc?.scrollTop;   // before: with cards gone above, the browser cuts an offset the shorter page no longer has (§289)
+    return () => {
+      if (!sc || (el && !el.isConnected)) return;
+      const by = at() - was;
+      sc.scrollTop = top + by;
+      savedScroll += by;                          // under a title page: Back goes to where the card is now (§289)
+      if (info) info.scrollTop = sc.scrollTop;     // no scroll of the reader's: the box stays
+    };
   }
 
   // A held ▲ waits on the top loaded row while the page above is on its way (§260), as a held ▼ does on the last one: it ran
@@ -975,8 +1009,11 @@
         if (myToken !== loadToken) return;
         // Same window check as when paging downwards — this page must still join the top of the list.
         if (newStart + count !== firstLoadedIndex) return;
-        const putBack = holdPlace();
-        currentItems     = [...withoutKnown(items, currentItems), ...currentItems];
+        const putBack = holdPlace(), at = focusedAt(), fresh = withoutKnown(items, currentItems);
+        const below   = at >= 0 && currentItems.length - at > CUT_FROM ? at + KEEP : Infinity;
+        if (below < Infinity) dlog('[Library] let go below', { cut: currentItems.length - below, start: newStart });
+        currentItems     = [...fresh, ...currentItems.slice(0, below)];
+        if (lastFocusedIdx >= 0) lastFocusedIdx += fresh.length;
         markContentChange();
         firstLoadedIndex = newStart;
         await tick();
@@ -1025,7 +1062,7 @@
   function infiniteScrollUp(node) {
     const obs = new IntersectionObserver(
       (entries) => { if (entries[0].isIntersecting) { diagCount('library observer fired (previous page)'); loadPreviousLibraryItems(); } },
-      { root: libraryScrollContainer ?? null, rootMargin: '1000px' }
+      { root: libraryScrollContainer ?? null, rootMargin: `${PREV_AHEAD}px` }
     );
     obs.observe(node);
     return () => obs.disconnect();
@@ -1044,7 +1081,7 @@
     const sc = libraryScrollContainer;
     if (sc) {
       if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - MORE_AHEAD) { diagCount('library paging by scroll position (fallback)'); loadMoreLibraryItems(); }
-      if (firstLoadedIndex > 0 && sc.scrollTop <= 1500) loadPreviousLibraryItems();
+      if (firstLoadedIndex > 0 && sc.scrollTop <= PREV_AHEAD) loadPreviousLibraryItems();
     }
     if (scrollTimer) clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
@@ -1139,8 +1176,8 @@
     // Keep the total in sync — otherwise the infinite-scroll sentinel keeps requesting
     // the "missing" item forever (empty responses → endless load-more skeleton).
     totalLibraryItems = Math.max(0, totalLibraryItems - (before - currentItems.length));
-    if (listCacheable) cacheLibraryView(currentLibraryId, { items: currentItems, total: totalLibraryItems });
-    else if (currentLibraryType === 'playlists') dropCachedPage();
+    cacheFirstPage();
+    if (!listCacheable && currentLibraryType === 'playlists') dropCachedPage();
     if (!currentItems.length) tick().then(focusChips);
   }
   // A playlist deleted, renamed or edited with another sort on screen: back to "Name" the cached page would show it as it was (§260)
@@ -1207,7 +1244,8 @@
     const ff = focusFirstOnLoad;
     // A mark made since can put a title into a list filtered by its state, which nothing here holds: such an open asks again (§260)
     const newMarks = ff && marksAt() !== marksMade && untrack(() => activeFilters.isFavorite || !!chosenStatus);
-    if (!newLib && !newKey && !newMarks && listsMade === listAddCount(currentLibraryType)) {
+    const cutOff = ff && untrack(() => !isLoading && firstLoadedIndex > listStart);   // an open starts at the top, and the list let go of it (§289)
+    if (!newLib && !newKey && !newMarks && !cutOff && listsMade === listAddCount(currentLibraryType)) {
       // The SAME library opened again. navigateToLibrary always hands over a fresh object, so this
       // effect runs while nothing actually has to load — items, scroll offset and letter are still
       // there. There is still an explicit open to answer though, and returning early left the view

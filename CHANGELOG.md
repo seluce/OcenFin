@@ -3,6 +3,21 @@
 Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 `public/appinfo.json` as well as the version shown under Settings → Status.
 
+## Unreleased
+
+### Added
+
+- **A list of chapters in the player.** A film with chapters gets a button for it: names and start times, with the running one
+  marked, and OK jumps straight there. Pictures appear if your server creates them, and a colour button can open the list too.
+
+### Changed
+
+- **Several chapters at once.** Pressing "next chapter" a few times in a row now only moves the preview and jumps once at the
+  end, instead of loading the film anew with every press.
+- **Chapter names that say something stay.** A name like "Chapter 5: The Arrival" used to be shortened to "Chapter 5".
+- **Very large libraries stay quick.** Scrolling through thousands of titles in one go made every key press slower, down to the
+  app hanging. The list now lets go of what lies far behind you and loads it again when you come back.
+
 ## 2026.12.31
 
 ### Changed

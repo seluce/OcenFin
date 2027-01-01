@@ -29,8 +29,8 @@ const lastFocus = new WeakMap();
 // getBoundingClientRect() forces layout, getComputedStyle() forces style resolution, and ONE
 // arrow press asks for the same elements up to four times: isVisible() measures every focusable
 // in the group, pickGeometric() then measures the very same candidates again, and the Left/Right
-// fallback runs that whole pick a second time. The library group grows with paging (25 items per
-// page, never trimmed — CODE-HEALTH §8), so this is several hundred elements × 4 in a long
+// fallback runs that whole pick a second time. The library group grows with paging (to
+// about 700 cards, then it lets go of the far ones — CODE-HEALTH §289), so this is several hundred elements × 4 in a long
 // browsing session, which is exactly where D-pad latency creeps up.
 //
 // Caching is safe because the decision phase only READS layout: nothing writes to the DOM between

@@ -70,6 +70,7 @@
     { key: 'off',            name: i18n.t.remoteActionOff },
     { key: 'chapterPrev',    name: i18n.t.chapterPrev },
     { key: 'chapterNext',    name: i18n.t.chapterNext },
+    { key: 'chapterList',    name: i18n.t.remoteActionChapterList },
     { key: 'subtitleToggle', name: i18n.t.remoteActionSubtitleToggle },
     { key: 'subtitleNext',   name: i18n.t.remoteActionSubtitleNext },
     { key: 'subtitleMenu',   name: i18n.t.remoteActionSubtitleMenu },

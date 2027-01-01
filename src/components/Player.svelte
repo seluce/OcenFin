@@ -495,7 +495,7 @@
     else if (cmd === 'nexttrack') { if (nextEpisode) goToNextEpisode(true); }
     else if (cmd === 'previoustrack') { goToPrevEpisode(); }
   }
-  let settingsTab   = $state('audio');     // 'audio' | 'subtitle' — which section is shown in the panel
+  let settingsTab   = $state('audio');     // 'audio' | 'subtitle' | 'chapters' — which section is shown in the panel
   let controlsTimeout;
   let isFavorite = $state(untrack(() => item.UserData?.IsFavorite || false));
 
@@ -1733,22 +1733,18 @@
     if (!nextEpisode && !showStillWatching) onExit?.();
   }
 
-  // Current chapter name (for display while seeking). Meaningless auto-names (timestamps,
-  // "Chapter N", plain numbers) are replaced by a clean "Chapter N".
-  let currentChapterName = $derived.by(() => {
-    if (!chapters?.length) return null;
-    let idx = -1;
-    for (let i = 0; i < chapters.length; i++) {
-      if ((chapters[i].StartPositionTicks / 10000000) <= displayTime) idx = i; else break;
-    }
-    if (idx < 0) return null;
-    const raw = (chapters[idx].Name || '').trim();
-    const junk = !raw
-      || /^\(?\d+\)?[\s:.]*\d{1,2}[:.]\d{2}([:.]\d{2})?([:.]\d{1,3})?$/.test(raw)   // (01)00:00:00:000 etc.
-      || /^(chapter|kapitel|chapitre|capitolo|cap[ií]tulo)\b/i.test(raw)
-      || /^\d{1,3}$/.test(raw);
-    return junk ? `${i18n.t.chapter} ${idx + 1}` : raw;
-  });
+  // The chapters in order of time, as the marks, the jumps, the list and the preview all read them. `index` is the server's
+  // number, which its picture goes by. Meaningless auto-names (timestamps, "Chapter N", plain numbers) become a clean
+  // "Chapter N" in the app's language; "Chapter 5: The Arrival" says something and stays.
+  let chapterList = $derived(chapters
+    .map((c, index) => ({ index, start: c.StartPositionTicks / 10000000, name: (c.Name || '').trim(), tag: c.ImageTag }))
+    .sort((a, b) => a.start - b.start)
+    .map((c, n) => (!c.name
+      || /^\(?\d+\)?[\s:.]*\d{1,2}[:.]\d{2}([:.]\d{2})?([:.]\d{1,3})?$/.test(c.name)   // (01)00:00:00:000 etc.
+      || /^(chapter|kapitel|chapitre|capitolo|cap[ií]tulo)\b[\s.:#-]*\d*$/i.test(c.name)
+      || /^\d{1,3}$/.test(c.name) ? { ...c, name: `${i18n.t.chapter} ${n + 1}` } : c)));
+  // The chapter the shown time lies in, -1 before the first. With half a second to spare: a jump to its start may land just before it
+  let chapterNow = $derived(chapterList.findLastIndex(c => c.start <= displayTime + 0.5));
 
   // Auto-skip (depends on the setting + intro/outro data: media segments, else named chapters).
   // Flags prevent repeated jumping; reset on episode change via the {#key} remount.
@@ -2429,8 +2425,11 @@
     // Going back means "I'm not done with this episode", as a digit or a chapter jump does: the video plays on under the
     // preview, and the countdown ran out while ◄◄ was still held (§260). Forward keeps it (§34).
     if (seconds < 0 && nextCountdown !== null) cancelCountdown();
-    if (!isSeeking) { isSeeking = true; seekTime = currentTime; }
-    seekTime = Math.max(0, Math.min(duration, seekTime + seconds));
+    previewSeek(Math.max(0, Math.min(duration, (isSeeking ? seekTime : currentTime) + seconds)));
+  }
+  function previewSeek(t) {
+    isSeeking = true;
+    seekTime = t;
     resetControlsTimeout();
     if (seekCommitTimer) clearTimeout(seekCommitTimer);
     seekCommitTimer = setTimeout(commitSeek, 700);
@@ -2442,11 +2441,9 @@
     isSeeking = false;
   }
 
-  // Chapter jumps — only useful/visible when the video has real chapter markers
+  // Chapter jumps — only useful/visible when the video has real chapter markers. Several presses in a row move the preview
+  // and jump ONCE, as skip() does (issue #53): with a stream the server converts, every jump starts its work afresh.
   let hasChapterNav = $derived(showChapters && chapters.length > 1);
-  function chapterStartsSorted() {
-    return chapters.map(c => c.StartPositionTicks / 10000000).sort((a, b) => a - b);
-  }
   function chapterPrev() {
     if (!videoElement) return;
     // An explicit chapter jump during the outro countdown means "I'm not done with this episode"
@@ -2456,17 +2453,24 @@
     if (nextCountdown !== null) cancelCountdown();
     const t = isSeeking ? seekTime : videoElement.currentTime;   // from the place on screen
     // 3 s tolerance: shortly after a chapter start you jump to the previous chapter
-    const target = [...chapterStartsSorted()].reverse().find(s => s < t - 3);
-    seekTo(target ?? 0);
-    resetControlsTimeout();
+    previewSeek(chapterList.findLast(c => c.start < t - 3)?.start ?? 0);
   }
   function chapterNext() {
     if (!videoElement) return;
     if (nextCountdown !== null) cancelCountdown();   // same rule as chapterPrev
     const t = isSeeking ? seekTime : videoElement.currentTime;
-    const target = chapterStartsSorted().find(s => s > t + 0.5);
-    if (target != null) seekTo(target);
-    resetControlsTimeout();
+    const next = chapterList.find(c => c.start > t + 0.5);
+    if (next) previewSeek(next.start);
+    else resetControlsTimeout();
+  }
+  let chapterPics = $derived(chapters.some(c => c.ImageTag));
+  const chapterImageUrl = (c) => `${session.serverUrl}/Items/${item.Id}/Images/Chapter/${c.index}?tag=${c.tag}&maxWidth=320&quality=80&format=webp`;
+  // OK in the chapter list: one jump, and the list closes. The film had run to its end under it → it plays on from there.
+  function pickChapter(c) {
+    if (!videoElement) return;
+    if (videoElement.ended) videoElement.addEventListener('seeked', () => videoElement?.play().catch(() => {}), { once: true });
+    seekTo(c.start);
+    toggleSettings();
   }
 
   // Focus after closing the panel/switching tracks back onto the triggering button (subtitle/audio),
@@ -2475,7 +2479,8 @@
   // up — focusing the invisible container would leave no focus ring. Last resort stays the container (first start, hard reload).
   function restoreControlFocus() {
     // What waited for the panel: an end of the video goes on now, and a prompt has taken the focus itself (focusOnMount).
-    if (videoElement?.ended) { onVideoEnded(); if (handingOff || gone) return; }
+    // Not while a jump out of the end is under way (pickChapter): `ended` may still say so.
+    if (videoElement?.ended && !videoElement.seeking) { onVideoEnded(); if (handingOff || gone) return; }
     if (onPrompt()) return;
     if (controlOpener && document.contains(controlOpener)) { controlOpener.focus(); return; }
     if (showControls && playPauseBtn) { playPauseBtn.focus(); return; }
@@ -2502,6 +2507,7 @@
     if (root && root.contains(document.activeElement)) playerContainer?.focus();
   }
 
+  let panelTitle = $derived(settingsTab === 'audio' ? i18n.t.audio : settingsTab === 'chapters' ? i18n.t.chapters : i18n.t.subtitles);
   // Opens/closes the track panel: focus goes to its first entry, and back to the opener on close.
   async function toggleSettings() {
     if (!showSettings) {
@@ -2526,7 +2532,7 @@
     }
   }
 
-  // Opens the panel directly on the audio or subtitle section (dedicated buttons instead of the gear).
+  // Opens the panel directly on the audio, subtitle or chapter section (dedicated buttons instead of the gear).
   // Same key with the same tab open → close.
   async function openSettings(tab) {
     if (showSettings && settingsTab === tab) { toggleSettings(); return; }
@@ -2538,11 +2544,15 @@
     if (!showSettings) { await toggleSettings(); }
     else { await tick(); focusPanelTrack(); }
   }
-  // The panel opens on the track that plays (§220: no ✕ above it any more — Back closes), else its first entry, else
+  // The panel opens on the track or chapter that plays (§220: no ✕ above it any more — Back closes), else its first entry, else
   // itself: a file whose data lists no audio track (a silent clip, one the server has not probed yet) opened an empty
   // panel and left focus on the HUD's button OUTSIDE its trap (§246)
   function focusPanelTrack() {
-    (settingsPanel?.querySelector('[data-selected]') || settingsPanel?.querySelector('button') || settingsPanel)?.focus();
+    const el = settingsPanel?.querySelector('[data-selected]') || settingsPanel?.querySelector('button');
+    (el || settingsPanel)?.focus({ preventScroll: true });
+    // In the middle of the list, so what comes before and after it shows; by hand, as in focusListCard()
+    const box = el?.parentElement;
+    if (box) box.scrollTop = el.offsetTop - box.offsetTop - (box.clientHeight - el.offsetHeight) / 2;
   }
 
   // ── Episode list (2026-12-17) ─────────────────────────────────────────────────────────
@@ -2658,8 +2668,9 @@
   // between firmware levels. Reading both means a firmware that only sends one of them still works.
   const REMOTE_COLOR_KEYCODES = { 403: 'remoteColorRed', 404: 'remoteColorGreen', 405: 'remoteColorYellow', 406: 'remoteColorBlue' };
   const REMOTE_COLOR_NAMES = { ColorF0Red: 'remoteColorRed', ColorF1Green: 'remoteColorGreen', ColorF2Yellow: 'remoteColorYellow', ColorF3Blue: 'remoteColorBlue' };
-  // The two actions that open the settings panel, and which tab each one wants.
-  const REMOTE_MENU_TABS = { subtitleMenu: 'subtitle', audioMenu: 'audio' };
+  // The actions that open the settings panel, and which tab each one wants — no chapter list where there are no chapters.
+  const REMOTE_MENU_TABS = { subtitleMenu: 'subtitle', audioMenu: 'audio', chapterList: 'chapters' };
+  const menuTab = (action) => (action === 'chapterList' && !hasChapterNav ? null : REMOTE_MENU_TABS[action]);
   // Which colour pref (if any) a key event addresses — used by the normal dispatch below AND by
   // the early-return branch that runs while the settings panel is already open.
   const remoteColorPref = (e) => REMOTE_COLOR_KEYCODES[e.keyCode] || REMOTE_COLOR_NAMES[e.key];
@@ -2687,7 +2698,8 @@
         else                                 openSettings('subtitle');   // nothing to restore yet → let them pick
         return true;
       case 'subtitleMenu':
-      case 'audioMenu':      openSettings(REMOTE_MENU_TABS[action]); return true;
+      case 'audioMenu':
+      case 'chapterList':    if (!menuTab(action)) return false; openSettings(menuTab(action)); return true;
       case 'episodeList':    if (!canListEpisodes) return false; openEpisodes(); return true;
       case 'audioNext':      return nextTrack('audio');
       case 'subtitleNext':   return nextTrack('subtitle');
@@ -2797,7 +2809,7 @@
       // when the other tab is requested). Only the two menu actions are handled here; every other
       // colour action stays inert while the panel is up, because the panel owns the remaining keys
       // (arrows navigate its list, OK activates an entry, Back closes).
-      const tab = REMOTE_MENU_TABS[playbackPrefs[remoteColorPref(e)]];
+      const tab = menuTab(playbackPrefs[remoteColorPref(e)]);
       if (tab) { e.preventDefault(); e.stopPropagation(); openSettings(tab); }
       else if (playbackPrefs[remoteColorPref(e)] === 'episodeList' && canListEpisodes) { e.preventDefault(); e.stopPropagation(); openEpisodes(); }
       // "Subtitles on/off" opens the panel too while there is none to bring back (§260)
@@ -2811,11 +2823,11 @@
     if (showEpisodes) {
       const action = playbackPrefs[remoteColorPref(e)];
       if (isBackKey(e) || action === 'episodeList') { e.preventDefault(); e.stopPropagation(); closeEpisodes(); return; }
-      if (REMOTE_MENU_TABS[action]) {
+      if (menuTab(action)) {
         e.preventDefault(); e.stopPropagation();
         const opener = controlOpener;   // the track panel closes onto the button that opened the list, not onto a card
         showEpisodes = false;
-        openSettings(REMOTE_MENU_TABS[action]);
+        openSettings(menuTab(action));
         controlOpener = opener;
         return;
       }
@@ -3214,18 +3226,18 @@
                             background-position:-{trickplayTile.x}px -{trickplayTile.y}px;
                             background-repeat:no-repeat;"></div>
               {/if}
-              {#if showChapters && currentChapterName}
-                <span class="text-sm font-semibold text-white/80 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">{currentChapterName}</span>
+              {#if showChapters && chapterNow >= 0}
+                <span class="text-sm font-semibold text-white/80 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">{chapterList[chapterNow].name}</span>
               {/if}
               <span class="text-4xl font-bold text-white tabular-nums drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">{formatTime(seekTime)}</span>
             </div>
           {/if}
-          {#if showChapters && duration > 0 && chapters.length > 1}
-            <!-- Keyed by position in the list: two chapters at the same timestamp (common in rips) made
+          {#if hasChapterNav && duration > 0}
+            <!-- Keyed by the server's number: two chapters at the same timestamp (common in rips) made
                  StartPositionTicks a duplicate key, and Svelte aborts the render on one. -->
-            {#each chapters as ch, i (i)}
+            {#each chapterList as c (c.index)}
               <div class="absolute top-1/2 -translate-y-1/2 w-0.5 h-3 bg-white/60 rounded-full pointer-events-none"
-                   style="left: {(ch.StartPositionTicks / 10000000 / duration) * 100}%"></div>
+                   style="left: {(c.start / duration) * 100}%"></div>
             {/each}
           {/if}
         </div>
@@ -3341,6 +3353,16 @@
               </svg>
             </button>
           {/if}
+          <!-- CHAPTERS — the list of them (issue #53); with the chapter marks, like the two jump buttons -->
+          {#if hasChapterNav}
+            <button onclick={(e) => { e.stopPropagation(); openSettings('chapters'); }} aria-label={i18n.t.chapters} {@attach hint()}
+              class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white
+                     {showSettings && settingsTab === 'chapters' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white focus:text-white'}">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+              </svg>
+            </button>
+          {/if}
           <!-- Favorite -->
           <button onclick={toggleFavorite} aria-label={isFavorite ? i18n.t.removeFavorite : i18n.t.addFavorite} {@attach hint()}
             class="p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-white {isFavorite ? 'text-red-500' : 'text-gray-400 hover:text-white focus:text-white'}">
@@ -3426,12 +3448,13 @@
          running video it would still force a re-sample per video frame (expensive on the B4). -->
     {#if showSettings}
       <div bind:this={settingsPanel} data-focus-trap transition:uiFade onoutrostart={dropTrapOnOutro} onintrostart={trapOnReopen} tabindex="-1"
-        aria-label={settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}
-        class="grow-in origin-bottom-right absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 w-96 max-h-[60vh] focus:outline-none">
+        aria-label={panelTitle}
+        class="grow-in origin-bottom-right absolute bottom-32 right-12 bg-gray-900/95 border border-gray-700 rounded-2xl shadow-2xl z-[60] p-6 flex flex-col gap-6 {settingsTab === 'chapters' ? 'w-[32rem]' : 'w-96'} max-h-[60vh] focus:outline-none">
 
-        <h2 class="text-2xl font-bold text-white">{settingsTab === 'audio' ? i18n.t.audio : i18n.t.subtitles}</h2>
+        <h2 class="text-2xl font-bold text-white">{panelTitle}</h2>
 
-        <div class="overflow-y-auto hide-scrollbar flex flex-col gap-2">
+        <!-- lookahead(): the chapters' pictures a screen ahead, not all at once beside the running film (§185) -->
+        <div class="overflow-y-auto hide-scrollbar flex flex-col gap-2" {@attach settingsTab === 'chapters' && lookahead()}>
 
           {#if settingsTab === 'audio'}
             {#each audioMenu as stream (stream.Index)}
@@ -3443,6 +3466,21 @@
               </button>
             {:else}
               <p class="text-gray-500 text-sm p-3">—</p>
+            {/each}
+          {:else if settingsTab === 'chapters'}
+            <!-- Pictures only where the server made some (off by default there) -->
+            {#each chapterList as c, n (c.index)}
+              <button onclick={() => pickChapter(c)} data-selected={n === chapterNow || null}
+                class="flex items-center gap-4 text-left {chapterPics ? 'p-2 pr-3' : 'p-3'} rounded-lg font-medium text-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white
+                       {n === chapterNow ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700 focus:bg-gray-700'}">
+                {#if chapterPics}
+                  <span class="shrink-0 w-24 aspect-video rounded-md overflow-hidden bg-gray-900">
+                    {#if c.tag}<img src={chapterImageUrl(c)} alt="" loading="lazy" class="w-full h-full object-cover" />{/if}
+                  </span>
+                {/if}
+                <span class="flex-1 min-w-0 line-clamp-2">{c.name}</span>
+                <span class="shrink-0 tabular-nums opacity-70 in-data-selected:opacity-100">{formatTime(c.start)}</span>
+              </button>
             {/each}
           {:else}
             <button onclick={() => changeTrack('subtitle', -1)} data-selected={selectedSubtitleIndex === -1 || null}
