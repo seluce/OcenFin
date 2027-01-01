@@ -11,11 +11,15 @@ import { isShown, PIXEL } from './utils.js';
 
 const FLY = 6;
 const STUCK_MS = 15000;   // a poster that never answers gives its place back (the request itself goes on)
+// Posters of cards taken out of the page (gridwindow.svelte.js) are held on to: nothing else does, and the browser asked the
+// server for 173 of 235 again on the next way down (§290). Held, one stands there at once when its card comes back.
+const HELD = 300;
 
 export function posterQueue(scrollerOf, gridOf) {
   const urls = new WeakMap();   // img → its poster
   const waiting = new Set();    // not asked for yet
   const flying = new Map();     // asked for, not answered → its stuck timer
+  const held = new Map();       // poster → an image outside the page, the latest last
   let next = [];                // the last pump's near posters not started yet, nearest first
   let frame = 0, lastTop = 0, dir = 1;
 
@@ -71,9 +75,17 @@ export function posterQueue(scrollerOf, gridOf) {
   return {
     // {@attach posters.poster(url)} on the card's <img> (no src, no loading="lazy")
     poster: (url) => (img) => {
-      if (!img.getAttribute('src')) img.src = PIXEL;     // a new URL for a shown poster keeps the old one meanwhile
-      urls.set(img, url); waiting.add(img); schedule();
+      if (held.has(url)) img.src = url;
+      else {
+        if (!img.getAttribute('src')) img.src = PIXEL;     // a new URL for a shown poster keeps the old one meanwhile
+        urls.set(img, url); waiting.add(img); schedule();
+      }
       return () => {
+        if (!waiting.has(img) && !flying.has(img) && img.complete && img.naturalWidth > 1) {   // 1 = PIXEL: this poster could not be loaded
+          held.delete(url);
+          const keep = new Image(); keep.src = url; held.set(url, keep);
+          if (held.size > HELD) held.delete(held.keys().next().value);
+        }
         waiting.delete(img);
         if (flying.has(img)) { clearTimeout(flying.get(img)); flying.delete(img); img.removeEventListener('load', onEnd); img.removeEventListener('error', onEnd); schedule(); }
       };
@@ -82,7 +94,7 @@ export function posterQueue(scrollerOf, gridOf) {
     destroy() {
       cancelAnimationFrame(frame); frame = 0;
       for (const t of flying.values()) clearTimeout(t);
-      flying.clear(); waiting.clear(); next = [];
+      flying.clear(); waiting.clear(); held.clear(); next = [];
     },
   };
 }

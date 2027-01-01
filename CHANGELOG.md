@@ -16,7 +16,7 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   end, instead of loading the film anew with every press.
 - **Chapter names that say something stay.** A name like "Chapter 5: The Arrival" used to be shortened to "Chapter 5".
 - **Very large libraries stay quick.** Scrolling through thousands of titles in one go made every key press slower, down to the
-  app hanging. The list now lets go of what lies far behind you and loads it again when you come back.
+  app hanging. Only the rows near the screen are kept in the page now, so it stays quick however far you scroll.
 
 ## 2026.12.31
 

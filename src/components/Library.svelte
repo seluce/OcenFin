@@ -16,9 +16,11 @@
   import Ring from './Ring.svelte';
   import { focusFromPointer } from '../spatialnav.js';
   import { posterQueue } from '../posterqueue.js';
+  import { gridWindow } from '../gridwindow.svelte.js';
   import { listLabel } from '../watchlist.svelte.js';
   import { holdsTitles, marksAt } from '../marks.js';
-  const GRID = 'grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 pr-4';
+  // --cols: gridwindow.svelte.js reads the number there — the grid's own columns still count the old one while cards stand in it
+  const GRID = 'grid items-start [--cols:2] md:[--cols:4] lg:[--cols:5] xl:[--cols:6] grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-6 pr-4';
   const FUNNEL_ICON = 'M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z';
 
   let {
@@ -50,14 +52,10 @@
   // last loaded row whenever a page of 25 (four rows) took longer to come than four presses, and stood on the
   // skeletons until it did. The first page stays 25: the library opens as quickly as before.
   const MORE_LIMIT = 50, MORE_AHEAD = 4000;
-  // A page ABOVE the list (after a letter jump, or where the list let go of its cards) holds whole rows of six (§260): with 25
-  // every card on screen moved one column to the right as it came in. Eight rows, asked for before the last six are reached
-  // (§289): a held ▲ through a long list waited at the top row for pages of four, asked for three rows ahead.
+  // A page ABOVE the list (after a letter jump) holds whole rows of six (§260): with 25 every card on screen moved one column
+  // to the right as it came in. Eight rows, asked for before the last six are reached (§289): a held ▲ waited at the top row
+  // for pages of four, asked for three rows ahead.
   const PREV_LIMIT = 48, PREV_AHEAD = 3000;
-  // A list scrolled through in one go lets go of its far end (§289): with thousands of cards in the page every key press cost
-  // more, to seconds at 6000. More than CUT_FROM cards above or below the focused one: KEEP of them stay on that side, the
-  // rest is asked for again on the way back.
-  const KEEP = 300, CUT_FROM = 600;
   // What a card reads (§126): SortName for the A–Z highlight, ChildCount for an empty playlist and the info box's
   // seasons, RecursiveItemCount for a series' watched share — the three of them only come when asked. A series' years
   // (EndDate, Status) come anyway: they are no ItemFields, and the server drops such a name unread (§129).
@@ -76,7 +74,6 @@
   let isFetchingPrev      = $state(false);
   let isLoading           = $state(false);
   let firstLoadedIndex    = $state(0);
-  let listStart           = 0;   // firstLoadedIndex as the list was loaded: 0, or its letter's. Beyond it the list's beginning is gone (§289)
   // The listing did not come (§172): "could not be loaded" with Retry — it used to say the library was empty, and a
   // request that threw raised the "server unreachable" banner by itself, past the fetch wrapper's check (§157).
   let loadFailed          = $state(false);
@@ -339,7 +336,7 @@
   // card now at its place (§260). With no card there is no place to hold: from the cache they come with every library opened,
   // while the last one's empty list still stands.
   let sharedBtn = $state();
-  $effect.pre(() => { if (partnerPlayedIds) untrack(() => { holdCardFocus(libraryGrid, sharedBtn, () => {}); if (libraryGrid?.firstElementChild) tick().then(holdPlace()); }); });
+  $effect.pre(() => { if (partnerPlayedIds) untrack(() => { holdCardFocus(libraryGrid, sharedBtn, () => {}); holdPlace(); }); });
 
   // ── View cache (own LRU, at most 5 libraries) ──────────────
   // The FIRST page only (§253): it is shown for an explicit open, which starts at the top, and every card kept was
@@ -356,13 +353,6 @@
     const keys = Object.keys(viewCache);
     if (keys.length >= MAX_CACHED_VIEWS) delete viewCache[keys[0]];
     viewCache[libraryId] = { items: items.slice(0, libraryItemLimit), total, made: listsMade };
-  }
-
-  // … of the list on screen, as long as it still begins with it (§289)
-  function cacheFirstPage() {
-    if (!listCacheable) return;
-    if (!firstLoadedIndex) cacheLibraryView(currentLibraryId, { items: currentItems, total: totalLibraryItems });
-    else if (viewCache[currentLibraryId]) viewCache[currentLibraryId].total = totalLibraryItems;
   }
 
   function currentlyHasFilters() {
@@ -807,9 +797,10 @@
     marksMade = marksAt();
     if (listCacheable && viewCache[lib.Id]?.made === listsMade && letter === null) {
       listKey           = myToken;
+      cards.reset();
       currentItems      = viewCache[lib.Id].items;
       totalLibraryItems = viewCache[lib.Id].total;
-      firstLoadedIndex  = listStart = 0;
+      firstLoadedIndex  = 0;
       isLoading         = false;   // another library's first page may still be out: its answer is dropped, and nobody else would end its skeletons (§253)
       dlog('[Library] from cache', { lib: lib.Name, items: currentItems.length, total: totalLibraryItems });
       return;
@@ -817,11 +808,12 @@
 
     isLoading    = true;
     currentItems = [];
+    cards.reset();
 
     const startIndex = letter !== null ? await letterStartIndex(lib.Id, letter) : 0;
     if (myToken !== loadToken) return;   // a newer request arrived during the count query
     if (startIndex === null) { loadFailed = true; isLoading = false; return; }   // the list from its beginning is not the letter's (§260)
-    firstLoadedIndex = listStart = startIndex;
+    firstLoadedIndex = startIndex;
 
     let url = `${session.serverUrl}/Items?UserId=${selectedUser.Id}&ParentId=${lib.Id}&Fields=${LIST_FIELDS}${LIST_IMAGES}&SortBy=${currentSort.by}&SortOrder=${currentSort.order}&Limit=${libraryItemLimit}&StartIndex=${startIndex}`;
     url += listQuery;
@@ -940,53 +932,35 @@
           randomRest = randomRest.slice(ids.length);
           totalLibraryItems = currentItems.length + fresh.length + randomRest.length;
         } else if (!fresh.length) totalLibraryItems = firstLoadedIndex + currentItems.length;
-        const at = focusedAt(), cut = at > CUT_FROM ? Math.floor((at - KEEP) / 60) * 60 : 0;   // whole rows at two, four, five and six columns
-        const putBack = cut ? holdPlace() : null;
-        currentItems = [...currentItems.slice(cut), ...fresh];
+        currentItems = [...currentItems, ...fresh];
         markContentChange();
-        if (cut) {
-          firstLoadedIndex += cut;
-          tick().then(putBack);
-          dlog('[Library] let go above', { cut, start: firstLoadedIndex, have: currentItems.length });
-        }
-        cacheFirstPage();
+        if (listCacheable) cacheLibraryView(currentLibraryId, { items: currentItems, total: totalLibraryItems });
       }
     } catch { if (myToken === loadToken) moreFailed(); } finally { if (myToken === loadToken) isFetchingMore = false; }
   }
 
-  // The focused card's place in the list, -1 where nothing may be let go of (§289): with focus anywhere else — a menu, a chip, a
-  // title page, the wheel's leftover far away — somebody may come back to a card that would be gone. Random cannot ask for
-  // what it showed before, and "new to both" would come back in other columns.
-  function focusedAt() {
-    if (sharedWatchMode || currentSort.by === 'Random' || !libraryGrid || !isShown(libraryScrollContainer)) return -1;
-    return Array.prototype.indexOf.call(libraryGrid.children, document.activeElement);
+  // The list's card at this index, put into the page first if its row is not in it
+  async function cardAt(i) {
+    const id = visibleLibraryItems[i]?.Id, card = () => libraryGrid?.querySelector(`[data-item-id="${id}"]`);
+    if (!id) return null;
+    if (!card()) { cards.keep(i); await tick(); }
+    return card();
   }
-
-  // Cards come or go above: called before, what it returns called after puts the focused card (else the first one there
-  // was; with none, after a letter past the last title, the end of the list) back where it stood on screen. The scroller has
-  // overflow-anchor off for it (§260): Chromium corrected the offset by itself as well, and the two together threw the
-  // focused card off the screen. With focus above the cards — a chip, a button of the heading — that is what stays in place:
-  // it was pushed off the screen, and OK there opened a random film (§260).
-  function holdPlace() {
-    const sc = libraryScrollContainer, held = document.activeElement;
-    if (sc?.contains(held) && !libraryGrid?.contains(held)) return () => {};
-    const el = libraryGrid?.contains(held) ? held : libraryGrid?.firstElementChild;
-    const at = () => el ? el.offsetTop : sc?.scrollHeight;
-    const was = at(), top = sc?.scrollTop;   // before: with cards gone above, the browser cuts an offset the shorter page no longer has (§289)
-    return () => {
-      if (!sc || (el && !el.isConnected)) return;
-      const by = at() - was;
-      sc.scrollTop = top + by;
-      savedScroll += by;                          // under a title page: Back goes to where the card is now (§289)
-      if (info) info.scrollTop = sc.scrollTop;     // no scroll of the reader's: the box stays
-    };
+  // Cards come or go above: called before, it has the focused card (else the topmost on screen) stand where it stood. The
+  // scroller has overflow-anchor off for it (§260): Chromium corrected the offset by itself as well, and the two together
+  // threw the focused card off the screen. With focus above the cards — a chip, a button of the heading — that is what stays
+  // in place: it was pushed off the screen, and OK there opened a random film (§260). `above`: how many cards come, if known.
+  function holdPlace(above = 0) {
+    const held = document.activeElement;
+    if (libraryScrollContainer?.contains(held) && !libraryGrid?.contains(held)) return;
+    cards.hold(libraryGrid?.contains(held) ? held.dataset.itemId : null, above);
   }
 
   // A held ▲ waits on the top loaded row while the page above is on its way (§260), as a held ▼ does on the last one: it ran
   // on into the chips. Not once that page failed — the chips must stay in reach.
   function waitAbove(grid) {
     const hold = (e) => {
-      if (e.key !== 'ArrowUp' || !isFetchingPrev || e.target.offsetTop > grid.firstElementChild.offsetTop) return;
+      if (e.key !== 'ArrowUp' || !isFetchingPrev || cards.keptAt >= cards.cols) return;
       e.preventDefault(); e.stopPropagation();   // neither spatialnav nor the browser's own scroll
     };
     grid.addEventListener('keydown', hold);
@@ -1009,15 +983,12 @@
         if (myToken !== loadToken) return;
         // Same window check as when paging downwards — this page must still join the top of the list.
         if (newStart + count !== firstLoadedIndex) return;
-        const putBack = holdPlace(), at = focusedAt(), fresh = withoutKnown(items, currentItems);
-        const below   = at >= 0 && currentItems.length - at > CUT_FROM ? at + KEEP : Infinity;
-        if (below < Infinity) dlog('[Library] let go below', { cut: currentItems.length - below, start: newStart });
-        currentItems     = [...fresh, ...currentItems.slice(0, below)];
-        if (lastFocusedIdx >= 0) lastFocusedIdx += fresh.length;
+        const fresh = withoutKnown(items, currentItems), before = visibleLibraryItems.length;
+        holdPlace(sharedWatchMode ? 0 : fresh.length);
+        currentItems     = [...fresh, ...currentItems];
+        if (lastFocusedIdx >= 0) lastFocusedIdx += visibleLibraryItems.length - before;
         markContentChange();
         firstLoadedIndex = newStart;
-        await tick();
-        putBack();
       }
     } catch { } finally { if (myToken === loadToken) isFetchingPrev = false; }
   }
@@ -1048,6 +1019,12 @@
   // Posters near the screen and nearest first, at most what the browser sends at once (§182): with loading="lazy" a
   // held ▼ queued every poster it passed, and the ones on screen came last.
   const posters = posterQueue(() => libraryScrollContainer, () => libraryGrid);
+  // Only the rows near the screen are in the page (§290): the list may be thousands of titles long, its cards some eighty.
+  const cards = gridWindow(() => libraryScrollContainer, () => libraryGrid, () => visibleLibraryItems, (by) => {
+    savedScroll += by;                                                    // under a title page: Back goes to where the card is now (§289)
+    if (info) info.scrollTop = libraryScrollContainer?.scrollTop ?? 0;   // no scroll of the reader's: the box stays
+  });
+  const secondLine = $derived(visibleLibraryItems.some(x => getItemSubtitle(x)));
   $effect(() => () => posters.destroy());
 
   // ── Infinite-scroll attachments ─────────────────────────────
@@ -1083,23 +1060,11 @@
       if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - MORE_AHEAD) { diagCount('library paging by scroll position (fallback)'); loadMoreLibraryItems(); }
       if (firstLoadedIndex > 0 && sc.scrollTop <= PREV_AHEAD) loadPreviousLibraryItems();
     }
+    cards.follow();
     if (scrollTimer) clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
       if (!libraryGrid || !currentItems.length) return;
-      // Which card is the topmost visible one? Binary search, not a scan from the first child:
-      // grid children follow document order, so their bottom edges only ever increase. Deep in a
-      // large library the old loop measured every card ABOVE the viewport before reaching the
-      // first visible one — hundreds of rect reads on every scroll settle — and then spread the
-      // whole HTMLCollection into an array just to look the index back up. Now it is ~log2(n)
-      // reads and the index falls out of the search.
-      const kids = libraryGrid.children;
-      let lo = 0, hi = kids.length - 1, idx = -1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        if (kids[mid].getBoundingClientRect().bottom > 150) { idx = mid; hi = mid - 1; }
-        else lo = mid + 1;
-      }
-      const item = idx >= 0 ? visibleLibraryItems[idx] : null;
+      const item = visibleLibraryItems[cards.topAt(150)];   // the topmost card on screen
       if (item) {
         // ?? '' rather than a bare [0]: this runs on every scroll settle, and a title without a
         // usable name would throw inside the timeout on each one.
@@ -1136,8 +1101,7 @@
     // App removes an item that no longer matches an active status filter (favourite taken off in
     // Details), and it does so while restoreView() is already suspended on its tick — so the card
     // is reliably gone by the time the id is looked up. Position is what survives that.
-    lastFocusedIdx = item ? [...(libraryGrid?.querySelectorAll('[data-item-id]') || [])]
-      .findIndex(c => c.getAttribute('data-item-id') === item.Id) : -1;
+    lastFocusedIdx = item ? visibleLibraryItems.findIndex(x => x.Id === item.Id) : -1;
   }
 
   // ── Callable from App via bind:this ─────────────────────────
@@ -1145,22 +1109,22 @@
     dropStrays();
     await tick();
     if (libraryScrollContainer) libraryScrollContainer.scrollTop = savedScroll;
+    cards.arrange();
     posters.schedule();   // shown again: no scroll event if the offset is the same
     if (lastFocusedId && libraryGrid) {
-      const cards = libraryGrid.querySelectorAll('[data-item-id]');
-      let btn = libraryGrid.querySelector(`[data-item-id="${lastFocusedId}"]`);
+      let at = visibleLibraryItems.findIndex(x => x.Id === lastFocusedId);
       // Gone: the card that moved up into its place, so focus stays where the offset just put the
       // view — falling back to the FIRST card would tear you out of position 200. Clamped, for an
       // item removed from the end. Landing nowhere is the one option that is not available: the
       // next key press would open the sidebar.
-      if (!btn && lastFocusedIdx >= 0 && cards.length) {
-        btn = cards[Math.min(lastFocusedIdx, cards.length - 1)];
-        dlog('[focus] library restore · card gone, took position', lastFocusedIdx, 'of', cards.length);
+      if (at < 0 && lastFocusedIdx >= 0) {
+        at = Math.min(lastFocusedIdx, visibleLibraryItems.length - 1);
+        dlog('[focus] library restore · card gone, took position', lastFocusedIdx, 'of', visibleLibraryItems.length);
       }
-      if (btn) btn.focus();
+      if (at >= 0) (await cardAt(at))?.focus();
     } else {
       // Neither card nor control (the SyncPlay panel a group's film started from, §260): the first card, not nothing
-      (lastFocusedEl?.isConnected ? lastFocusedEl : libraryGrid?.querySelector('button'))?.focus();
+      (lastFocusedEl?.isConnected ? lastFocusedEl : await cardAt(0))?.focus();
     }
     focusChips();
   }
@@ -1176,8 +1140,8 @@
     // Keep the total in sync — otherwise the infinite-scroll sentinel keeps requesting
     // the "missing" item forever (empty responses → endless load-more skeleton).
     totalLibraryItems = Math.max(0, totalLibraryItems - (before - currentItems.length));
-    cacheFirstPage();
-    if (!listCacheable && currentLibraryType === 'playlists') dropCachedPage();
+    if (listCacheable) cacheLibraryView(currentLibraryId, { items: currentItems, total: totalLibraryItems });
+    else if (currentLibraryType === 'playlists') dropCachedPage();
     if (!currentItems.length) tick().then(focusChips);
   }
   // A playlist deleted, renamed or edited with another sort on screen: back to "Name" the cached page would show it as it was (§260)
@@ -1220,7 +1184,7 @@
   let appliedKey = -1;
   async function focusFirstCard() {
     await tick();
-    const card = libraryGrid?.querySelector('button');
+    const card = await cardAt(0);
     if (!card) { if (loadFailed) retryBtn?.focus(); else focusChips(); return; }
     quietCard = card;   // set before focus(): its focus handler schedules the info box at once
     card.focus();
@@ -1244,8 +1208,7 @@
     const ff = focusFirstOnLoad;
     // A mark made since can put a title into a list filtered by its state, which nothing here holds: such an open asks again (§260)
     const newMarks = ff && marksAt() !== marksMade && untrack(() => activeFilters.isFavorite || !!chosenStatus);
-    const cutOff = ff && untrack(() => !isLoading && firstLoadedIndex > listStart);   // an open starts at the top, and the list let go of it (§289)
-    if (!newLib && !newKey && !newMarks && !cutOff && listsMade === listAddCount(currentLibraryType)) {
+    if (!newLib && !newKey && !newMarks && listsMade === listAddCount(currentLibraryType)) {
       // The SAME library opened again. navigateToLibrary always hands over a fresh object, so this
       // effect runs while nothing actually has to load — items, scroll offset and letter are still
       // there. There is still an explicit open to answer though, and returning early left the view
@@ -1254,6 +1217,7 @@
       untrack(dropStrays);
       if (ff) {
         if (libraryScrollContainer) libraryScrollContainer.scrollTop = 0;   // the first card in focus alone left half the heading out of view
+        cards.arrange();
         // Its list still on the way (a sort or filter chip pressed, then Back): the load itself focuses nothing (§260)
         if (untrack(() => isLoading)) { fromMenu = !!barOf(document.activeElement); focusDue = loadToken; }
         focusFirstCard();
@@ -1426,10 +1390,11 @@
       <!-- data-focus-grid: spatialnav looks for the next card among its neighbours first (§126). The long press sits
            on the grid, and the cards' focus handlers are the bubbling events, which Svelte listens for once at the
            root (§253): one card had eleven listeners of its own, thousands of them deep in a library. -->
-      <div bind:this={libraryGrid} data-focus-grid class={GRID} {@attach longPress('[data-item-id]')} onlongpress={openCardMenu} {@attach waitAbove}>
-        {#each visibleLibraryItems as item (item.Id)}
-          <button onclick={() => openDetails(item)} data-item-id={item.Id} data-type={item.Type}
-            onfocusin={(e) => { previewItem(item); scheduleInfo(item, e.currentTarget); }} onfocusout={(e) => { cancelPreview(); hideInfo(); if (quietCard === e.currentTarget) quietCard = null; }}
+      <div bind:this={libraryGrid} data-focus-grid class={GRID} style={cards.gridStyle(isFetchingMore ? 12 : 0)} {@attach longPress('[data-item-id]')} onlongpress={openCardMenu} {@attach waitAbove}>
+        {#each cards.drawn as i (visibleLibraryItems[i].Id)}
+          {const item = $derived(visibleLibraryItems[i])}
+          <button onclick={() => openDetails(item)} data-item-id={item.Id} data-type={item.Type} style={cards.place(i)}
+            onfocusin={(e) => { cards.keep(i); previewItem(item); scheduleInfo(item, e.currentTarget); }} onfocusout={(e) => { cancelPreview(); hideInfo(); if (quietCard === e.currentTarget) quietCard = null; }}
             class="group isolate focus:outline-none text-left scroll-my-4">
             <!-- transition-transform (not -all): animating border-color alongside the scale would
                  invalidate paint on every interpolation step, re-rasterizing the card incl. its
@@ -1451,8 +1416,10 @@
               <CardStatus {item} unplayed={displaySettings.episodeCount} />
             </div>
             <div class="mt-3 flex flex-col items-start w-full overflow-hidden">
-              <span class="text-sm font-bold text-gray-300 group-focus:text-white truncate block w-full">{item.Type === 'Playlist' ? listLabel(item.Name) : item.Name}</span>
-              <span class="text-xs text-gray-400 group-focus:text-gray-300 block truncate w-full mt-0.5">{getItemSubtitle(item)}</span>
+              <!-- Both lines keep their height when empty, so that every row is as high as the next (§290) — the second one only
+                   where the list has one at all: playlists and collections may have no year anywhere -->
+              <span class="text-sm font-bold text-gray-300 group-focus:text-white truncate block w-full min-h-[1lh]">{item.Type === 'Playlist' ? listLabel(item.Name) : item.Name}</span>
+              <span class={['text-xs text-gray-400 group-focus:text-gray-300 block truncate w-full mt-0.5', { 'min-h-[1lh]': secondLine }]}>{getItemSubtitle(item)}</span>
             </div>
           </button>
         {/each}
@@ -1460,8 +1427,8 @@
              the initial skeleton) so that when scrolling down fast you don't get "stuck" on the last
              card until the next page is there. -->
         {#if isFetchingMore}
-          {#each Array(12).fill(0) as _}
-            <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg animate-pulse"></div>
+          {#each Array(12).fill(0) as _, k}
+            <div class="aspect-[2/3] w-full bg-gray-800 rounded-lg animate-pulse" style={cards.place(visibleLibraryItems.length + k)}></div>
           {/each}
         {/if}
       </div>
