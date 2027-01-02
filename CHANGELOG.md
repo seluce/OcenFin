@@ -29,6 +29,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   used to swallow it.
 - **The colour button you are setting is named.** The dialog for choosing its action now shows the button's colour and name in
   the title.
+- **"More keys" can be selected.** The overview at the bottom of the remote settings now takes the selection like the cards on the
+  status page, instead of only sliding into view.
 - **Profile pictures for the shared profile.** The two people you picked for watching together now show with their pictures, and
   so does the list you pick them from.
 
