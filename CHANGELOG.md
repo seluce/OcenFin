@@ -27,6 +27,8 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   and the names under "My Media" stand on the left like all others.
 - **The clock is readable on bright pictures.** It gets a soft shadow in the corner where the banner or a title's background
   used to swallow it.
+- **The colour button you are setting is named.** The dialog for choosing its action now shows the button's colour and name in
+  the title.
 - **Profile pictures for the shared profile.** The two people you picked for watching together now show with their pictures, and
   so does the list you pick them from.
 

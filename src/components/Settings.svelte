@@ -134,7 +134,9 @@
     pinKids:      { title: i18n.t.pinKids, options: pinKidsOptions,
                     value: parental.upTo ?? 'any',
                     set: (k) => setPinOptions({ upTo: k === 'any' ? null : k }) },
+    // `of`: which of the four the dialog is for — the dot and the name, so the colour is not all that says it
     remoteAction: { title: i18n.t.remoteButtonAction, options: remoteActionOptions,
+                    of: remoteColorRows.find(r => r.pref === remoteActionPref),
                     value: playbackPrefs[remoteActionPref],
                     set: (k) => onPlaybackPrefsChange?.({ ...playbackPrefs, [remoteActionPref]: k }) },
   });
@@ -2327,7 +2329,11 @@
             {#if opt.hint}<span class="block mt-1 text-base font-normal {picker.value === opt.key ? 'text-blue-100' : 'text-gray-400'}">{opt.hint}</span>{/if}
           </button>
         {/snippet}
-        <h2 class="{DIALOG.title} mb-2">{picker.title}</h2>
+        <h2 class="{DIALOG.title} mb-2 {picker.of ? 'flex items-center gap-4' : ''}">
+          {#if picker.of}<span class="w-5 h-5 rounded-full shrink-0" style="background:{picker.of.dot}"></span>{/if}
+          {picker.title}
+          {#if picker.of}<span class="font-medium text-gray-400">{picker.of.label}</span>{/if}
+        </h2>
         {#if picker.grid}
           <!-- Same columns as the app-language modal; "Off"/"Server default" get a row of their own on
                the same column lines, so Up from the first languages lands on them. -->
