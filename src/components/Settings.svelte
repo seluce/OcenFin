@@ -73,6 +73,7 @@
     { key: 'chapterNext',    name: i18n.t.chapterNext },
     { key: 'chapterList',    name: i18n.t.remoteActionChapterList },
     { key: 'subtitleToggle', name: i18n.t.remoteActionSubtitleToggle },
+    { key: 'subtitleReplay', name: i18n.t.remoteActionSubtitleReplay },
     { key: 'subtitleNext',   name: i18n.t.remoteActionSubtitleNext },
     { key: 'subtitleMenu',   name: i18n.t.remoteActionSubtitleMenu },
     { key: 'audioNext',      name: i18n.t.remoteActionAudioNext },

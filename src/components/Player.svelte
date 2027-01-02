@@ -1,11 +1,12 @@
 <script>
   import { i18n, plural, baseLang } from '../i18n.svelte.js';
-  import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, runtimeLabel, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, popIcon, perfEnabled, uiFade, dropTrapOnOutro, trapOnReopen, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, loadSubtitleFont, asHdrDim, DIALOG, LIST_MAX } from '../utils.js';
+  import { isBackKey, isRepeatedEnter, mediaKey, focusOnMount, authHeaders, dlog, episodeCode, itemLength, frameRateLabel, bitrateLabel, endsAtLabel, timeOfDay, popIcon, perfEnabled, uiFade, dropTrapOnOutro, trapOnReopen, getItemImageUrl, hint, hideHints, isSpoiler, PGS_CODECS, VOBSUB_CODECS, CLIENT_SUB_CODECS, GRAPHIC_SUB_CODECS, asSubSize, asSubPosition, SUB_STEPS, subtitleTextStyle, loadSubtitleFont, asHdrDim, DIALOG, LIST_MAX } from '../utils.js';
   import { setFavorite, holdsTitles, sending } from '../marks.js';
-  import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, orderTracks } from '../trackmemory.js';
+  import { rememberChoice, matchRememberedAudioIndex, matchRememberedSubtitleIndex, pickDefaultTracks, pickReplaySubtitle, tracksAsIn, orderTracks } from '../trackmemory.js';
   import { trackLabels, soundLabel, videoCodecLabel, languageName, isForcedTrack } from '../tracklabel.js';
   import { session } from '../session.svelte.js';
   import { titleText } from '../ahead.js';
+  import { filmParts, asFile, fileNow, noteFile } from '../parts.js';
   import { getPlaybackInfoFast, refusalText, prefetchPlaybackInfo, peekPlaybackInfo, startParams, resolveStream, externalSubtitleUrl, graphicSubtitleUrl, assSubtitleUrl, playbackPlan, subtitleBurns, audioTranscodes, tvSwitchesAudio, fileAudioStreams, hdrPicture, transcodeTargets, defaultAudioIndex, PLAY_METHODS } from '../playback.js';
   import { sendSyncCommand, setSyncQueue, sendSyncBuffering, sendSyncReady, syncNow } from '../syncplay.js';
   import { PgsRenderer, VobSubRenderer, initWasm, warmup } from 'libbitsub';
@@ -97,7 +98,7 @@
   let rightTimeLabel = $derived.by(() => {
     if (!duration) return formatTime(0);
     if (timeMode === 'remaining') return '-' + formatTime(Math.max(0, duration - hudTime));
-    if (timeMode === 'end') { clockNow; return timeOfDay(new Date(Date.now() + remainingMin * 60000), use24h); }   // clockNow: paused, only the clock moves on (§260)
+    if (timeMode === 'end') { clockNow; return timeOfDay(new Date(Date.now() + (remainingMin + filesToComeMin) * 60000), use24h); }   // clockNow: paused, only the clock moves on (§260)
     return formatTime(duration);
   });
 
@@ -229,6 +230,7 @@
     if (!mediaStreams.length) { if (!shown) _trackMemApplied = false; fetchMediaSources(); }
     if (!introData) { segmentsChecked = false; fetchIntroTimestamps(); }
     if (!seriesEpisodes.length) sending(fetchSeriesEpisodes);
+    if (item.PartCount > 1 && !files.length) loadFiles();
     setupPlayback(selectedAudioIndex, selectedSubtitleIndex, triedTranscodeFallback && playMethod === 'Transcode');
     armBufferWatchdog();
   }
@@ -497,7 +499,8 @@
   }
   let settingsTab   = $state('audio');     // 'audio' | 'subtitle' | 'chapters' — which section is shown in the panel
   let controlsTimeout;
-  let isFavorite = $state(untrack(() => item.UserData?.IsFavorite || false));
+  const film = $derived(item.PartOf ?? item);   // what the title is for everybody else: of a film in several files the film (§297)
+  let isFavorite = $state(untrack(() => film.UserData?.IsFavorite || false));
 
   // Playback
   let progressTimer;
@@ -859,7 +862,7 @@
         const src = await sourceForPick();
         if (mySetup !== setupToken) return;   // a newer setup started while we fetched
         if (src) {
-          const t = pickDefaultTracks(src, { seriesId: item?.SeriesId, prefs: playbackPrefs });
+          const t = startTracks(src, item);
           audioIndex    = t.audio;    selectedAudioIndex    = t.audio;
           subtitleIndex = t.subtitle; selectedSubtitleIndex = t.subtitle;
           if (src.MediaStreams?.length) { titleStreams = src.MediaStreams; titleContainer = src.Container || titleContainer; }
@@ -1088,6 +1091,7 @@
   // throw away a sync the user had just dialled in. The renderers take it over on creation.
   let offsetTrack = null;
   function applySubtitleOverlay(index, ms) {
+    replay = null;          // whatever goes on now takes the place of a track shown for a moment (§296)
     subtitleFetchToken++;   // invalidate in-flight VTT fetches (otherwise a text overlay next to graphic/ASS)
     subFetch?.abort(); subFetch = new AbortController();
     const bytes = takeAhead(index);
@@ -1605,7 +1609,7 @@
   const overlayHasOk = () => overlayActive && onPrompt();
   // !showStillWatching is essential: when the countdown expires it sets nextCountdown back to null,
   // which would re-trigger this effect and restart the countdown behind the open prompt.
-  $effect(() => { if (playbackPrefs.autoPlayNext && !stopAfterThis && nextEpisode && !playbackPrefs.autoSkipCredits
+  $effect(() => { if (playbackPrefs.autoPlayNext && !stopAfterThis && nextTitle && !playbackPrefs.autoSkipCredits
          && nearEnd && nextCountdown === null && !countdownDismissed && !showStillWatching && !showEpisodes && !showSettings) {
     startCountdown();
   } });
@@ -1622,7 +1626,7 @@
   // asks, as before. `tv` as a fresh Player starts: the fallback of this one (tvAudioFailed) is not carried over.
   function nextStart() {
     const own = nextSource?.id === nextEpisode.Id ? nextSource.source : null;
-    const { audio, subtitle } = own ? pickDefaultTracks(own, { seriesId: nextEpisode.SeriesId, prefs: playbackPrefs })
+    const { audio, subtitle } = own ? startTracks(own, nextEpisode === nextPart ? goOnWith(nextPart) : nextEpisode)
                                     : { audio: selectedAudioIndex, subtitle: selectedSubtitleIndex };
     const plan = playbackPlan(own?.MediaStreams || currentMediaSource?.MediaStreams || mediaStreams, audio, subtitle,
                               playbackPrefs, false, { container: (own || currentMediaSource)?.Container });
@@ -1715,6 +1719,7 @@
     if (gone) return;   // left already: the film ends inside the player's fade
     // The episode list or the track panel is open: stay on the last frame — closing it comes back here (restoreControlFocus).
     if (showEpisodes || showSettings) return;
+    if (nextPart) { goToNextEpisode(); return; }   // the film goes on, whatever is set for what comes after it (§297)
     // "Only this episode": at the end do NOT advance, but close the Player
     // (back to the just-watched episode) — the actual sleep behavior.
     if (stopAfterThis) { onExit?.(); return; }
@@ -1759,7 +1764,7 @@
     recapAutoSkipped = true;
     skipRecap();
   } });
-  $effect(() => { if (playbackPrefs.autoSkipCredits && !stopAfterThis && showSkipCredits && !creditsAutoSkipped && !countdownDismissed && nextEpisode && !showStillWatching && !showEpisodes && !showSettings) {
+  $effect(() => { if (playbackPrefs.autoSkipCredits && !stopAfterThis && showSkipCredits && !creditsAutoSkipped && !countdownDismissed && nextTitle && !showStillWatching && !showEpisodes && !showSettings) {
     creditsAutoSkipped = true;
     prefetchNextEpisode();   // this path bypasses the countdown → the fetch runs parallel to the Player remount
     goToNextEpisode();
@@ -1773,10 +1778,49 @@
   // next/prev. The ENTIRE advancing machinery (outro prompt, countdown, auto-play,
   // onVideoEnded, nexttrack remote, buttons) hangs on these two derivations and
   // thus follows the queue automatically. queueNext === null at the end of the queue → ends normally.
-  let prevEpisode = $derived(queueActive ? queuePrev : (episodeIndex > 0 ? seriesEpisodes[episodeIndex - 1] : null));
+  let prevEpisode = $derived(prevPart ?? (queueActive ? queuePrev : (episodeIndex > 0 ? seriesEpisodes[episodeIndex - 1] : null)));
   let nextByIndex = $derived(queueActive ? queueNext : (episodeIndex >= 0 && episodeIndex < seriesEpisodes.length - 1
                    ? seriesEpisodes[episodeIndex + 1] : null));
-  let nextEpisode = $derived(nextByIndex);   // auto-play/outro use the same sequential next episode (also into the next season)
+  // What ►| and the end lead to: the film's next file first. nextTitle is for what asks or counts down before another title
+  // — countdown, outro card, auto-skip, "only this film": a file is none, the film goes on (§297).
+  let nextEpisode = $derived(nextPart ?? nextByIndex);
+  let nextTitle   = $derived(nextPart ? null : nextByIndex);
+
+  // ── A film in several files (parts.js, §297) ──
+  // Each one is played as a title of its own and reported as such. Which one a start goes on in is decided here, before
+  // anything is asked of the server for playing — the one place every start passes: title page, card, queue.
+  let passedOn = false;        // this file was never started: no report of it
+  let files    = $state.raw([]);   // the film's, as titles to play; [] for a title in one file
+  let partAt   = untrack(() => item.PartIndex ?? 0);
+  let nextPart = $derived(files[partAt + 1] ?? null);
+  let prevPart = $derived(files[partAt - 1] ?? null);
+  const filesToComeMin = $derived(files.slice(partAt + 1).reduce((n, f) => n + (f.RunTimeTicks || 0), 0) / 600000000);   // for "ends at"
+  const partName = (i) => i18n.t.filmPart.replace('{n}', i + 1).replace('{total}', files.length);
+  // → false: another file is where the film goes on, and the player is on its way there
+  async function loadFiles() {
+    const whole = item.PartOf ?? (await fetchFullItem()) ?? item;
+    const parts = await filmParts(whole, selectedUser.Id);
+    if (destroyed || gone) return false;
+    if (!parts.length) return true;
+    files = [whole, ...parts].map((f, i) => asFile(whole, f, i));
+    if (item.PartOf) noteFile(item);
+    if (item.PartIndex != null || inSyncGroup || shown) return true;   // chosen, the group's, or playing already (Retry)
+    const now = fileNow(files);
+    if (!now) return true;
+    handingOff = passedOn = true;
+    onNext?.({ episode: pickTracks ? files[now] : goOnWith(files[now], files[now].UserData), resetStreak: true });
+    return false;
+  }
+  // The next file from its beginning, with the tracks of this one
+  function goOnWith(file, marks = { ...file.UserData, PlaybackPositionTicks: 0 }) {
+    const streams = mediaStreams.length ? mediaStreams : chosenVersionStreams(item.MediaSources) || item.MediaSources?.[0]?.MediaStreams || [];
+    return { ...file, UserData: marks, From: { streams, audio: selectedAudioIndex, subtitle: selectedSubtitleIndex } };
+  }
+  function startTracks(source, title) {
+    const rule = pickDefaultTracks(source, { seriesId: title?.SeriesId, prefs: playbackPrefs });
+    return title?.From ? tracksAsIn(title.From, source, rule) : rule;
+  }
+  $effect(() => { if (nextPart && nearEnd) untrack(prefetchNextEpisode); });   // no countdown to do it
 
   // A film started on its own that belongs to a collection: the collection's next film, offered ONLY
   // by the outro card (CODE-HEALTH §93). Never by the countdown, the end of the video, auto-skip
@@ -1788,14 +1832,14 @@
   // watches part 1 again wants part 2 next. The order is the collection's own (§92), so no SortBy.
   let nextFilm = $state(null);
   let nextFilmAsked = false;
-  $effect(() => { if (outroPromptActive && !nextFilmAsked && item.Type === 'Movie' && !queueActive && !inSyncGroup) {
+  $effect(() => { if (outroPromptActive && !nextFilmAsked && item.Type === 'Movie' && !nextPart && !queueActive && !inSyncGroup) {
     nextFilmAsked = true;
     fetchNextFilm();
   } });
   async function fetchNextFilm() {
     const t0 = performance.now();
     try {
-      const r = await fetch(`${session.serverUrl}/Items/${item.Id}/Collections?UserId=${selectedUser.Id}`, { headers: authHeaders() });
+      const r = await fetch(`${session.serverUrl}/Items/${film.Id}/Collections?UserId=${selectedUser.Id}`, { headers: authHeaders() });
       if (!r.ok || destroyed) return;
       const cols = ((await r.json()).Items || []).filter(c => c.Type === 'BoxSet').slice(0, 4);
       const lists = await Promise.all(cols.map(c =>
@@ -1803,14 +1847,14 @@
               { headers: authHeaders() })
           .then(res => res.ok ? res.json() : null).then(d => d?.Items || []).catch(() => [])));
       if (destroyed) return;
-      const list = lists.filter(l => l.some(x => x.Id === item.Id)).sort((a, b) => a.length - b.length)[0];
-      const after = list ? list.slice(list.findIndex(x => x.Id === item.Id) + 1) : [];
+      const list = lists.filter(l => l.some(x => x.Id === film.Id)).sort((a, b) => a.length - b.length)[0];
+      const after = list ? list.slice(list.findIndex(x => x.Id === film.Id) + 1) : [];
       nextFilm = after.find(x => x.Type === 'Movie') || null;   // a series inside a collection is skipped
       dlog('[player] next film', nextFilm?.Id ?? '(none)', 'from', cols.length, 'collections in', Math.round(performance.now() - t0), 'ms');
     } catch { /* optional card */ }
   }
   // What the outro card offers: the next episode/queue title, else the collection's next film.
-  let upNext = $derived(nextEpisode ?? nextFilm);
+  let upNext = $derived(nextPart ? null : nextByIndex ?? nextFilm);
   // A film is never called an episode: countdown, card, the ◄|/►| tooltips and the "only this one"
   // switch say "film" whenever the title they name is one — a play-all queue of films included.
   // ◄|/►| name their neighbour, or the title on screen when there is none (disabled button).
@@ -1830,7 +1874,7 @@
   let stopAfterThis = $state(false);
   // Only show the button if it can do something: there is a next element AND
   // some auto-advance is active (auto-play OR auto-skip credits, which switch independently).
-  let autoAdvanceOn = $derived(!!nextEpisode && (playbackPrefs.autoPlayNext || playbackPrefs.autoSkipCredits));
+  let autoAdvanceOn = $derived(!!nextTitle && (playbackPrefs.autoPlayNext || playbackPrefs.autoSkipCredits));
   function toggleStopAfter() {
     stopAfterThis = !stopAfterThis;
     if (stopAfterThis) stopCountdown();   // immediately stop a running auto-play countdown
@@ -1853,7 +1897,7 @@
     if (!upNext) return '';
     const parts = [upNext.Type === 'Episode' ? episodeCode(upNext)
                    : upNext.Type === 'Movie' && upNext.ProductionYear ? String(upNext.ProductionYear) : ''];
-    if (runtimeLabel(upNext.RunTimeTicks)) parts.push(runtimeLabel(upNext.RunTimeTicks), endsAtLabel(upNext, use24h));
+    if (itemLength(upNext)) parts.push(itemLength(upNext), endsAtLabel(upNext, use24h));
     return parts.filter(Boolean).join(' · ');
   });
 
@@ -1918,6 +1962,10 @@
 
     // PlaybackInfo decides Direct Play vs. transcode; sets the source + HLS if needed.
     // Resume (startTicks) happens client-side after 'loadedmetadata' (seekToResume).
+    if (item.PartCount > 1) {
+      const here = loadFiles();
+      if (item.PartIndex == null && !(await here)) return;
+    }
     await setupPlayback(selectedAudioIndex, selectedSubtitleIndex);
     // Gone meanwhile (Back during the spinner, zapping to the next episode): onDestroy has already
     // run, so going on would start two intervals nothing ever clears, each holding this dead instance for days.
@@ -1933,7 +1981,9 @@
     if (!shown) return null;   // no place reached: the server keeps the one it has
     const ticks = positionTicks(), runtime = item.RunTimeTicks || runtimeSeconds() * 10000000;
     const part = runtime > 0 ? ticks / runtime : 0.5;
-    return { id: item.Id, marks: part >= 0.9 ? { Played: true, PlaybackPositionTicks: 0 } : { PlaybackPositionTicks: part < 0.05 ? 0 : ticks } };
+    // which file was played last says where the film goes on (fileNow)
+    const last = item.PartCount > 1 ? { LastPlayedDate: new Date().toISOString() } : null;
+    return { id: item.Id, marks: { ...last, ...(part >= 0.9 ? { Played: true, PlaybackPositionTicks: 0 } : { PlaybackPositionTicks: part < 0.05 ? 0 : ticks }) } };
   }
   // App, as the player starts to fade out: the report goes out NOW, not with the teardown 150 ms later — the title page is
   // up already and shows the state the server has (§256). Direct Play only: a transcode is ended by this report, and
@@ -2104,7 +2154,7 @@
       if (res.ok) {
         const data     = await res.json();
         seriesEpisodes = data.Items || [];
-        episodeIndex   = seriesEpisodes.findIndex(ep => ep.Id === item.Id);
+        episodeIndex   = seriesEpisodes.findIndex(ep => ep.Id === film.Id);
       }
     } catch { }
   }
@@ -2148,9 +2198,9 @@
   // Gated on the SESSION, not on the element: by the time this runs in onDestroy the element has
   // been emptied, and bailing out on it would mean never telling the server where we stopped.
   async function reportPlaybackStopped(keepalive = false) {
-    if (!playSessionId) return;
+    if (!playSessionId || passedOn) return;
     const it = gone ?? item;   // read now: the player is on its way out, and `item` can be the next title once the report is answered
-    const ticks = positionTicks(), runtime = runtimeSeconds();
+    const ticks = positionTicks(), runtime = runtimeSeconds(), goesOn = !!nextPart;   // a file to come: the film is not seen yet (§297)
     try {
       await fetch(`${session.serverUrl}/Sessions/Playing/Stopped`, { method: 'POST', headers: authHeaders(), keepalive,
         body: sessionBody({ PositionTicks: ticks, Failed: !shown }) });
@@ -2158,7 +2208,7 @@
     onStopped?.(it);
     // The server's own rule for "watched" (90 % by default; the outro reports the end) — App asks the server whether it
     // agreed before it acts on it
-    if (runtime > 0 && ticks >= runtime * 9000000) onFinished?.(it);
+    if (!goesOn && runtime > 0 && ticks >= runtime * 9000000) onFinished?.(it.PartOf ?? it);
   }
 
   // Save the current position immediately (even paused) — `keepalive` lets the request survive the app suspend/
@@ -2187,6 +2237,26 @@
   // TRACK SWITCHING
   // ============================================================
 
+  // A soft switch is possible when the subtitle doesn't need to be burned in: "Off", or
+  // a text subtitle (whether delivered externally or embedded → we fetch it as VTT).
+  // Delivery (track vs. burned in) is decided by PlaybackInfo, so it lives on
+  // currentMediaSource.MediaStreams — the item's track list (mediaStreams) NEVER carries
+  // DeliveryMethod (see fetchMediaSources). Check the real source, not the UI copy.
+  function isSoftSub(index) {
+    if (index === -1) return true;
+    const own = (list) => list?.find(s => s.Index === index && s.Type === 'Subtitle');
+    const stream = own(mediaStreams);
+    if (!stream) return false;
+    if ((own(currentMediaSource?.MediaStreams)?.DeliveryMethod || '').toLowerCase() === 'encode') return false;   // burned in → reload
+    const codec = (stream.Codec || '').toLowerCase();
+    if (CLIENT_SUB_CODECS.includes(codec)) return clientGraphicRender;          // PGS/VobSub: client-side → soft, otherwise burned in
+    if (GRAPHIC_SUB_CODECS.includes(codec)) return false;                       // DVB bitmap → burned in, never soft
+    // Text target: with burn-in enabled the profile marks every text subtitle Encode, so
+    // switching TO one always needs the reload — the delivery check above only knows about
+    // the track the current source was set up with.
+    return !playbackPrefs.burnSubtitles;
+  }
+
   async function changeTrack(type, index) {
     // Release the panel trap IMMEDIATELY, before state mutates and focus returns. Otherwise the spatial
     // nav's onFocusIn pulls focus back into the still-fading panel (transition:uiFade → gone only after the
@@ -2201,30 +2271,8 @@
     rememberChoice(item?.SeriesId, type, index, mediaStreams, playbackPrefs);
 
     if (type === 'subtitle') {
-      const oldStream = mediaStreams.find(s => s.Index === selectedSubtitleIndex && s.Type === 'Subtitle');
-      const newStream = mediaStreams.find(s => s.Index === index && s.Type === 'Subtitle');
-      // A soft switch is possible when the subtitle doesn't need to be burned in: "Off", or
-      // a text subtitle (whether delivered externally or embedded → we fetch it as VTT).
-      // Delivery (track vs. burned in) is decided by PlaybackInfo, so it lives on
-      // currentMediaSource.MediaStreams — the item's track list (mediaStreams) NEVER carries
-      // DeliveryMethod (see fetchMediaSources). Check the real source, not the UI copy.
-      const deliveredEncoded = (idx) => (currentMediaSource?.MediaStreams?.find(
-        x => x.Index === idx && x.Type === 'Subtitle')?.DeliveryMethod || '').toLowerCase() === 'encode';
-      const isSoftSub = (s, idx) => {
-        if (idx === -1) return true;
-        if (!s) return false;
-        if (deliveredEncoded(idx)) return false;                                    // burned in → reload
-        const codec = (s.Codec || '').toLowerCase();
-        if (CLIENT_SUB_CODECS.includes(codec)) return clientGraphicRender;          // PGS/VobSub: client-side → soft, otherwise burned in
-        if (GRAPHIC_SUB_CODECS.includes(codec)) return false;                       // DVB bitmap → burned in, never soft
-        // Text target: with burn-in enabled the profile marks every text subtitle Encode, so
-        // switching TO one always needs the reload — the delivery check above only knows about
-        // the track the current source was set up with.
-        if (playbackPrefs.burnSubtitles) return false;
-        return true;
-      };
-      const oldIsExternal = isSoftSub(oldStream, selectedSubtitleIndex);
-      const newIsExternal = isSoftSub(newStream, index);
+      const oldIsExternal = isSoftSub(selectedSubtitleIndex);
+      const newIsExternal = isSoftSub(index);
       // A subtitle that reached the server after the running answer was asked for (it can be five minutes older than the
       // menu, §259) is not in it, and nothing would show: the reload below asks again (§260).
       const answered = index === -1 || (currentMediaSource?.MediaStreams?.some(x => x.Index === index && x.Type === 'Subtitle') ?? true);
@@ -2265,6 +2313,45 @@
     await ready;
     await tick();
     if (!playerContainer?.contains(document.activeElement)) restoreControlFocus();
+  }
+
+  // ── "What did they say?" (§296) ──
+  // A colour key: 15 s back, and a subtitle for just that stretch. The track the user HAS (selectedSubtitleIndex) stays as it
+  // is — off, or a forced one: the menu, the reports, the series' memory and the next episode hear nothing of it, and every
+  // other way a track goes on screen ends it (applySubtitleOverlay). Nothing waits for the track: what was missed lies at
+  // the end of the stretch, so a second of loading is over before it. One the server still has to take out of the file is
+  // given up with the stretch, and the note says why; the server goes on, so the next press finds it.
+  const REPLAY_BACK = 15, REPLAY_AFTER = 3;   // s
+  let replay = $state.raw(null);              // { from, until, offset } while it runs
+  function replayWithSubtitles() {
+    if (!videoElement || !(duration > 0)) return false;
+    if (nextCountdown !== null) cancelCountdown();   // as every jump back
+    const at = isSeeking ? seekTime : videoElement.currentTime;
+    const from = Math.max(0, at - REPLAY_BACK), until = Math.max(replay?.until ?? 0, at + REPLAY_AFTER);
+    seekTo(from);
+    if (!isPlaying) togglePlay();
+    if (replay) { replay = { ...replay, from, until }; return true; }   // pressed again: further back, its track is on
+    const sub = (i) => mediaStreams.find(s => s.Index === i && s.Type === 'Subtitle');
+    const full = (i) => i !== -1 && !isForcedTrack(sub(i));
+    if (full(selectedSubtitleIndex) || !isSoftSub(selectedSubtitleIndex)) return true;   // there is text already
+    const can = (currentMediaSource?.MediaStreams ?? []).filter(s => s.Type !== 'Subtitle' || (full(s.Index) && isSoftSub(s.Index)));
+    const index = can.some(s => s.Index === lastOnSubtitleIndex && s.Type === 'Subtitle') ? lastOnSubtitleIndex
+                : pickReplaySubtitle(can, selectedAudioIndex, playbackPrefs, baseLang(i18n.lang));
+    if (index !== -1) {
+      const offset = subtitleOffset;
+      applySubtitleOverlay(index, currentMediaSource);
+      replay = { from, until, offset };
+    }
+    showNote({ type: 'subtitle', index }, 2500);
+    return true;
+  }
+  // Over when the place it was pressed at has passed, or a jump has left the stretch for good
+  $effect(() => { if (replay && (currentTime > replay.until || currentTime < replay.from - 30)) untrack(endReplay); });
+  function endReplay() {
+    const late = subWaiting;
+    subtitleOffset = replay.offset; offsetTrack = selectedSubtitleIndex;   // a forced track gets back the offset it had
+    applySubtitleOverlay(selectedSubtitleIndex, currentMediaSource);
+    if (late) showNote({ text: 'waiting' }, 5000);
   }
 
   // ============================================================
@@ -2313,7 +2400,7 @@
     // Never in a SyncPlay group: the prompt pauses locally, which sends Pause to the whole group —
     // one inactive member would stop everyone else's session. The others are demonstrably awake, so
     // there is nothing to protect against here.
-    if (!awake && !inSyncGroup && playbackPrefs.stillWatching && item.Type === 'Episode'
+    if (!awake && !inSyncGroup && playbackPrefs.stillWatching && next !== nextPart && item.Type === 'Episode'
         && autoPlayStreak + 1 >= (playbackPrefs.stillWatchingEpisodes || 3)) {
       videoElement?.pause();
       showStillWatching = true;
@@ -2322,7 +2409,7 @@
     // resetStreak: awake → counter in App to 0; otherwise increment.
     if (outroPromptActive) finishedAtOutro = true;   // came from the outro → this one is watched
     handingOff = true;
-    onNext?.({ episode: next, resetStreak: awake });
+    onNext?.({ episode: next === nextPart ? goOnWith(next) : next, resetStreak: awake });
   }
 
   // Mirror of goToNextEpisode for the four "previous" callers (HUD button, channel rocker, colour
@@ -2332,7 +2419,7 @@
   function goToPrevEpisode() {
     if (handingOff || !prevEpisode) return false;
     handingOff = true;
-    onPrev?.(prevEpisode);
+    onPrev?.(prevEpisode === prevPart ? goOnWith(prevPart) : prevEpisode);
     return true;
   }
 
@@ -2342,7 +2429,7 @@
     if (next) popIcon(e?.currentTarget);
     resetControlsTimeout();
     // Rolled back when the server refuses or cannot be reached — the heart used to stay as set.
-    if (!(await setFavorite(item, selectedUser.Id, next))) isFavorite = !next;
+    if (!(await setFavorite(film, selectedUser.Id, next))) isFavorite = !next;
   }
 
   // ============================================================
@@ -2599,14 +2686,14 @@
       controlOpener = el instanceof HTMLElement && el !== playerContainer && el !== document.body ? el : null;
     }
     if (nextCountdown !== null) cancelCountdown();   // taking the list is taking over, as Back on the countdown
-    const own = seriesEpisodes.find(e => e.Id === item.Id);
+    const own = seriesEpisodes.find(e => e.Id === film.Id);
     listSeason = seasonKeyOf(own || seriesEpisodes[0]);
     listSteps.reset();
     resetControlsTimeout();
     if (controlsTimeout) clearTimeout(controlsTimeout);
     showEpisodes = true;
     await tick();
-    focusListCard(item.Id);
+    focusListCard(film.Id);
   }
   async function closeEpisodes() {
     if (!showEpisodes) return;
@@ -2635,7 +2722,7 @@
     if (episodesRow) episodesRow.scrollLeft = 0;
   }
   function pickEpisode(ep) {
-    if (ep.Id === item.Id) { closeEpisodes(); return; }
+    if (ep.Id === film.Id) { closeEpisodes(); return; }
     goToNextEpisode(true, ep);
   }
   // ▲▼ inside the list: from the episodes to the chip of the season shown, from a chip to the running episode (else
@@ -2646,7 +2733,7 @@
       episodesPanel?.querySelector('[data-season-id][aria-pressed="true"]')?.focus();
     } else if (key === 'ArrowDown' && a?.hasAttribute('data-season-id')) {
       if (a.dataset.seasonId !== listSeason) pickListSeason(a.dataset.seasonId);   // ▼ before the chip's moment was over (§240)
-      focusListCard(item.Id);
+      focusListCard(film.Id);
     }
   }
   // An error ends the list and the track panel, and its button takes the focus again: the panel's trap had pulled it back
@@ -2685,7 +2772,7 @@
   $effect(() => { if (selectedSubtitleIndex !== -1) lastOnSubtitleIndex = selectedSubtitleIndex; });
 
   // Runs the action configured for a colour button. Returns false when nothing was done, so the
-  // caller can let the key fall through untouched instead of swallowing it.
+  // caller can let the key fall through untouched instead of swallowing it; 'quiet' leaves the bar as it is.
   function runRemoteAction(action) {
     switch (action) {
       // Chapter jumps only where the HUD offers them too — without markers chapterPrev() would
@@ -2703,6 +2790,7 @@
       case 'episodeList':    if (!canListEpisodes) return false; openEpisodes(); return true;
       case 'audioNext':      return nextTrack('audio');
       case 'subtitleNext':   return nextTrack('subtitle');
+      case 'subtitleReplay': return replayWithSubtitles() && 'quiet';
       // Identical to the channel rocker, including the handingOff flag the prev path needs.
       case 'episodeNext':    if (!nextEpisode) return false; goToNextEpisode(true); return true;
       case 'episodePrev':    return goToPrevEpisode();
@@ -2915,9 +3003,10 @@
     // the open panel: the timeout callback bails out on showSettings.
     const colorPref = remoteColorPref(e);
     if (colorPref && !showStillWatching) {
-      if (runRemoteAction(playbackPrefs[colorPref])) {
+      const done = runRemoteAction(playbackPrefs[colorPref]);
+      if (done) {
         e.preventDefault(); e.stopPropagation();
-        resetControlsTimeout();
+        if (done !== 'quiet') resetControlsTimeout();
         return;
       }
     }
@@ -3168,8 +3257,8 @@
         {#if item.SeriesName}
           <p class="text-gray-200 text-lg mt-1 truncate">{[item.SeriesName, item.SeasonName].filter(Boolean).join(' · ')}</p>
         {/if}
-        {#if episodePosition}
-          <p class="text-gray-300 text-base mt-0.5 font-semibold tracking-wide">{episodePosition}</p>
+        {#if episodePosition || files.length}
+          <p class="text-gray-300 text-base mt-0.5 font-semibold tracking-wide">{[episodePosition, files.length && partName(partAt)].filter(Boolean).join(' · ')}</p>
         {/if}
       </div>
       <div class="flex items-center gap-4 shrink-0">
@@ -3262,7 +3351,7 @@
           <button onclick={goToPrevEpisode}
             disabled={!prevEpisode}
             class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none disabled:opacity-30"
-            aria-label={isFilm(prevEpisode ?? item) ? i18n.t.prevFilm : i18n.t.prevEpisode} {@attach hint()}>
+            aria-label={prevPart ? partName(partAt - 1) : isFilm(prevEpisode ?? item) ? i18n.t.prevFilm : i18n.t.prevEpisode} {@attach hint()}>
             <!-- |◄ : bar on the left + triangle points LEFT -->
             <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
               <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/>
@@ -3316,9 +3405,9 @@
 
           <!-- Next episode: ►| — transport navigation (sequential), counts as a deliberate action -->
           <button onclick={() => goToNextEpisode(true)}
-            disabled={!nextByIndex}
+            disabled={!nextEpisode}
             class="p-3 text-gray-400 hover:text-white focus:text-white focus:outline-none disabled:opacity-30"
-            aria-label={isFilm(nextEpisode ?? item) ? i18n.t.nextFilm : i18n.t.nextEpisode} {@attach hint()}>
+            aria-label={nextPart ? partName(partAt + 1) : isFilm(nextEpisode ?? item) ? i18n.t.nextFilm : i18n.t.nextEpisode} {@attach hint()}>
             <!-- ►| : triangle points RIGHT + bar on the right -->
             <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
               <path d="M16 6h2v12h-2zm-10 0l9 6-9 6V6z"/>
@@ -3437,7 +3526,7 @@
         <div bind:this={episodesRow} data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar px-8 pt-4 pb-6">
           {#each listSteps.slice([{ items: listItems }])[0]?.items ?? [] as ep (ep.Id)}
             <EpisodeCard item={ep} onclick={() => pickEpisode(ep)} spoiler={isSpoiler(ep, spoilerProtection)}
-              label={ep.Id === item.Id ? i18n.t.nowPlaying : ''} />
+              label={ep.Id === film.Id ? i18n.t.nowPlaying : ''} />
           {/each}
         </div>
       </div>
@@ -3640,7 +3729,7 @@
 </div>
 
 <!-- Add to collection / playlist (shared component) -->
-<AddToPicker mode={pickerMode} {item} {selectedUser}
+<AddToPicker mode={pickerMode} item={film} {selectedUser}
   onCreated={onLibChanged}
   onClose={async () => { pickerMode = null; if (wasPlayingBeforePicker) videoElement?.play().catch(() => {}); wasPlayingBeforePicker = false; resetControlsTimeout(); await tick(); if (controlOpener && document.contains(controlOpener)) controlOpener.focus(); else playerContainer?.focus(); controlOpener = null; }} />
 

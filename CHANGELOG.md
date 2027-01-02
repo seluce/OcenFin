@@ -9,6 +9,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
 
 - **A list of chapters in the player.** A film with chapters gets a button for it: names and start times, with the running one
   marked, and OK jumps straight there. Pictures appear if your server creates them, and a colour button can open the list too.
+- **"What did they say?" on a colour button.** A new action jumps 15 seconds back and shows subtitles just for that moment;
+  after that they are gone again. Your chosen subtitle track and what OcenFin remembers for a series stay as they are.
+- **Films in several files play right through.** A film split into parts used to stop after the first one. The next part now follows
+  by itself with the same audio and subtitles, and the title page counts all of them, so you pick up where you left off.
 
 ### Changed
 
@@ -19,6 +23,10 @@ Notable changes to OcenFin. Versions are release dates (`YYYY.MM.DD`) and match
   app hanging. Only the rows near the screen are kept in the page now, so it stays quick however far you scroll.
 - **Posters come sooner while you scroll fast.** Holding the arrow key left many blurred placeholders on screen although the TV
   had the pictures already; more of them are fetched at once now if they come quickly.
+- **Everything starts on one line.** Headings, buttons and the first card of a row now share the same left edge on every page,
+  and the names under "My Media" stand on the left like all others.
+- **The clock is readable on bright pictures.** It gets a soft shadow in the corner where the banner or a title's background
+  used to swallow it.
 - **Profile pictures for the shared profile.** The two people you picked for watching together now show with their pictures, and
   so does the list you pick them from.
 

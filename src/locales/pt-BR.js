@@ -136,6 +136,7 @@ export default {
     remoteKeysHoldSeekDesc: "No player: percorre cada vez mais rápido.",
     remoteKeysChannelDesc: "Na biblioteca, nos favoritos, nas coleções e nas páginas de pessoas: uma tela por vez.",
     remoteKeysMediaDesc: "Os botões de reprodução de outros controles e teclados comandam o player, e ► em um título o inicia. O Magic Remote não tem esses botões.",
+    remoteActionSubtitleReplay: "Voltar 15 s com legendas",
     remoteActionSubtitleNext: "Próxima legenda",
     remoteActionAudioNext: "Próxima faixa de áudio",
     subtitleLanguage: "Legendas padrão",

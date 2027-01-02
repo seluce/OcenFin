@@ -171,6 +171,8 @@ export function takeMarks(list, fresh) {
 }
 export function takeMark(item, now) {
   const was = item.UserData;
+  // A film left in a later file (parts.js): the marks are its first file's, the place on the card is not
+  if (now && item.PartsDone) now = { ...now, Played: was.Played, PlaybackPositionTicks: was.PlaybackPositionTicks };
   // A folder's share seen comes only where RecursiveItemCount was asked for, and a question about marks does not ask:
   // worked out as the server does, or a started series lost its bar with every episode marked (§260)
   if (now && now.PlayedPercentage == null && now.UnplayedItemCount != null && item.RecursiveItemCount > 0)
@@ -526,8 +528,10 @@ export function backdropPreview(set) {
 // shows — a watched film being watched again keeps its bar. A film's or an episode's share is its position's, so it goes with
 // it: a progress reset here left the bar (§260). Only a folder (it counts what is unwatched) has one of its own.
 export function itemProgress(item) {
-  if (item.UserData?.PlaybackPositionTicks && item.RunTimeTicks)
-    return (item.UserData.PlaybackPositionTicks / item.RunTimeTicks) * 100;
+  if (item.UserData?.PlaybackPositionTicks && item.RunTimeTicks) {
+    const share = (item.UserData.PlaybackPositionTicks / item.RunTimeTicks) * 100;
+    return item.PartCount > 1 ? ((item.PartsDone || 0) * 100 + share) / item.PartCount : share;   // of several files, about alike (§297)
+  }
   if (item.UserData?.Played) return 0;
   if (item.UserData?.UnplayedItemCount != null) return item.UserData.PlayedPercentage || 0;
   return 0;
@@ -537,6 +541,7 @@ export function itemProgress(item) {
 // dashboard's Continue watching pill and Details' Resume button (CODE-HEALTH §137).
 export function minutesLeft(item) {
   if (!item?.RunTimeTicks || !item.UserData?.PlaybackPositionTicks) return null;
+  if (item.PartCount > (item.PartsDone || 0) + 1) return null;   // files to come, whose length a list does not say (§297)
   const mins = Math.round((item.RunTimeTicks - item.UserData.PlaybackPositionTicks) / 600000000);
   return mins > 0 ? mins : null;
 }
@@ -583,6 +588,9 @@ export function runtimeLabel(ticks) {
   const m = ticks ? Math.round(ticks / 600000000) : 0;
   return m ? `${m} ${i18n.t.mins}` : '';
 }
+// … of a title in a list. In several files (PartCount, §297) it says the first one's only: no length rather than a wrong
+// one — the title page adds them up (parts.js).
+export const itemLength = (item) => item.PartCount > 1 ? '' : runtimeLabel(item.RunTimeTicks);
 
 // A number in the app language's digits, with a unit Intl names in that language ("GB", French "Go") or none. The
 // formatter is kept per language and form: the player's info overlay is read once a second.
@@ -633,7 +641,7 @@ export function timeOfDay(date, use24h) {
 // "ends at 21:30" for a title started now — from its resume point, where the player starts it. The title page and the
 // player's next-title line (§141).
 export function endsAtLabel(item, use24h) {
-  if (!item?.RunTimeTicks) return '';
+  if (!item || !itemLength(item)) return '';
   const end = new Date(Date.now() + (item.RunTimeTicks - (item.UserData?.PlaybackPositionTicks || 0)) / 10000);
   return `${i18n.t.endsAt} ${timeOfDay(end, use24h)}`;
 }

@@ -10,9 +10,10 @@
 <script>
   import { i18n, LANGUAGES, plural, baseLang } from '../i18n.svelte.js';
   import { toggleWatchlist, inWatchlist } from '../watchlist.svelte.js';
-  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, frameRateLabel, sizeLabel, bitrateLabel, endsAtLabel, authHeaders, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, holdCardFocus, answerShape, takeMark, takeMarks, hint, longPress, scrollByKey, clampWatch, DIALOG, isSpoiler, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
+  import { dlog, isBackKey, focusOnMount, itemProgress, minutesLeft, episodeCode, backdropUrl, logoUrl, runtimeLabel, itemLength, frameRateLabel, sizeLabel, bitrateLabel, endsAtLabel, authHeaders, popIcon, lateFade, blurUp, itemBlurHash, blurHashTint, makeFocusReturn, holdCardFocus, answerShape, takeMark, takeMarks, hint, longPress, scrollByKey, clampWatch, DIALOG, isSpoiler, getItemImageUrlWithFallbacks as getItemImageUrl } from '../utils.js';
   import { setFavorite, setPlayed, marksAt, marksSince, markedSince, afterMarks } from '../marks.js';
   import { askAhead, titleText } from '../ahead.js';
+  import { filmParts, wholeFilm } from '../parts.js';
   import Dialog from './Dialog.svelte';
   import TextDialog from './TextDialog.svelte';
   import PageNote from './PageNote.svelte';
@@ -677,7 +678,11 @@
     : null);
   // A started title says how much is left, in the words of the Continue watching pill (minutesLeft, utils.js), in the
   // meta row before "ends at" — on the Resume button it pushed the icon buttons onto a second line (§137).
-  let resumeLeft = $derived(minutesLeft(fullItem));
+  // A film in several files (parts.js, §297): those after the first. `film` counts over all of them — length, place, "ends at";
+  // everything else on the page reads fullItem, which is the film and its first file.
+  let parts = $state.raw([]);
+  let film = $derived(wholeFilm(fullItem, parts));
+  let resumeLeft = $derived(minutesLeft(film));
   // Genres and direction, one quiet line above the plot (CODE-HEALTH §135): the genres the library's info preview
   // shows, plus who directed it — both come with /Items/{id}. Three at most each (an anthology names a dozen
   // directors); a director is listed once per Id, like the cast. Writers and studios left out on purpose.
@@ -949,13 +954,13 @@
     const key = pageKey(fullItem.Id);
     if (!whole || (asked.seasons && !flat && seasonEps[seasonId] !== relatedItems)) { kept.drop(key); return; }
     kept.put({ key, at: marksAt(), title: fullItem, shape, related: relatedItems, rowShape: rowShape[asked.related], seasons, seasonId, flat, rowAsked,
-      next: nextToPlay, similar: similarItems, collections, extras, asked: { ...asked },
+      next: nextToPlay, similar: similarItems, collections, extras, asked: { ...asked }, parts,
       audio: selectedAudioIndex, subtitle: selectedSubtitleIndex, source: selectedMediaSourceId, byHand: subtitleByHand,
       rule: pickDefaultTracks(selectedSource, { seriesId: fullItem.SeriesId, prefs: playbackPrefs }) });
   }
   function putUp(page) {
-    for (const it of [page.title, page.next, ...page.related, ...page.seasons, ...page.similar, ...page.extras]) asLeft(it, page.at);
-    fullItem = page.title; shape = page.shape; asked = { ...page.asked };
+    for (const it of [page.title, page.next, ...page.related, ...page.seasons, ...page.similar, ...page.extras, ...page.parts]) asLeft(it, page.at);
+    fullItem = page.title; parts = page.parts; shape = page.shape; asked = { ...page.asked };
     seasons = page.seasons; seasonId = page.seasonId; flat = page.flat; rowAsked = page.rowAsked; seasonsIn = nextIn = true;
     if (seasonId) seasonEps = { [seasonId]: page.related };
     rowShape = { [asked.related]: page.rowShape };
@@ -1015,6 +1020,11 @@
       }
       if (!text) return;
       const data = asLeft(JSON.parse(text), at), now = answerShape(text);
+      if (data.PartCount > 1) {
+        const files = await filmParts(data, selectedUser.Id);
+        if (myToken !== detailToken) return;
+        if (files.length && !markedSince(at)) parts = files.map(p => asLeft(p, at));
+      }
       if (outdated(at)) data.UserData = shown.UserData;
       else if (item?.Id === shown.Id) takeMark(item, { ...data.UserData });   // the card it was opened from, as togglePlayed does
       if (now === shape) { takeMark(shown, data.UserData); return; }
@@ -1039,6 +1049,7 @@
     loadError    = null;
     lastLoad     = [itemId, card];
     fullItem     = null;
+    parts        = [];
     relatedItems = [];
     seasons = []; seasonId = null; seasonEps = {}; seasonsIn = false; nextIn = false; flat = false; rowAsked = false;
     nextToPlay = null;
@@ -1077,7 +1088,13 @@
       const text = await titleText(itemId, selectedUser.Id);   // asked ahead by the card's focus, mostly (§259)
       if (myToken !== detailToken) return;   // a different item was opened meanwhile → discard
       if (text) {
-        fullItem = asLeft(JSON.parse(text), at);
+        const title = asLeft(JSON.parse(text), at);
+        if (title.PartCount > 1) {
+          const files = await filmParts(title, selectedUser.Id);
+          if (myToken !== detailToken) return;
+          parts = files.map(p => asLeft(p, at));
+        }
+        fullItem = title;
         shape = answerShape(text);
         outdated(at);
         // The rows now share the server with this request (§132) — this tells whether a server keeps the title quick.
@@ -1279,7 +1296,7 @@
 
   // "From the beginning": same item, but resume position at 0 → the Player starts at zero.
   function playFromBeginning() {
-    const fresh = { ...fullItem, UserData: { ...(fullItem.UserData || {}), PlaybackPositionTicks: 0 } };
+    const fresh = { ...fullItem, PartIndex: 0, UserData: { ...(fullItem.UserData || {}), PlaybackPositionTicks: 0 } };
     onPlayVideo?.({ item: fresh, audioIndex: selectedAudioIndex, subtitleIndex: selectedSubtitleIndex, mediaSourceId: selectedMediaSourceId, tracksChosen: true });
   }
 
@@ -1324,6 +1341,7 @@
     // the card Back returned to showed the tick AND the bar of a started title, and this page kept "Resume"
     shown.UserData = { ...shown.UserData, Played: willBePlayed, PlaybackPositionTicks: 0, PlayedPercentage: 0 };   // a started series' bar as well (§260)
     if (carry) item.UserData = { ...item.UserData, Played: willBePlayed, PlaybackPositionTicks: 0, PlayedPercentage: 0 };
+    parts = parts.map(p => ({ ...p, UserData: { ...p.UserData, Played: willBePlayed, PlaybackPositionTicks: 0 } }));
     if (await setPlayed(shown, selectedUser.Id, willBePlayed)) {
       // The home screen's Continue watching and Up next follow — a series or season marked here takes its
       // episode out of Continue watching, an episode moves Up next on (CODE-HEALTH §140)
@@ -1713,10 +1731,10 @@
           {#if getItemImageUrl(fullItem)}
             <img src={getItemImageUrl(fullItem)} {@attach blurUp(itemBlurHash(fullItem))} alt={fullItem.Name} class="w-full h-full object-cover" />
           {/if}
-          {#if itemProgress(fullItem) > 0}
+          {#if itemProgress(film) > 0}
             <!-- Resume progress on the poster — same style as the episode thumbnails -->
             <div class="absolute bottom-0 left-0 w-full h-1.5 bg-gray-900/80">
-              <div class="h-full bg-blue-500" style="width:{itemProgress(fullItem)}%"></div>
+              <div class="h-full bg-blue-500" style="width:{itemProgress(film)}%"></div>
             </div>
           {/if}
         </div>
@@ -1760,8 +1778,8 @@
 
           <!-- META — the line the banner and the library's preview show too (TitleMeta, §141); an episode leads with its
                number and air date (§136), a film or episode adds time left and "ends at" after its running time -->
-          <TitleMeta item={fullItem} lead={metaLead}
-            extra={[resumeLeft ? `${resumeLeft} ${i18n.t.mins} ${i18n.t.remaining}` : '', endsAtLabel(fullItem, use24h)].filter(Boolean)}
+          <TitleMeta item={film} lead={metaLead}
+            extra={[resumeLeft ? `${resumeLeft} ${i18n.t.mins} ${i18n.t.remaining}` : '', endsAtLabel(film, use24h)].filter(Boolean)}
             class="max-w-4xl flex items-center flex-wrap gap-x-[0.5em] gap-y-2 text-lg text-gray-200 mb-6 [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]" />
 
           {#if techBadges.length}
@@ -1807,7 +1825,7 @@
               {#if nextToPlay && nextToPlay.Type === 'Episode'}
                 {nextToPlay.UserData?.PlaybackPositionTicks > 0 ? i18n.t.resumePlay : i18n.t.play}
                 <span class="text-xl font-semibold text-gray-600">{episodeCode(nextToPlay)}</span>
-              {:else if fullItem.UserData?.PlaybackPositionTicks > 0}{i18n.t.resumePlay}{:else}{i18n.t.play}{/if}
+              {:else if film.UserData?.PlaybackPositionTicks > 0}{i18n.t.resumePlay}{:else}{i18n.t.play}{/if}
               {#if !nextIn && (fullItem.Type === 'Series' || fullItem.Type === 'Season')}
                 <!-- room for the next episode's number: the buttons beside it moved as it came (§260) -->
                 <span class="w-[2.5em] text-xl"></span>
@@ -1833,7 +1851,7 @@
               </button>
             {/if}
 
-            {#if fullItem.UserData?.PlaybackPositionTicks > 0 && fullItem.Type !== 'Series' && fullItem.Type !== 'Season'}
+            {#if film.UserData?.PlaybackPositionTicks > 0 && fullItem.Type !== 'Series' && fullItem.Type !== 'Season'}
               <button onclick={playFromBeginning}
                 class="bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-white font-bold text-lg px-7 py-4 rounded-xl
                        focus:outline-none focus:ring-4 focus:ring-blue-500 shadow-lg flex items-center gap-2">
@@ -2069,7 +2087,7 @@
             {/if}
           </div>
           <div bind:this={rowEl} data-focus-group="details-episodes" data-focus-grid="row" data-enter-first-fresh
-            class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
+            class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 -mx-4 px-4">
             {#each rowSteps.slice([{ items: relatedItems }])[0]?.items ?? [] as ep (ep.Id)}
               <EpisodeCard item={ep} onclick={() => navigateTo(ep.Id, ep)} spoiler={isSpoiler(ep, spoilerProtection)}
                 onmenu={() => onContextMenu?.(ep)} enter={ep.Id === (fullItem.Type === 'Episode' ? fullItem.Id : nextToPlay?.Id)}
@@ -2083,10 +2101,10 @@
                stays hidden for an episode the spoiler protection blurs. -->
           {#if relatedItems[0]?.Type === 'Episode'}
             {const shown = $derived(focusedEpisode || relatedItems.find(e => e.Id === nextToPlay?.Id) || null)}
-            <div class="px-2 -mt-2 min-h-[7.5rem] max-w-5xl">
+            <div class="-mt-2 min-h-[7.5rem] max-w-5xl">
               {#if shown}
                 <p class="text-xl font-bold text-white">
-                  {epTitle(shown)}{#if runtimeLabel(shown.RunTimeTicks)}<span class="text-gray-400 font-medium">{' · '}{runtimeLabel(shown.RunTimeTicks)}</span>{/if}
+                  {epTitle(shown)}{#if itemLength(shown)}<span class="text-gray-400 font-medium">{' · '}{itemLength(shown)}</span>{/if}
                 </p>
                 {#if shown.Overview && !isSpoiler(shown, spoilerProtection)}
                   <p class="text-lg text-gray-300 mt-2 line-clamp-3 leading-relaxed">{shown.Overview}</p>
@@ -2102,7 +2120,7 @@
       {#if extras.length > 0}
         <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-extras">
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.extras}</h2>
-          <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
+          <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 -mx-4 px-4">
             {#each extras as ex (ex.Id)}
               <button data-item-id={ex.Id} onclick={() => onPlayVideo?.({ item: ex, audioIndex: -1, subtitleIndex: -1 })}
                 class="shrink-0 w-80 scroll-m-4 group isolate flex flex-col focus:outline-none text-left">
@@ -2128,7 +2146,7 @@
         <div {@attach castIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-cast">
           <!-- With a director in it the row is Jellyfin's "Cast & Crew" (§237) — over one director alone "Cast" read wrong -->
           <h2 class="text-3xl font-bold text-white mb-6">{castMembers[0].Type === 'Director' ? i18n.t.castCrew : i18n.t.cast}</h2>
-          <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
+          <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 -mx-4 px-4">
             {#each castMembers as person (person.Id)}
               <PersonCard {person} onclick={() => onOpenPerson?.(person)} caption={person.Role} class="shrink-0 w-36 scroll-m-4" />
             {/each}
@@ -2140,7 +2158,7 @@
       {#if collections.length > 0}
         <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-collections">
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.includedIn}</h2>
-          <div bind:this={collectionsEl} data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
+          <div bind:this={collectionsEl} data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 -mx-4 px-4">
             {#each collections as col (col.Id)}
               <button onclick={() => onOpenCollection?.(col)} data-item-id={col.Id} class="shrink-0 w-48 scroll-m-4 group isolate flex flex-col focus:outline-none text-left">
                 <div class="aspect-[2/3] w-full bg-gray-800 rounded-xl overflow-hidden border-4 border-transparent group-focus:border-white shadow-xl scale-100 group-focus:scale-105 group-focus:focus-glow transition-transform duration-200">
@@ -2159,7 +2177,7 @@
       {#if similarItems.length > 0}
         <div {@attach rowIn} class="mt-8 border-t border-gray-800 pt-8" data-focus-group="details-similar">
           <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.similar}</h2>
-          <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 px-2">
+          <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-8 -mx-4 px-4">
             {#each similarItems as si (si.Id)}
               <button onclick={() => navigateTo(si.Id, si)} data-item-id={si.Id} data-type={si.Type}
                 {@attach longPress()} onlongpress={() => onContextMenu?.(si)} class="shrink-0 w-48 scroll-m-4 group isolate flex flex-col focus:outline-none text-left">

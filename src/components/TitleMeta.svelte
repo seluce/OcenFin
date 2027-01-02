@@ -13,14 +13,14 @@
   //   extra  — strings after the running time (the title page: time left, "ends at")
   //   genres — the banner names them at the end of the line; the preview and the title page show them below
   import { plural } from '../i18n.svelte.js';
-  import { getItemSubtitle, runtimeLabel, ratingBadge, ratingLabel, percentLabel } from '../utils.js';
+  import { getItemSubtitle, itemLength, ratingBadge, ratingLabel, percentLabel } from '../utils.js';
 
   let { item, class: cls = '', lead = null, extra = null, genres = null } = $props();
 
   let year   = $derived(!item ? '' : item.Type === 'Episode' ? (item.ProductionYear ? String(item.ProductionYear) : '')
                                   : getItemSubtitle(item));
   let length = $derived(!item ? '' : item.Type === 'Series' ? (item.ChildCount ? plural('seasonCount', item.ChildCount) : '')
-                                  : runtimeLabel(item.RunTimeTicks));
+                                  : itemLength(item));
   let leadParts  = $derived(lead?.length ? lead : year ? [year] : []);
   let extraParts = $derived(length && item?.Type !== 'Series' && extra?.length ? extra : []);
   let genreList  = $derived((genres || []).slice(0, 3));

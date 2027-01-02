@@ -337,10 +337,8 @@
   <!-- SEARCH HISTORY -->
   {#if query.trim().length < 2 && searchHistory.length > 0}
     <div class="mb-8 flex flex-col gap-4">
-      <div class="px-2">
-        <h2 class="text-xl font-bold text-gray-400 uppercase tracking-wider">{i18n.t.searchHistory}</h2>
-      </div>
-      <div class="flex flex-wrap gap-4 px-2">
+      <h2 class="text-xl font-bold text-gray-400 uppercase tracking-wider">{i18n.t.searchHistory}</h2>
+      <div class="flex flex-wrap gap-4">
         {#each searchHistory as term (term)}
           <button onclick={() => useHistory(term)}
             class="max-w-[22rem] truncate bg-gray-800 hover:bg-gray-700 focus:bg-gray-700 text-gray-300 focus:text-white
@@ -367,8 +365,8 @@
   {#snippet resultRow(heading, list, wide = false)}
     {#if list.length > 0}
       <div>
-        <h2 class="text-3xl font-bold text-white mb-6 px-2">{heading}</h2>
-        <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-4 px-2">
+        <h2 class="text-3xl font-bold text-white mb-6">{heading}</h2>
+        <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-4 -mx-4 px-4">
           {#each list as it (it.Id)}
             {const img = $derived(getItemImageUrl(it, wide ? 'landscape' : 'portrait'))}
             {const sub = $derived(wide ? [it.SeriesName, episodeCode(it)].filter(Boolean).join(' · ') : getItemSubtitle(it))}
@@ -399,7 +397,7 @@
     <PageNote text={i18n.t.searchFailed} onRetry={retrySearch} bind:retryBtn class="flex-1" />
 
   {:else if standing}
-    <div bind:this={scrollEl} class="flex flex-col gap-12 overflow-y-auto hide-scrollbar pb-32">
+    <div bind:this={scrollEl} class="flex flex-col gap-12 overflow-y-auto hide-scrollbar pb-32 -mx-4 px-4">
 
       <!-- In the order of their best hit (rowOrder, §237); the people at the bottom unless they were in when it was set -->
       {#each rowOrder as row (row)}
@@ -409,8 +407,8 @@
         {:else if row === 'episodes'}{@render resultRow(i18n.t.episodes, episodes, true)}
         {:else if people.length > 0}
           <div>
-            <h2 class="text-3xl font-bold text-white mb-6 px-2">{i18n.t.people}</h2>
-            <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-4 px-2">
+            <h2 class="text-3xl font-bold text-white mb-6">{i18n.t.people}</h2>
+            <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar pt-4 -mt-4 pb-4 -mx-4 px-4">
               {#each people as p (p.Id)}
                 <PersonCard person={p} onclick={() => leaveTo(onOpenPerson, p)} class="shrink-0 w-40 scroll-m-4" />
               {/each}

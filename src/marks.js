@@ -11,6 +11,7 @@ import { onDestroy } from 'svelte';
 import { session } from './session.svelte.js';
 import { authHeaders, dlog, takeMark, LIST_MAX } from './utils.js';
 import { dropAhead } from './ahead.js';
+import { filmParts } from './parts.js';
 
 const holders = new Set();   // { lists, take }
 // Called while a view is set up. `lists` → the arrays of titles it holds right now. `take(write, ids)` writes the marks, for a
@@ -162,4 +163,11 @@ export const setFavorite = (item, userId, on) => inTurn('UserFavoriteItems', ite
   return ok;
 });
 // token: another profile's — a shared profile's members (§208), whose marks no card here shows; none = the signed-in one
-export const setPlayed = (item, userId, on, token) => inTurn('UserPlayedItems', item, userId, on, token);
+// A film in several files: the server marks the first one only, and a place left in the second stayed — "Resume" on a film
+// just marked as watched (§297).
+export const setPlayed = (item, userId, on, token) => !(item.PartCount > 1) ? inTurn('UserPlayedItems', item, userId, on, token)
+  : sending(async () => {
+    const ok = await inTurn('UserPlayedItems', item, userId, on, token);
+    if (ok) await Promise.all((await filmParts(item, userId, token)).map(p => inTurn('UserPlayedItems', p, userId, on, token)));
+    return ok;
+  }, !!token);

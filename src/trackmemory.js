@@ -237,6 +237,33 @@ export function pickDefaultTracks(source, { seriesId = null, prefs = {}, audio =
   return { audio, subtitle };
 }
 
+// The track the Player puts on for a moment with "15 s back with subtitles" (§296), from those of `streams` that can be
+// switched on at once (the caller leaves out forced and burned-in ones). The language: the profile's for subtitles, the app's,
+// then the one being spoken; a track without a language when it is all there is. Never another one — nobody asked for Dutch.
+// In one language text before a picture track, which is in sooner. -1 when there is none.
+export function pickReplaySubtitle(streams, audioIndex, prefs = {}, uiLang = null) {
+  const subs = streams.filter(s => s.Type === 'Subtitle' && subtitleAutoEligible(s, prefs));
+  const rank = (s) => subtitleRank(s, prefs) + (GRAPHIC_SUB_CODECS.includes(subCodec(s)) ? 0.5 : 0);
+  const best = (list) => list.reduce((b, s) => (!b || rank(s) < rank(b) ? s : b), null);
+  for (const lang of [prefs.subtitleLanguage, uiLang, audioLanguageOf(streams, audioIndex)]) {
+    const hit = lang && !UNDEFINED_LANGS.includes(lang) && best(subs.filter(s => langOf(s) === lang));
+    if (hit) return hit.Index;
+  }
+  return best(subs.filter(s => !langOf(s) || UNDEFINED_LANGS.includes(langOf(s))))?.Index ?? -1;
+}
+
+// A film's next file goes on with the tracks of the one before (§297): the same numbers where the files are built alike, as
+// they nearly always are, else the first of that language and kind, else what the rule says (`rule`).
+export function tracksAsIn({ streams, audio, subtitle }, source, rule) {
+  const like = (type, index) => {
+    const was = streams.find(s => s.Index === index && s.Type === type);
+    const same = (s) => s.Type === type && langOf(s) === langOf(was) && !!s.IsForced === !!was.IsForced && !!s.IsHearingImpaired === !!was.IsHearingImpaired;
+    const all = was ? (source.MediaStreams || []).filter(same) : [];
+    return (all.find(s => s.Index === index) ?? all[0])?.Index;
+  };
+  return { audio: like('Audio', audio) ?? rule.audio, subtitle: subtitle === -1 ? -1 : like('Subtitle', subtitle) ?? rule.subtitle };
+}
+
 // ── The order a track LIST shows (Details' dropdowns, the Player's menu) ─────────────────────────────
 // The file's own order hid the two or three tracks anyone wants among 25 (CODE-HEALTH §134). Grouped by
 // language: the profile's languages first — for audio its audio language, then the app's; for subtitles

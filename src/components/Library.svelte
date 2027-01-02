@@ -1338,7 +1338,7 @@
     <!-- Quick-filter chips: favorites + sorting. The ONE place to sort — a "Sort" button with a dialog
          of the very same options sat above it; pressing the active chip again flips the direction,
          and its arrow shows which way (hence "Name", no longer "Name (A-Z)" under a Z→A arrow). -->
-    <div bind:this={chipRow} onfocusin={cards.letGo} class="flex gap-3 mb-6 px-2 py-3 overflow-x-auto hide-scrollbar">
+    <div bind:this={chipRow} onfocusin={cards.letGo} class="flex gap-3 mb-6 -mx-2 px-2 py-3 overflow-x-auto hide-scrollbar">
       <button onclick={() => toggleFilter('isFavorite')} data-fav-chip
         class="shrink-0 flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap
                focus:outline-none focus:ring-4 focus:ring-white transition-transform focus:scale-105

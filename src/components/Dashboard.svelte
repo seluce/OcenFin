@@ -8,6 +8,7 @@
   import { session } from '../session.svelte.js';
   import { watchlist, refreshWatchlist } from '../watchlist.svelte.js';
   import { holdsTitles } from '../marks.js';
+  import { filmsForParts } from '../parts.js';
   import { onMount, onDestroy, untrack, tick } from 'svelte';
 
   let {
@@ -492,7 +493,7 @@
       ]);
       // An error answer must not empty the rows — it parsed as "no items" and went into the cache.
       if (!rRes.ok || !rNext.ok) { console.warn('dashboard refresh: HTTP', rRes.status, rNext.status); return; }
-      const resume = (await rRes.json()).Items || [];
+      const resume = await filmsForParts((await rRes.json()).Items || [], uId);
       const dNext  = await rNext.json();
       if (!alive || ask !== resumeAsk) return;
       const refocus = holdFocus();
@@ -780,7 +781,7 @@
       }
       // The same libraries as the sidebar (isShownLibrary: films, series, collections, playlists, mixed).
       libraries        = ((await resViews.json()).Items || []).filter(isShownLibrary);
-      continueWatching = (await resResume.json()).Items || [];
+      continueWatching = await filmsForParts((await resResume.json()).Items || [], uId);
       resumeKnown();
       answer('libraries', 'resume');
       loadFailed       = false;
@@ -990,7 +991,7 @@
          comes out of the first response round, so it satisfies the rule that only rows which
          arrive quickly carry the attribute. -->
     <button onclick={() => onOpenLibrary?.(library)} data-item-id={library.Id}
-      class="shrink-0 scroll-mt-24 scroll-mx-4 group isolate flex flex-col items-center focus:outline-none">
+      class="shrink-0 scroll-mt-24 scroll-mx-4 group isolate flex flex-col text-left focus:outline-none">
       <div class="w-64 h-36 bg-gray-800 rounded-xl flex items-center justify-center
                   border-4 border-transparent group-focus:border-white scale-100 group-focus:scale-105 group-focus:focus-glow group-hover:border-gray-400
                   transition-transform duration-200 shadow-lg overflow-hidden">
@@ -1007,17 +1008,18 @@
       </div>
       <!-- block + w-64 (= tile width) + truncate: without a width bound a long library name
            makes the button wider than its tile, which breaks the spacing of the row. -->
-      <span class="mt-3 text-lg text-gray-300 group-focus:text-white block w-64 truncate text-center">{library.Name}</span>
+      <span class="mt-3 text-lg text-gray-300 group-focus:text-white block w-64 truncate">{library.Name}</span>
     </button>
   {/snippet}
 
   <!-- One row of the home screen: heading + a card row, shown only when it has cards (§142: written out ten times).
-       `card` is one of the card snippets above. -->
+       `card` is one of the card snippets above. -mx-4 px-4 on every card row of the app: the first card stands on the
+       page's left edge, under its heading, and its focus ring and glow still have room inside the row's clip (§295). -->
   {#snippet shelf(heading, items, card)}
     {#if items.length > 0}
       <div {@attach rowIn}>
-        <h2 class="text-2xl font-bold text-white mb-4 px-2">{heading}</h2>
-        <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar py-4 px-2">
+        <h2 class="text-2xl font-bold text-white mb-4">{heading}</h2>
+        <div data-focus-grid="row" class="flex gap-6 overflow-x-auto hide-scrollbar py-4 -mx-4 px-4">
           {#each items as it (it.Id)}{@render card(it)}{/each}
         </div>
       </div>
@@ -1143,7 +1145,7 @@
 
     <!-- Libraries and Continue watching did not come (loadFailed, §173): the note where the rows begin -->
     {#if loadFailed}
-      <PageNote inline text={i18n.t.homeRowsFailed} onRetry={() => onRetry?.()} class="px-2 py-2" />
+      <PageNote inline text={i18n.t.homeRowsFailed} onRetry={() => onRetry?.()} class="py-2" />
     {/if}
 
     <!-- ROWS in the profile's order, as far down as they have their answers (shownRows, §106). Each

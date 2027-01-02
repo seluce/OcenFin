@@ -943,7 +943,7 @@
       if (res.ok) {
         const item = await res.json();
         if (run !== openRun) return true;
-        if (ticks != null) item.UserData = { ...item.UserData, PlaybackPositionTicks: ticks };
+        if (ticks != null) { item.UserData = { ...item.UserData, PlaybackPositionTicks: ticks }; item.PartIndex = 0; }   // THERE, in the first file (§297)
         if (pinAsk?.lock) dlog('[pin] held — the profile is locked:', itemId);
         else {
           if (showSyncPlay) { syncReturnEl = null; closeSyncPlay(); }   // it would lie over the player; focus is the player's
@@ -2287,7 +2287,7 @@
   function handleNextEpisode(detail) {
     const episodeItem = detail?.episode;
     if (!episodeItem) return;
-    autoPlayStreak = detail?.resetStreak ? 0 : autoPlayStreak + 1;
+    autoPlayStreak = detail?.resetStreak ? 0 : autoPlayStreak + (episodeItem.PartIndex ? 0 : 1);   // a film's next file is none (§297)
     activeMediaSourceId = null;   // new episode → its own default version, not the previous one's
     activePickTracks = true; activeAudioIndex = -1; activeSubtitleIndex = -1;
     currentDetailItem = episodeItem;
@@ -2955,6 +2955,7 @@
     if (held?.closest('[data-player-layer]')) held.blur();
     const d = playReturnDetails;
     playReturnDetails = null;
+    if (currentDetailItem?.PartOf) currentDetailItem = currentDetailItem.PartOf;   // a film's later file (§297): its page is the film's
     const played = currentDetailItem;
     if (d?.resume) {
       restoreDetailsFrom(d);
@@ -3439,7 +3440,7 @@
           onNext={(payload) => handleNextEpisode(payload)}
           onPrev={(episode) => handlePrevEpisode(episode)}
           onSyncplay={openSyncPlay}
-          onStopped={(it) => { titleChanged(it, selectedUser?.Id); detailsRef?.refresh?.(); resumeStale++; }}
+          onStopped={(it) => { titleChanged(it.PartOf ?? it, selectedUser?.Id); detailsRef?.refresh?.(); resumeStale++; }}
           onFinished={onPlayerFinished}
           spoilerProtection={displaySettings.spoilerProtection}
         />
